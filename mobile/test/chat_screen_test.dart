@@ -10,7 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/conversation_language.dart';
 import 'package:saarthi/core/backend_api.dart';
-import 'package:saarthi/features/conversation/chat_screen.dart';
+import 'package:saarthi/features/conversation/conversation_controller.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -21,10 +22,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     appLanguage.value = AppLanguage.en;
     conversationLanguage.value = AppLanguage.en;
+    ConversationController.shared.reset();
     capturedCall = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, (call) async {
       capturedCall = call;
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       return true;
     });
   });
@@ -34,11 +37,13 @@ void main() {
         .setMockMethodCallHandler(hostChannel, null);
   });
 
-  testWidgets('ChatScreen lets user type a message and shows Plan & Start Guidance', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: ChatScreen()));
+  testWidgets('MainScreen lets user type a message and shows Plan & Start Guidance', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: MainScreen(accessibilityEnabled: true, familyPolling: false)),
+    );
 
-    expect(find.text('Saarthi Chat'), findsOneWidget);
-    expect(find.text('Turn on Bluetooth'), findsOneWidget);
+    expect(find.text('Saarthi'), findsOneWidget);
+    expect(find.text('Talk to Saarthi'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'WhatsApp font size');
     await tester.tap(find.byIcon(Icons.send));
@@ -52,17 +57,28 @@ void main() {
   testWidgets('Start Guidance sends single-language payload over MethodChannel', (tester) async {
     appLanguage.value = AppLanguage.hi;
     conversationLanguage.value = AppLanguage.hi;
-    await tester.pumpWidget(const MaterialApp(home: ChatScreen()));
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(hostChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
+      return true;
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: MainScreen(accessibilityEnabled: true, familyPolling: false)),
+    );
 
     await tester.enterText(find.byType(TextField), 'WhatsApp font size');
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('गाइड शुरू करें'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('गाइड शुरू करें'));
     await tester.pumpAndSettle();
 
-    expect(capturedCall?.method, 'startGuidance');
-    final args = capturedCall?.arguments as Map<dynamic, dynamic>;
+    final startCall = calls.lastWhere((c) => c.method == 'startGuidance');
+    final args = startCall.arguments as Map<dynamic, dynamic>;
     expect(args['language'], 'hi');
     expect((args['completionText'] as String).isNotEmpty, isTrue);
     final steps = args['steps'] as List<dynamic>;
@@ -76,7 +92,11 @@ void main() {
     conversationLanguage.value = AppLanguage.en;
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(backendApi: SaarthiBackendApi()),
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          backendApi: SaarthiBackendApi(),
+        ),
       ),
     );
 
@@ -93,6 +113,13 @@ void main() {
       (tester) async {
     appLanguage.value = AppLanguage.ta;
     conversationLanguage.value = AppLanguage.ta;
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(hostChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
+      return true;
+    });
     final dynamicClient = MockClient((request) async {
       if (request.url.path == '/v1/devices/register') {
         return http.Response(jsonEncode({'device_token': 'tok_ta'}), 201);
@@ -124,7 +151,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(backendApi: api),
+        home: MainScreen(accessibilityEnabled: true, familyPolling: false, backendApi: api),
       ),
     );
     await tester.pumpAndSettle();
@@ -139,11 +166,12 @@ void main() {
 
     final startBtn = find.text('வழிகாட்டுதலைத் தொடங்கு');
     await tester.ensureVisible(startBtn);
+    await tester.pumpAndSettle();
     await tester.tap(startBtn);
     await tester.pumpAndSettle();
 
-    expect(capturedCall?.method, 'startGuidance');
-    final args = capturedCall?.arguments as Map<dynamic, dynamic>;
+    final startCall = calls.lastWhere((c) => c.method == 'startGuidance');
+    final args = startCall.arguments as Map<dynamic, dynamic>;
     expect(args['language'], 'ta');
     expect(args['package'], 'com.instagram.android');
     expect(args['liveAgentMode'], isTrue);
@@ -152,9 +180,18 @@ void main() {
   testWidgets('Offline voice check shows message, plays clip, and renders tappable offline cards', (tester) async {
     appLanguage.value = AppLanguage.en;
     conversationLanguage.value = AppLanguage.en;
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(hostChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
+      return true;
+    });
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
           startListening: true,
           connectivityChecker: () async => false,
         ),
@@ -162,7 +199,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(capturedCall?.method, 'playOfflineVoicePrompt');
+    expect(calls.any((c) => c.method == 'playOfflineVoicePrompt'), isTrue);
     expect(find.byKey(const Key('offline_banner')), findsOneWidget);
     expect(find.textContaining('I need internet for this'), findsOneWidget);
     expect(find.byKey(const Key('offline_plan_card_0')), findsOneWidget);
@@ -174,11 +211,8 @@ void main() {
     expect(find.byKey(const Key('offline_plan_card_4')), findsOneWidget);
 
     // Scroll back and tap first offline card to load its plan with Start Guidance
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('offline_plan_card_0')),
-      -200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.ensureVisible(find.byKey(const Key('offline_plan_card_0')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('offline_plan_card_0')));
     await tester.pumpAndSettle();
     expect(find.text('Start Guidance'), findsOneWidget);
@@ -187,24 +221,25 @@ void main() {
   testWidgets('Online listening shows visible Done tap target and stops voice input', (tester) async {
     appLanguage.value = AppLanguage.en;
     conversationLanguage.value = AppLanguage.en;
-    // Native recording runs until silence or until the user taps Done (stopVoiceInput).
     final recording = Completer<Uint8List?>();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, (call) async {
       if (call.method == 'recordVoiceClip') return recording.future;
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       capturedCall = call;
       if (call.method == 'stopVoiceInput' && !recording.isCompleted) recording.complete(null);
       return true;
     });
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
           startListening: true,
           connectivityChecker: () async => true,
         ),
       ),
     );
-    // The Listening screen (U5) pulses continuously, so pump a fixed time instead of settling.
     await tester.pump(const Duration(milliseconds: 300));
 
     final doneBtn = find.byKey(const Key('voice_done_button'));
@@ -249,7 +284,11 @@ void main() {
     conversationLanguage.value = AppLanguage.en;
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(connectivityChecker: () async => true),
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          connectivityChecker: () async => true,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -261,6 +300,8 @@ void main() {
     expect(find.text('Start Guidance'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
@@ -313,12 +354,17 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, (call) async {
       calls.add(call);
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       return true;
     });
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(connectivityChecker: () async => true),
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          connectivityChecker: () async => true,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -341,12 +387,17 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, (call) async {
       calls.add(call);
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       return true;
     });
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(connectivityChecker: () async => true),
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          connectivityChecker: () async => true,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -394,11 +445,18 @@ void main() {
         .setMockMethodCallHandler(hostChannel, (call) async {
       calls.add(call);
       if (call.method == 'handleVoiceCommand') return {'handled': true};
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       return true;
     });
 
     await tester.pumpWidget(
-      MaterialApp(home: ChatScreen(connectivityChecker: () async => true)),
+      MaterialApp(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          connectivityChecker: () async => true,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -421,11 +479,18 @@ void main() {
         .setMockMethodCallHandler(hostChannel, (call) async {
       calls.add(call);
       if (call.method == 'handleVoiceCommand') return {'handled': true};
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       return true;
     });
 
     await tester.pumpWidget(
-      MaterialApp(home: ChatScreen(connectivityChecker: () async => true)),
+      MaterialApp(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          connectivityChecker: () async => true,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -443,11 +508,18 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, (call) async {
       calls.add(call);
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       return true;
     });
 
     await tester.pumpWidget(
-      MaterialApp(home: ChatScreen(connectivityChecker: () async => true)),
+      MaterialApp(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          connectivityChecker: () async => true,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -466,6 +538,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, (call) async {
       calls.add(call);
+      if (call.method == 'getTaskOutcomes') return <dynamic>[];
       if (call.method == 'matchOfflineTask') {
         return {
           'packageName': 'com.android.settings',
@@ -480,7 +553,13 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(home: ChatScreen(connectivityChecker: () async => true)),
+      MaterialApp(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          connectivityChecker: () async => true,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -525,4 +604,3 @@ void main() {
     expect(speakPlan.steps, isEmpty);
   });
 }
-

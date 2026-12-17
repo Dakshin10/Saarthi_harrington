@@ -4,18 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/saarthi_fonts.dart';
-import 'package:saarthi/features/confirm/confirm_screen.dart';
-import 'package:saarthi/features/history/history_screen.dart';
-import 'package:saarthi/features/home/home_screen.dart';
-import 'package:saarthi/features/home/starter_curriculum_screen.dart';
+import 'package:saarthi/core/user_profile.dart';
+import 'package:saarthi/features/conversation/conversation_controller.dart';
 import 'package:saarthi/features/listening/listening_view.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// U18b: reference images of the key screens, every AppLanguage (EN / TA / HI / KN / TE / ML), light and dark, with the bundled fonts.
+/// U18b: reference images of the key screens, every AppLanguage (EN / TA / HI / KN / TE / ML),
+/// light and dark, with the bundled fonts.
 /// Regenerate after an intended visual change:  flutter test test/golden --update-goldens
-/// Images are rendered on the developer's machine; tiny anti-aliasing differences on another OS can
-/// fail them, so the layout matrix (visual_matrix_test.dart) is the cross-platform gate.
 Future<void> _loadFonts() async {
   for (final entry in SaarthiFonts.assets.entries) {
     final loader = FontLoader(entry.key);
@@ -29,28 +27,12 @@ Future<void> _loadFonts() async {
 }
 
 final _screens = <String, Widget Function(AppLanguage lang)>{
-  // Greeting pinned to the morning so the image does not change with the time of day.
-  'home': (_) => HomeScreen(accessibilityEnabled: true, now: () => DateTime(2026, 1, 1, 9)),
-  'learn': (_) => StarterCurriculumScreen(onSelectTask: (_) {}, verifiedLoader: () async => {'font_size'}),
-  'history': (_) => const HistoryScreen(
-        outcomes: [
-          TaskOutcomeItem(taskLabel: 'Increase font size', appName: 'Settings', outcome: 'completed', completed: true),
-          TaskOutcomeItem(taskLabel: 'Send a WhatsApp message', appName: 'WhatsApp', outcome: 'stopped', completed: false),
-        ],
+  'main': (_) => MainScreen(
+        accessibilityEnabled: true,
+        familyPolling: false,
+        now: () => DateTime(2026, 1, 1, 9),
       ),
   'settings': (_) => PreferencesScreen(onSmartSightConsent: (_) async {}),
-  'confirm': (lang) => ConfirmScreen(
-        lang: lang,
-        taskText: pickLang(lang,
-            en: 'Send a WhatsApp message to Priya',
-            ta: 'பிரியாவுக்கு WhatsApp செய்தி அனுப்பு',
-            hi: 'प्रिया को WhatsApp संदेश भेजें',
-            kn: 'ಪ್ರಿಯಾಗೆ WhatsApp ಸಂದೇಶ ಕಳುಹಿಸಿ',
-            te: 'ప్రియకు WhatsApp సందేశం పంపండి',
-            ml: 'പ്രിയയ്ക്ക് WhatsApp സന്ദേശം അയക്കൂ'),
-        listenForAnswer: () async => null,
-      ),
-  // Hosted like ChatScreen does (Scaffold body), which supplies the text style.
   'listening': (lang) => Scaffold(
         body: ListeningView(
           lang: lang,
@@ -68,6 +50,8 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    UserProfileStore.current.value = const UserProfile();
+    ConversationController.shared.reset();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('ai.saarthi/host'),
       (call) async => call.method == 'getTaskOutcomes' ? <dynamic>[] : null,

@@ -11,16 +11,18 @@ import '../../core/saarthi_bridge.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/settings_store.dart';
 import '../../core/conversation_language.dart';
-import 'consent_screen.dart';
+import 'onboarding_consent_step.dart';
 import 'welcome/intro_splash.dart';
 
-/// Onboarding sequence — guides the user through language choice and required permissions.
+/// Onboarding sequence — guides the user through language choice, required permissions,
+/// and privacy consent in one flow.
 /// Displays ONLY ONE active language (English / Tamil / Hindi / Kannada / Telugu / Malayalam) at a time.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, this.speak});
+  const OnboardingScreen({super.key, this.speak, this.initialStep = 0});
 
   /// A40: how each step is read aloud. Defaults to the phone's speech (natural voice when online).
   final Future<void> Function(String text, String languageCode)? speak;
+  final int initialStep;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -30,8 +32,11 @@ class OnboardingScreen extends StatefulWidget {
 const String kOnboardingDoneKey = 'onboarding_done_v1';
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  int _step = 0;
-  bool _checking = true;
+  static const int _consentStepIndex = 6;
+  late int _step = widget.initialStep;
+  late bool _checking = widget.initialStep == 0;
+  bool _consentTrace = false;
+  bool _visualFallback = false;
 
   /// A40: the step and language last read aloud, so each is spoken once.
   String? _spokenFor;
@@ -69,7 +74,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
-    _resumeOrSkip();
+    if (widget.initialStep == 0) {
+      _resumeOrSkip();
+    }
   }
 
   /// Onboarding runs once. Later launches go straight home, unless a required
@@ -139,7 +146,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// Moves to the next step immediately, then skips any permission steps already granted.
   Future<void> _advance() async {
     if (_step >= _steps.length - 1) {
-      _openConsentThenHome();
+      setState(() => _step = _consentStepIndex);
       return;
     }
     final from = _step + 1;
@@ -349,6 +356,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ];
 
   Future<void> _onAction() async {
+    if (_step == _consentStepIndex) {
+      _acceptConsentAndFinish();
+      return;
+    }
     switch (_step) {
       case 0:
         break;
@@ -380,30 +391,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     Navigator.of(context).pushReplacementNamed('/home');
   }
 
-  void _openConsentThenHome() {
+  void _acceptConsentAndFinish() {
+    // U21a: keep the phone's Smart sight setting in step with this consent (was server only).
+    SettingsStore.save(SettingsStore.current.value.copyWith(smartSight: _visualFallback));
+    SaarthiBackendApi().updateConsentPreferences(
+      lang: appLanguage.value,
+      consentTrace: _consentTrace,
+      visualFallback: _visualFallback,
+    );
+    SharedPreferences.getInstance().then((p) => p.setBool(kOnboardingDoneKey, true)).catchError((_) => false);
+    // First completion only: the flower introduces Saarthi, then Main opens by itself.
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (ctx) => ConsentScreen(
-          onAccepted: ({required consentTrace, required visualFallback}) {
-            // U21a: keep the phone's Smart sight setting in step with this consent (was server only).
-            SettingsStore.save(SettingsStore.current.value.copyWith(smartSight: visualFallback));
-            SaarthiBackendApi().updateConsentPreferences(
-              lang: appLanguage.value,
-              consentTrace: consentTrace,
-              visualFallback: visualFallback,
-            );
-            SharedPreferences.getInstance().then((p) => p.setBool(kOnboardingDoneKey, true)).catchError((_) => false);
-            // First completion only: the flower introduces Saarthi, then Home opens by itself.
-            Navigator.of(ctx).pushReplacement(
-              PageRouteBuilder<void>(
-                pageBuilder: (splashCtx, _, __) => IntroSplash(
-                  onDone: () => Navigator.of(splashCtx).pushReplacementNamed('/home'),
-                ),
-                transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
-              ),
-            );
-          },
+      PageRouteBuilder<void>(
+        pageBuilder: (splashCtx, _, __) => IntroSplash(
+          onDone: () => Navigator.of(splashCtx).pushReplacementNamed('/home'),
         ),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       ),
     );
   }
@@ -413,16 +416,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (_checking) {
       return const Scaffold(body: SizedBox.shrink());
     }
-    final step = _steps[_step];
+    final isConsent = _step >= _consentStepIndex;
+    final step = isConsent ? null : _steps[_step];
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: appLanguage,
       builder: (context, lang, _) {
-        final title = pickLang(lang, en: step.titleEn, ta: step.titleTa, hi: step.titleHi, kn: step.titleKn, te: step.titleTe, ml: step.titleMl);
-        final body = pickLang(lang, en: step.bodyEn, ta: step.bodyTa, hi: step.bodyHi, kn: step.bodyKn, te: step.bodyTe, ml: step.bodyMl);
-        final actionLabel = pickLang(lang, en: step.actionEn, ta: step.actionTa, hi: step.actionHi, kn: step.actionKn, te: step.actionTe, ml: step.actionMl);
-        _speakStep(step);
-        final cancelLabel =
-            step.cancelEn == null ? null : pickLang(lang, en: step.cancelEn!, ta: step.cancelTa!, hi: step.cancelHi!, kn: step.cancelKn!, te: step.cancelTe!, ml: step.cancelMl!);
+        final actionLabel = isConsent
+            ? OnboardingConsentStep.agreeLabel(lang)
+            : pickLang(lang,
+                en: step!.actionEn, ta: step.actionTa, hi: step.actionHi, kn: step.actionKn, te: step.actionTe, ml: step.actionMl);
+        if (step != null) _speakStep(step);
+        final cancelLabel = (step == null || step.cancelEn == null)
+            ? null
+            : pickLang(lang,
+                en: step.cancelEn!, ta: step.cancelTa!, hi: step.cancelHi!, kn: step.cancelKn!, te: step.cancelTe!, ml: step.cancelMl!);
 
         final p = SaarthiPalette.of(context);
         // Short screens keep the language rows and buttons in view: smaller hero, no landscape.
@@ -437,7 +444,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(SaarthiRadius.chip),
                     child: LinearProgressIndicator(
-                      value: (_step + 1) / _steps.length,
+                      value: (_step + 1) / (_steps.length + 1),
                       minHeight: 6,
                       backgroundColor: p.card,
                     ),
@@ -449,72 +456,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const Positioned(right: -6, top: 0, child: LeafSprig()),
                       SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(SaarthiSpace.xl, SaarthiSpace.lg, SaarthiSpace.xl, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (_step == 0) ...[
-                              if (compact)
-                                const Center(child: SaarthiWordmark(size: 34))
-                              else ...[
-                                const SizedBox(height: SaarthiSpace.lg),
-                                const Center(child: SaarthiFlower(size: 120)),
-                                const SizedBox(height: SaarthiSpace.md),
-                                Text(
-                                  'Saarthi',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      fontFamily: kSerifFamily,
-                                      fontFamilyFallback: kSerifFallback,
-                                      fontSize: 52,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.ink),
-                                ),
-                              ],
-                              if (!compact) ...[
-                                const SizedBox(height: SaarthiSpace.sm),
-                                Text(
-                                  pickLang(lang,
-                                      en: 'Your everyday companion on the smartphone',
-                                      ta: 'ஸ்மார்ட்போனில் உங்கள் அன்றாடத் துணை',
-                                      hi: 'स्मार्टफ़ोन पर आपका रोज़ का साथी',
-                                      kn: 'ಸ್ಮಾರ್ಟ್‌ಫೋನ್‌ನಲ್ಲಿ ನಿಮ್ಮ ದಿನನಿತ್ಯದ ಸಂಗಾತಿ',
-                                      te: 'స్మార్ట్‌ఫోన్‌లో మీ రోజువారీ తోడు',
-                                      ml: 'സ്മാർട്ട്ഫോണിൽ നിങ്ങളുടെ ദിവസേനയുള്ള കൂട്ടുകാരൻ'),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 24, color: p.ink, height: 1.3),
-                                ),
-                              ],
-                              SizedBox(height: compact ? SaarthiSpace.md : SaarthiSpace.xl),
-                            ] else ...[
-                              const SizedBox(height: SaarthiSpace.sm),
-                              const Align(alignment: Alignment.centerLeft, child: SaarthiWordmark(size: 26)),
-                              const SizedBox(height: SaarthiSpace.xl),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: IconBadge(icon: _stepIcons[_step], size: 76),
-                              ),
-                              const SizedBox(height: SaarthiSpace.lg),
-                            ],
-                            Container(
-                              padding: _step == 0 ? const EdgeInsets.all(SaarthiSpace.lg) : EdgeInsets.zero,
-                              decoration: _step == 0 ? softCard(p) : null,
-                              child: Column(
+                        child: isConsent
+                            ? Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Text(
-                                    title,
-                                    style: _step == 0
-                                        ? Theme.of(context).textTheme.titleLarge
-                                        : const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.2),
+                                  const SizedBox(height: SaarthiSpace.sm),
+                                  const Align(alignment: Alignment.centerLeft, child: SaarthiWordmark(size: 26)),
+                                  const SizedBox(height: SaarthiSpace.lg),
+                                  OnboardingConsentStep(
+                                    lang: lang,
+                                    consentTrace: _consentTrace,
+                                    visualFallback: _visualFallback,
+                                    onTraceChanged: (v) => setState(() => _consentTrace = v),
+                                    onVisualFallbackChanged: (v) => setState(() => _visualFallback = v),
                                   ),
-                                  const SizedBox(height: SaarthiSpace.md),
-                                  Text(body, style: TextStyle(fontSize: 18, height: 1.45, color: p.ink)),
+                                  const SizedBox(height: SaarthiSpace.lg),
                                 ],
-                              ),
-                            ),
-                            const SizedBox(height: SaarthiSpace.lg),
-                          ],
-                        ),
+                              )
+                            : _buildStandardStep(context, lang, step!, p, compact),
                       ),
                     ],
                   ),
@@ -522,6 +481,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(SaarthiSpace.xl, SaarthiSpace.md, SaarthiSpace.xl, 0),
                   child: FilledButton(
+                    key: isConsent ? const Key('consent_agree_btn') : null,
                     onPressed: _onAction,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(64),
@@ -542,7 +502,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     onPressed: _notNow,
                     child: Text(cancelLabel, style: const TextStyle(fontSize: 18)),
                   )
-                else if (_step > 0 && _step < _steps.length - 1)
+                else if (!isConsent && _step > 0 && _step < _steps.length - 1)
                   TextButton(
                     onPressed: _skipStep,
                     child: Text(
@@ -558,6 +518,79 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildStandardStep(
+    BuildContext context,
+    AppLanguage lang,
+    _OnboardingStep step,
+    SaarthiPalette p,
+    bool compact,
+  ) {
+    final title = pickLang(lang, en: step.titleEn, ta: step.titleTa, hi: step.titleHi, kn: step.titleKn, te: step.titleTe, ml: step.titleMl);
+    final body = pickLang(lang, en: step.bodyEn, ta: step.bodyTa, hi: step.bodyHi, kn: step.bodyKn, te: step.bodyTe, ml: step.bodyMl);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_step == 0) ...[
+          if (compact)
+            const Center(child: SaarthiWordmark(size: 34))
+          else ...[
+            const SizedBox(height: SaarthiSpace.lg),
+            const Center(child: SaarthiFlower(size: 120)),
+            const SizedBox(height: SaarthiSpace.md),
+            Text(
+              'Saarthi',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: kSerifFamily,
+                fontFamilyFallback: kSerifFallback,
+                fontSize: 52,
+                fontWeight: FontWeight.w700,
+                color: p.ink,
+              ),
+            ),
+            const SizedBox(height: SaarthiSpace.sm),
+            Text(
+              pickLang(lang,
+                  en: 'Your everyday companion on the smartphone',
+                  ta: 'ஸ்மார்ட்போனில் உங்கள் அன்றாடத் துணை',
+                  hi: 'स्मार्टफ़ोन पर आपका रोज़ का साथी',
+                  kn: 'ಸ್ಮಾರ್ಟ್‌ಫೋನ್‌ನಲ್ಲಿ ನಿಮ್ಮ ದಿನನಿತ್ಯದ ಸಂಗಾತಿ',
+                  te: 'స్మార్ట్‌ఫోన్‌లో మీ రోజువారీ తోడు',
+                  ml: 'സ്മാർട്ട്ഫോണിൽ നിങ്ങളുടെ ദിവസേനയുള്ള കൂട്ടുകാരൻ'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 24, color: p.ink, height: 1.3),
+            ),
+          ],
+          SizedBox(height: compact ? SaarthiSpace.md : SaarthiSpace.xl),
+        ] else ...[
+          const SizedBox(height: SaarthiSpace.sm),
+          const Align(alignment: Alignment.centerLeft, child: SaarthiWordmark(size: 26)),
+          const SizedBox(height: SaarthiSpace.xl),
+          Align(alignment: Alignment.centerLeft, child: IconBadge(icon: _stepIcons[_step], size: 76)),
+          const SizedBox(height: SaarthiSpace.lg),
+        ],
+        Container(
+          padding: _step == 0 ? const EdgeInsets.all(SaarthiSpace.lg) : EdgeInsets.zero,
+          decoration: _step == 0 ? softCard(p) : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: _step == 0
+                    ? Theme.of(context).textTheme.titleLarge
+                    : const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.2),
+              ),
+              const SizedBox(height: SaarthiSpace.md),
+              Text(body, style: TextStyle(fontSize: 18, height: 1.45, color: p.ink)),
+            ],
+          ),
+        ),
+        const SizedBox(height: SaarthiSpace.lg),
+      ],
     );
   }
 

@@ -71,6 +71,10 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PreferencesScreen()));
     await tester.pumpAndSettle();
 
+    await scrollTo(tester, find.byKey(const Key('settings_more_for_family')));
+    await tester.tap(find.byKey(const Key('settings_more_for_family')));
+    await tester.pumpAndSettle();
+
     await scrollTo(tester, find.byKey(const Key('settings_smart_sight')));
     expect(tester.widget<SwitchListTile>(find.byKey(const Key('settings_smart_sight'))).value, isFalse);
 
@@ -87,6 +91,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: PreferencesScreen(onSmartSightConsent: (_) async {})),
     );
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const Key('settings_more_for_family')));
+    await tester.tap(find.byKey(const Key('settings_more_for_family')));
     await tester.pumpAndSettle();
     await scrollTo(tester, find.byKey(const Key('settings_smart_sight')));
 

@@ -51,11 +51,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openMore(WidgetTester tester) async {
+    await scrollTo(tester, find.byKey(const Key('settings_more_for_family')));
+    await tester.tap(find.byKey(const Key('settings_more_for_family')));
+    await tester.pumpAndSettle();
+  }
+
   List<MethodCall> consentCalls() => hostCalls.where((c) => c.method == 'applyCloudVisionConsent').toList();
 
   testWidgets('Cloud Vision defaults OFF and is a separate switch from Smart sight', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
+    await openMore(tester);
     await scrollTo(tester, tile());
     expect(tester.widget<SwitchListTile>(tile()).value, isFalse);
 
@@ -74,6 +81,7 @@ void main() {
   testWidgets('Not now keeps Cloud Vision OFF and sends nothing', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
+    await openMore(tester);
     await scrollTo(tester, tile());
     await tester.tap(tile());
     await tester.pumpAndSettle();
@@ -88,6 +96,7 @@ void main() {
   testWidgets('I agree turns it ON, saves the disclosure version, tells phone and server', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
+    await openMore(tester);
     await scrollTo(tester, tile());
     await tester.tap(tile());
     await tester.pumpAndSettle();
@@ -115,6 +124,7 @@ void main() {
     serverReply = null; // offline
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
+    await openMore(tester);
     await scrollTo(tester, tile());
     expect(tester.widget<SwitchListTile>(tile()).value, isTrue);
     await tester.tap(tile());

@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/backend_api.dart';
-import 'package:saarthi/features/conversation/chat_screen.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 
 void main() {
@@ -249,7 +249,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
           connectivityChecker: () async => true,
           backendApi: api,
         ),
@@ -274,6 +276,11 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PreferencesScreen()));
     await tester.pumpAndSettle();
     final list = find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.byKey(const Key('settings_more_for_family')), 200, scrollable: list);
+    await tester.ensureVisible(find.byKey(const Key('settings_more_for_family')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_more_for_family')));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const Key('settings_advanced')), 200, scrollable: list);
     // The list grew (voice, stop-when-I-speak): bring the whole tile on screen before tapping it.
     await tester.ensureVisible(find.byKey(const Key('settings_advanced')));
