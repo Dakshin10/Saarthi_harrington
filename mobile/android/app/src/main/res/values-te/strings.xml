@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kannada / Telugu / Malayalam: NEEDS NATIVE REVIEW -->
+    <string name="ocr_download_title">ఫోన్‌లోనే స్క్రీన్ చదవడం</string>
+    <string name="ocr_download_prompt">ఫోన్‌లోనే అక్షరాలు చదివే మోడల్స్ డౌన్‌లోడ్ చేయండి (ఒక భాషకు సుమారు 10–15 MB). వై-ఫై మాత్రమే లేదా ఏ కనెక్షన్ అయినా ఎంచుకోండి. మీ స్క్రీన్ ఎప్పుడూ మీ ఫోన్ బయటకు వెళ్ళదు.</string>
+    <string name="ocr_wifi_only_label">వై-ఫైలో మాత్రమే డౌన్‌లోడ్ చేయండి</string>
+    <string name="ocr_download_action">మోడల్స్ డౌన్‌లోడ్ చేయండి</string>
+    <string name="ocr_download_progress">చదివే మోడల్స్ డౌన్‌లోడ్ అవుతున్నాయి…</string>
+    <string name="ocr_download_ready">మోడల్స్ ఆఫ్‌లైన్‌లో సిద్ధం (%1$s MB వాడబడింది)</string>
+    <string name="ocr_download_failed">మోడల్స్ డౌన్‌లోడ్ కాలేదు. అక్షర గుర్తింపు లేకుండానే మార్గదర్శనం కొనసాగుతుంది.</string>
+    <string name="ocr_download_unconfigured">మోడల్ డౌన్‌లోడ్ చిరునామా ఇంకా సెట్ చేయలేదు.</string>
+    <string name="ocr_delete_models_action">డౌన్‌లోడ్ చేసిన మోడల్స్ తొలగించండి</string>
+    <string name="ocr_delete_models_done">డౌన్‌లోడ్ చేసిన చదివే మోడల్స్ తొలగించబడ్డాయి.</string>
+    <string name="saarthi_a11y_description">వాయిస్ సహాయం జరుగుతున్నప్పుడు మాత్రమే, ఏ బటన్ నొక్కాలో చూపించడానికి, సారథి అనుమతించిన యాప్ స్క్రీన్‌లను చదువుతుంది. మీరు మోసం హెచ్చరికలు ఆన్ చేస్తే, మీ ఫోన్‌కు వచ్చే కొత్త WhatsApp మరియు SMS నోటిఫికేషన్‌లను కూడా తనిఖీ చేస్తుంది. సందేశాలు దాచబడవు.</string>
+    <string name="share_check_label">ఈ సందేశాన్ని తనిఖీ చేయండి</string>
+</resources>

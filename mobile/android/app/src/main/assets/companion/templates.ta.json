@@ -1,0 +1,306 @@
+{
+ "scam.banner.title": {
+  "text": "மோசடியாக இருக்கலாம்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.otp": {
+  "text": "இந்த செய்தி உங்கள் ஓடிபியை கேட்கிறது. வங்கி ஒருபோதும் ஓடிபி கேட்காது. பதில் அனுப்ப வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.kyc": {
+  "text": "இது மோசடி செய்தி போல் தெரிகிறது. ஒரு செய்திக்காக வங்கி உங்கள் கணக்கை முடக்காது. பதில் அனுப்பவோ லிங்கை திறக்கவோ வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.prize": {
+  "text": "இது மோசடி போல் தெரிகிறது. உண்மையான பரிசுக்கு யாரும் கட்டணம் கேட்க மாட்டார்கள். பணம் கட்ட வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.digital_arrest": {
+  "text": "இது மோசடி போல் தெரிகிறது. போலீஸ் அல்லது சிபிஐ வீடியோ காலில் யாரையும் கைது செய்யாது. அழைப்பை துண்டியுங்கள், பணம் அனுப்ப வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.remote_access": {
+  "text": "அந்த ஆப்பை நிறுவ வேண்டாம். அதை நிறுவச் சொல்பவர் உங்கள் போனை பார்க்கவும் இயக்கவும் முடியும்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.upi_collect": {
+  "text": "இது மோசடி போல் தெரிகிறது. பணம் பெற PIN தேவையில்லை. உங்கள் PIN-ஐ போட வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.phishing_link": {
+  "text": "இந்த லிங்க் பாதுகாப்பாக இல்லை. அதை திறக்கவோ அதிலிருந்து எதையும் நிறுவவோ வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.generic": {
+  "text": "இது மோசடி செய்தி போல் தெரிகிறது. பதில் அனுப்பவோ, பணம் கட்டவோ, எந்த குறியீட்டையும் பகிரவோ வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.soft": {
+  "text": "இது மோசடியாக இருக்கலாம். குடும்பத்தினரிடம் கேட்கும் வரை எந்த குறியீட்டையும் பகிரவோ பணம் அனுப்பவோ வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.high": {
+  "text": "தயவுசெய்து நிறுத்துங்கள். இப்போது யாரோ உங்களை ஏமாற்ற முயற்சிக்கலாம். அழைப்பை துண்டியுங்கள், எதையும் பகிர வேண்டாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.followup.call_family": {
+  "text": "{family}-க்கு போன் செய்யட்டுமா?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.followup.helpline": {
+  "text": "சைபர் குற்ற உதவி எண் 1930-க்கு போனை திறக்கட்டுமா?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.call_family": {
+  "text": "{family}-ஐ அழை",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.helpline": {
+  "text": "உதவி எண் 1930",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.dismiss": {
+  "text": "புரிந்தது",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.share.safe": {
+  "text": "இந்த செய்தியில் மோசடி அறிகுறி எதுவும் தெரியவில்லை. யாராவது அவசரப்படுத்தினால் முதலில் குடும்பத்தினரிடம் கேளுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.scam_read_messages.disclosure": {
+  "text": "மோசடி பற்றி எச்சரிக்க, சாரதி உங்கள் போனில் வரும் புதிய செய்திகளை படிக்கலாம். செய்திகள் உங்கள் போனிலேயே சரிபார்க்கப்படும், சேமிக்கப்படாது. சந்தேகமானவை எண்கள் இல்லாமல் இரண்டாவது சரிபார்ப்புக்கு அனுப்பப்படும். இயக்க ஆம் என்று சொல்லுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.share_with_family.disclosure": {
+  "text": "மோசடி எச்சரிக்கை அல்லது மருந்து எடுத்தது பற்றி சாரதி உங்கள் குடும்பத்தினருக்கு சொல்லலாம். அவர்கள் சிறு அறிவிப்புகளை மட்டுமே பார்ப்பார்கள், உங்கள் செய்திகளை அல்ல. இயக்க ஆம் என்று சொல்லுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.emergency_sharing.disclosure": {
+  "text": "உங்களுக்கு உடம்பு சரியில்லை என்று சொன்னால், சாரதி உடனே உங்கள் குடும்பத்தினருக்கு தெரிவிக்கலாம். இயக்க ஆம் என்று சொல்லுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.camera_reading.disclosure": {
+  "text": "ஒரு காகிதம் அல்லது லேபிளை உங்களுக்கு படித்துக் காட்ட சாரதி கேமராவை பயன்படுத்தலாம். படங்கள் சேமிக்கப்படாது. இயக்க ஆம் என்று சொல்லுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.medicine_from_family.disclosure": {
+  "text": "உங்கள் குடும்பத்தினர் உங்களுக்கு மருந்துகளையும் நினைவூட்டல்களையும் சேர்க்கலாம். அனுமதிக்க ஆம் என்று சொல்லுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.memory_save.disclosure": {
+  "text": "பெயர்கள், கட்ட வேண்டிய தேதிகள் போன்ற சிறு விஷயங்களை சாரதி இந்த போனில் மட்டும் நினைவில் வைக்கலாம். இயக்க ஆம் என்று சொல்லுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.memory_family_share.disclosure": {
+  "text": "சாரதி உங்களுக்காக நினைவில் வைத்திருப்பதை, பெயர்கள், மருந்துகள், இடங்கள் போன்றவற்றை, உங்கள் குடும்பத்தினர் அவர்களின் இணையதளத்தில் பார்க்கலாம். அனுமதிக்க ஆம் என்று சொல்லுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.share.checking": {
+  "text": "இந்த செய்தியை சரிபார்க்கிறேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.connected": {
+  "text": "{family} இப்போது இணைந்துள்ளார். உங்கள் நினைவூட்டல்களையும் பாதுகாப்பு எச்சரிக்கைகளையும் அவர் பார்ப்பார்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.task.invite": {
+  "text": "{family} உங்களுக்கு இதைக் காட்ட விரும்புகிறார்: {skill}. தொடங்கலாமா?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.task.declined": {
+  "text": "சரி. {family}-இடம் இப்போது வேண்டாம் என்று சொல்கிறேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.share.stop.confirm": {
+  "text": "குடும்பத்துடன் பகிர்வதை நிறுத்தட்டுமா? அவர்கள் இனி உங்கள் நினைவூட்டல்களையோ எச்சரிக்கைகளையோ பார்க்க மாட்டார்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.share.stopped": {
+  "text": "முடிந்தது. இந்த ஃபோனிலிருந்து உங்கள் குடும்பம் இனி எதையும் பார்க்க முடியாது.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.ambiguous": {
+  "text": "{a}-ஆ அல்லது {b}-ஆ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.dialing": {
+  "text": "{person}-க்கு டயலரைத் திறந்தேன். அழைக்க பச்சை பொத்தானை அழுத்துங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.no_number": {
+  "text": "{person}-இன் எண் இன்னும் என்னிடம் இல்லை. உங்கள் குடும்பத்தினர் தங்கள் ஃபோனிலிருந்து சேர்க்கலாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.forget.confirm": {
+  "text": "{item}-ஐ மறந்துவிடட்டுமா?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.forgot": {
+  "text": "சரி, அதை மறந்துவிட்டேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.nothing_to_forget": {
+  "text": "மறக்க புதிதாக எதுவும் இல்லை.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.number_saved": {
+  "text": "{family}-இன் எண்ணை இந்த ஃபோனில் மட்டும் சேமித்தேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.channel.name": {
+  "text": "மருந்து நினைவூட்டல்கள்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.channel.quiet": {
+  "text": "அழைப்பின் போது மருந்து நினைவூட்டல்கள்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.title": {
+  "text": "மருந்து சாப்பிடும் நேரம்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.time": {
+  "text": "{time} மருந்து",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.taken": {
+  "text": "சாப்பிட்டேன்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.later": {
+  "text": "பிறகு",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.due": {
+  "text": "மருந்து சாப்பிடும் நேரம் ஆகிவிட்டது. {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.taken": {
+  "text": "சரி. குறித்துக்கொண்டேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.snoozed": {
+  "text": "சரி. {minutes} நிமிடத்தில் மீண்டும் நினைவூட்டுகிறேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.snooze_limit": {
+  "text": "தயவுசெய்து விரைவில் சாப்பிடுங்கள். மீண்டும் நினைவூட்டுகிறேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.bp": {
+  "text": "இரத்த அழுத்தம்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.sugar": {
+  "text": "சர்க்கரை",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.thyroid": {
+  "text": "தைராய்டு",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.heart": {
+  "text": "இதய",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.pain": {
+  "text": "வலி",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.due": {
+  "text": "இப்போது {label} சாப்பிட வேண்டும், {time} மருந்து.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.next": {
+  "text": "இப்போது எந்த மருந்தும் இல்லை. அடுத்தது {time} மணிக்கு {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.none": {
+  "text": "இன்னும் எந்த மருந்தும் சேமிக்கப்படவில்லை. உங்கள் குடும்பத்தினர் அமைப்புகளில் சேர்க்கலாம்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.purpose": {
+  "text": "{label} உங்கள் {purpose} மருந்தாக சேமிக்கப்பட்டுள்ளது.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.purpose_unknown": {
+  "text": "{label} எதற்கு என்று எனக்குத் தெரியாது. உங்கள் குடும்பத்தினர் அல்லது மருத்துவரிடம் கேளுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.which": {
+  "text": "இந்த மருந்துகள் சேமிக்கப்பட்டுள்ளன: {labels}. எதைப் பற்றி கேட்கிறீர்கள்?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.decline": {
+  "text": "மருத்துவ கேள்விகளுக்கு என்னால் பதில் சொல்ல முடியாது. உங்கள் மருத்துவர் அல்லது குடும்பத்தினர் உதவுவார்கள். {family}-ஐ அழைக்கட்டுமா?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.decline.no_family": {
+  "text": "மருத்துவ கேள்விகளுக்கு என்னால் பதில் சொல்ல முடியாது. உங்கள் மருத்துவரிடம் கேளுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.ask": {
+  "text": "இது தீவிரமாகத் தெரிகிறது. இப்போதே உதவிக்கு அழைக்கட்டுமா?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.ambulance": {
+  "text": "108 அழைக்கவும்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.family": {
+  "text": "{family}-ஐ அழைக்கவும்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.no": {
+  "text": "வேண்டாம், நான் நலமாக இருக்கிறேன்",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.dialer_opened": {
+  "text": "போனைத் திறந்துவிட்டேன். அழைக்க பச்சை பட்டனை அழுத்துங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.dismissed": {
+  "text": "சரி. உடல்நிலை மோசமானால் மீண்டும் என்னிடம் சொல்லுங்கள் அல்லது 108-ஐ அழையுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.button.no": {
+  "text": "வேண்டாம், நன்றி",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.done": {
+  "text": "சரி. {label} சாப்பிட்டதாகக் குறித்துவிட்டேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.which": {
+  "text": "எதைச் சாப்பிட்டீர்கள்: {labels}? அதன் அட்டையில் 'சாப்பிட்டேன்' என்பதைத் தட்டுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.open": {
+  "text": "இன்னும் இல்லை. இப்போது {label} சாப்பிடும் நேரம், {time} மருந்து.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.item": {
+  "text": "{time} மணிக்கு {label}",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.taken": {
+  "text": "இன்று நீங்கள் சாப்பிட்டவை: {items}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.missed": {
+  "text": "இன்று சாப்பிட்டதாகக் குறிக்கப்படாதவை: {items}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.nothing": {
+  "text": "இன்று இதுவரை எந்த மருந்துக்கும் நேரம் வரவில்லை.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.remind_now": {
+  "text": "உங்கள் குடும்பத்தினர் ஒரு நினைவூட்டல் அனுப்பியுள்ளனர்: {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.tap": {
+  "text": "மருந்து அட்டையில் 'சாப்பிட்டேன்' என்பதைத் தட்டுங்கள்.",
+  "review": "NEEDS NATIVE REVIEW"
+ }
+}

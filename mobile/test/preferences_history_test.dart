@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saarthi/core/app_language.dart';
+import 'package:saarthi/features/history/history_screen.dart';
+import 'package:saarthi/features/home/home_screen.dart';
+import 'package:saarthi/features/preferences/preferences_screen.dart';
+
+void main() {
+  setUp(() {
+    appLanguage.value = AppLanguage.en;
+  });
+
+  testWidgets('PreferencesScreen renders language selector and privacy defaults off', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: PreferencesScreen()));
+    expect(find.text('App language'), findsOneWidget);
+    expect(find.text('English'), findsAtLeastNWidgets(1));
+    expect(find.text('தமிழ்'), findsAtLeastNWidgets(1));
+    expect(find.text('हिन्दी'), findsAtLeastNWidgets(1));
+    // B-23: the language grid scrolls too, so name the Settings list explicitly.
+    final list = find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first;
+    // The speaking language is its own setting, apart from the app language.
+    await tester.scrollUntilVisible(find.byKey(const Key('settings_speaking_language')), 150, scrollable: list);
+    expect(find.text('Speaking language'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Share contact names'), 150, scrollable: list);
+    expect(find.text('Smart sight'), findsOneWidget);
+    expect(find.text('Share contact names'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Simple Home Screen'), 150, scrollable: list);
+    expect(find.text('Simple Home Screen'), findsOneWidget);
+    // U16: server tools live under Advanced (B-20).
+    await tester.scrollUntilVisible(find.byKey(const Key('settings_advanced')), 150, scrollable: list);
+    await tester.tap(find.byKey(const Key('settings_advanced')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Live AI Server URL'), 150, scrollable: list);
+    expect(find.text('Live AI Server URL'), findsOneWidget);
+    expect(find.byKey(const Key('server_url_field')), findsOneWidget);
+  });
+
+  testWidgets('HistoryScreen shows outcomes only', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HistoryScreen(
+          outcomes: [
+            TaskOutcomeItem(
+              taskLabel: 'Increase font size',
+              appName: 'WhatsApp',
+              outcome: 'completed',
+              completed: true,
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('Increase font size'), findsOneWidget);
+  });
+
+  testWidgets('HomeScreen shows Ask Saarthi, Message Chat, language selector, and C1 card', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: HomeScreen(accessibilityEnabled: false)),
+    );
+    expect(find.text('Accessibility is turned off'), findsOneWidget);
+    expect(find.text('Ask Saarthi'), findsOneWidget);
+    expect(find.text('Message Chat'), findsOneWidget);
+    expect(find.text('Common tasks'), findsNothing);
+    expect(find.text('சாரதியிடம் கேளுங்கள்'), findsNothing);
+
+    // U4: language is a chip that opens a picker grid (no tabs on Home).
+    await tester.tap(find.byKey(const Key('home_language_chip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('हिन्दी'));
+    await tester.pumpAndSettle();
+    expect(find.text('सारथी से पूछें'), findsOneWidget);
+    expect(find.text('मैसेज चैट'), findsOneWidget);
+    expect(find.text('Ask Saarthi'), findsNothing);
+  });
+}

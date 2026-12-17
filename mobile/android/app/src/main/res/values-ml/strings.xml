@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kannada / Telugu / Malayalam: NEEDS NATIVE REVIEW -->
+    <string name="ocr_download_title">ഫോണിൽ തന്നെ സ്ക്രീൻ വായന</string>
+    <string name="ocr_download_prompt">ഫോണിൽ തന്നെ എഴുത്ത് വായിക്കുന്ന മോഡലുകൾ ഡൗൺലോഡ് ചെയ്യൂ (ഒരു ഭാഷയ്ക്ക് ഏകദേശം 10–15 MB). വൈ-ഫൈ മാത്രം അല്ലെങ്കിൽ ഏത് കണക്ഷനും തിരഞ്ഞെടുക്കാം. നിങ്ങളുടെ സ്ക്രീൻ ഒരിക്കലും ഫോണിന് പുറത്തുപോകില്ല.</string>
+    <string name="ocr_wifi_only_label">വൈ-ഫൈയിൽ മാത്രം ഡൗൺലോഡ് ചെയ്യൂ</string>
+    <string name="ocr_download_action">മോഡലുകൾ ഡൗൺലോഡ് ചെയ്യൂ</string>
+    <string name="ocr_download_progress">വായനാ മോഡലുകൾ ഡൗൺലോഡ് ചെയ്യുന്നു…</string>
+    <string name="ocr_download_ready">മോഡലുകൾ ഓഫ്‌ലൈനിൽ തയ്യാർ (%1$s MB ഉപയോഗിച്ചു)</string>
+    <string name="ocr_download_failed">മോഡലുകൾ ഡൗൺലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല. എഴുത്ത് തിരിച്ചറിയൽ ഇല്ലാതെ മാർഗനിർദ്ദേശം തുടരും.</string>
+    <string name="ocr_download_unconfigured">മോഡൽ ഡൗൺലോഡ് വിലാസം ഇതുവരെ സജ്ജമാക്കിയിട്ടില്ല.</string>
+    <string name="ocr_delete_models_action">ഡൗൺലോഡ് ചെയ്ത മോഡലുകൾ നീക്കം ചെയ്യൂ</string>
+    <string name="ocr_delete_models_done">ഡൗൺലോഡ് ചെയ്ത വായനാ മോഡലുകൾ നീക്കം ചെയ്തു.</string>
+    <string name="saarthi_a11y_description">ശബ്ദ സഹായം നടക്കുമ്പോൾ മാത്രം, ഏത് ബട്ടൺ തൊടണമെന്ന് കാണിക്കാൻ, സാരഥി അനുവദിച്ച ആപ്പ് സ്ക്രീനുകൾ വായിക്കും. തട്ടിപ്പ് മുന്നറിയിപ്പ് ഓൺ ആക്കിയാൽ, ഫോണിൽ വരുന്ന പുതിയ WhatsApp, SMS അറിയിപ്പുകളും പരിശോധിക്കും. സന്ദേശങ്ങൾ സൂക്ഷിക്കില്ല.</string>
+    <string name="share_check_label">ഈ സന്ദേശം പരിശോധിക്കൂ</string>
+</resources>

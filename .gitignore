@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+*.sqlite
+.env
+.venv/
+venv/
+
+# Flutter / Android
+mobile/build/
+# ScamCorpusEvalTest writes its report relative to the app module
+mobile/android/app/build/scam_eval/
+mobile/android/app/build/redflag_eval/
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/android/.gradle/
+mobile/android/.kotlin/
+mobile/android/local.properties
+mobile/android/app/.cxx/
+*.iml
+*.apk
+*.aab
+
+# Eval / PII
+eval/speech/audio/
+backend/logs/
+
+
+.serena
+.vscode/
+
+# Voice lab audio + raw probe output (local only)
+eval/voice_lab/out/
+backend/.tts_cache/
+
+# Maga port M1: per-person memory files and cached embedder weights (never committed)
+backend/data/context/
+backend/data/hf/

@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: saarthi
+      POSTGRES_PASSWORD: saarthi_dev
+      POSTGRES_DB: saarthi
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saarthi"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://saarthi:saarthi_dev@postgres:5432/saarthi
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      LLM_FAST_MODEL: ${LLM_FAST_MODEL:-openai/gpt-oss-20b}
+      LLM_REASONING_MODEL: ${LLM_REASONING_MODEL:-openai/gpt-oss-120b}
+      LLM_VISION_MODEL: ${LLM_VISION_MODEL:-qwen/qwen3.8-27b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+      GEMINI_USE_ENTERPRISE: ${GEMINI_USE_ENTERPRISE:-false}
+      GEMINI_PROJECT: ${GEMINI_PROJECT:-}
+      GEMINI_LOCATION: ${GEMINI_LOCATION:-global}
+      GEMINI_SEARCH_ENABLED: ${GEMINI_SEARCH_ENABLED:-false}
+      REDIS_ENABLED: ${REDIS_ENABLED:-false}
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me-32chars}
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Keyless demo: `SAARTHI_MOCK=1 docker compose up` uses the stub LLM and STT (app/llm/stub.py).
+      SAARTHI_MOCK: ${SAARTHI_MOCK:-false}
+    ports:
+      - "8000:8000"   # web page + API (open http://localhost:8000)
+      - "8010:8000"   # same server; the Android app and scripts/dev_phone.ps1 probe this port
+    volumes:
+      - ./backend:/app
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health/live', timeout=2)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

@@ -1,0 +1,306 @@
+{
+ "scam.banner.title": {
+  "text": "మోసం కావచ్చు",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.otp": {
+  "text": "ఈ సందేశం మీ ఓటీపీ అడుగుతోంది. బ్యాంక్ ఎప్పుడూ ఓటీపీ అడగదు. దయచేసి జవాబు ఇవ్వకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.kyc": {
+  "text": "ఇది మోసపు సందేశంలా ఉంది. ఒక సందేశం కోసం బ్యాంక్ మీ ఖాతాను ఆపదు. దయచేసి జవాబు ఇవ్వకండి, ఏ లింక్ తెరవకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.prize": {
+  "text": "ఇది మోసంలా ఉంది. నిజమైన బహుమతికి ఎవరూ రుసుము అడగరు. దయచేసి డబ్బు కట్టకండి, జవాబు ఇవ్వకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.digital_arrest": {
+  "text": "ఇది మోసంలా ఉంది. పోలీసులు లేదా సీబీఐ వీడియో కాల్‌లో ఎవరినీ అరెస్ట్ చేయరు. దయచేసి కాల్ కట్ చేయండి, డబ్బు పంపకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.remote_access": {
+  "text": "దయచేసి ఆ యాప్ ఇన్‌స్టాల్ చేయకండి. దాన్ని వేయమని చెప్పేవాళ్ళు మీ ఫోన్‌ను చూడగలరు, నడపగలరు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.upi_collect": {
+  "text": "ఇది మోసంలా ఉంది. డబ్బు అందుకోవడానికి PIN అవసరం లేదు. దయచేసి మీ PIN వేయకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.phishing_link": {
+  "text": "ఈ లింక్ సురక్షితంగా లేదు. దయచేసి దాన్ని తెరవకండి, దాని నుండి ఏదీ ఇన్‌స్టాల్ చేయకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.generic": {
+  "text": "ఇది మోసపు సందేశంలా ఉంది. దయచేసి జవాబు ఇవ్వకండి, డబ్బు కట్టకండి, ఏ కోడ్ పంచుకోకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.soft": {
+  "text": "ఇది మోసం కావచ్చు. కుటుంబసభ్యులను అడిగే వరకు ఏ కోడ్ పంచుకోకండి, ఎవరికీ డబ్బు పంపకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.high": {
+  "text": "దయచేసి ఆగండి. ఇప్పుడు ఎవరో మిమ్మల్ని మోసం చేయడానికి ప్రయత్నిస్తూ ఉండవచ్చు. కాల్ కట్ చేయండి, ఏదీ పంచుకోకండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.followup.call_family": {
+  "text": "{family} గారికి కాల్ చేయనా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.followup.helpline": {
+  "text": "సైబర్ నేరాల హెల్ప్‌లైన్ 1930 కోసం ఫోన్ తెరవనా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.call_family": {
+  "text": "{family} గారికి కాల్ చేయండి",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.helpline": {
+  "text": "హెల్ప్‌లైన్ 1930",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.dismiss": {
+  "text": "అర్థమైంది",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.share.safe": {
+  "text": "ఈ సందేశంలో మోసం గుర్తులు కనిపించలేదు. ఎవరైనా తొందరపెడితే, ముందు మీ కుటుంబసభ్యులను అడగండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.scam_read_messages.disclosure": {
+  "text": "మోసాల గురించి హెచ్చరించడానికి సారథి మీ ఫోన్‌కు వచ్చే కొత్త సందేశాలను చదవగలదు. సందేశాలు మీ ఫోన్‌లోనే తనిఖీ అవుతాయి, దాచబడవు. అనుమానంగా ఉన్నవి నంబర్లు లేకుండా రెండో తనిఖీకి పంపబడతాయి. ఆన్ చేయడానికి అవును అనండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.share_with_family.disclosure": {
+  "text": "మోసం హెచ్చరిక ఇచ్చినప్పుడు లేదా మీరు మందు వేసుకున్నప్పుడు సారథి మీ కుటుంబానికి చెప్పగలదు. వారు చిన్న సూచనలు మాత్రమే చూస్తారు, మీ సందేశాలు కాదు. ఆన్ చేయడానికి అవును అనండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.emergency_sharing.disclosure": {
+  "text": "మీకు ఒంట్లో బాగాలేదని చెబితే, సారథి వెంటనే మీ కుటుంబానికి తెలియజేయగలదు. ఆన్ చేయడానికి అవును అనండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.camera_reading.disclosure": {
+  "text": "కాగితం లేదా లేబుల్‌ను మీకు చదివి వినిపించడానికి సారథి కెమెరా వాడగలదు. ఫోటోలు దాచబడవు. ఆన్ చేయడానికి అవును అనండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.medicine_from_family.disclosure": {
+  "text": "మీ కుటుంబసభ్యులు మీ కోసం మందులు, రిమైండర్లు చేర్చగలరు. అనుమతించడానికి అవును అనండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.memory_save.disclosure": {
+  "text": "పేర్లు, కట్టాల్సిన తేదీలు వంటి చిన్న విషయాలను సారథి ఈ ఫోన్‌లో మాత్రమే గుర్తుంచుకోగలదు. ఆన్ చేయడానికి అవును అనండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.memory_family_share.disclosure": {
+  "text": "సారథి మీ కోసం గుర్తుంచుకున్న పేర్లు, మందులు, ప్రదేశాలను మీ కుటుంబసభ్యులు వారి వెబ్‌సైట్‌లో చూడగలరు. అనుమతించడానికి అవును అనండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.share.checking": {
+  "text": "ఈ సందేశాన్ని తనిఖీ చేస్తున్నాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.connected": {
+  "text": "{family} గారు ఇప్పుడు కనెక్ట్ అయ్యారు. వారు మీ రిమైండర్లు, భద్రతా హెచ్చరికలు చూస్తారు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.task.invite": {
+  "text": "{family} గారు మీకు ఇది చూపించాలనుకుంటున్నారు: {skill}. మొదలుపెడదామా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.task.declined": {
+  "text": "సరే. {family} గారికి ఇప్పుడు వద్దు అని చెబుతాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.share.stop.confirm": {
+  "text": "కుటుంబంతో పంచుకోవడం ఆపనా? వారు ఇక మీ రిమైండర్లు లేదా హెచ్చరికలు చూడరు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.share.stopped": {
+  "text": "అయిపోయింది. మీ కుటుంబం ఇక ఈ ఫోన్ నుండి ఏదీ చూడలేదు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.ambiguous": {
+  "text": "{a} గారా లేక {b} గారా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.dialing": {
+  "text": "{person} గారి కోసం డయలర్ తెరిచాను. కాల్ చేయడానికి ఆకుపచ్చ బటన్ నొక్కండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.no_number": {
+  "text": "{person} గారి నంబర్ ఇంకా నా దగ్గర లేదు. మీ కుటుంబసభ్యులు వారి ఫోన్ నుండి చేర్చగలరు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.forget.confirm": {
+  "text": "{item} ను మర్చిపోనా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.forgot": {
+  "text": "సరే, దాన్ని మర్చిపోయాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.nothing_to_forget": {
+  "text": "మర్చిపోవడానికి కొత్తగా ఏమీ లేదు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.number_saved": {
+  "text": "{family} గారి నంబర్‌ను ఈ ఫోన్‌లో మాత్రమే దాచాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.channel.name": {
+  "text": "మందుల రిమైండర్లు",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.channel.quiet": {
+  "text": "కాల్ సమయంలో మందుల రిమైండర్లు",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.title": {
+  "text": "మందు వేసుకునే సమయం",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.time": {
+  "text": "{time} మందు",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.taken": {
+  "text": "వేసుకున్నాను",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.later": {
+  "text": "తర్వాత",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.due": {
+  "text": "మందు వేసుకునే సమయం అయింది. {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.taken": {
+  "text": "సరే. నమోదు చేసుకున్నాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.snoozed": {
+  "text": "సరే. {minutes} నిమిషాల్లో మళ్ళీ గుర్తు చేస్తాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.snooze_limit": {
+  "text": "దయచేసి త్వరగా వేసుకోండి. మళ్ళీ గుర్తు చేస్తాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.bp": {
+  "text": "బీపీ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.sugar": {
+  "text": "షుగర్",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.thyroid": {
+  "text": "థైరాయిడ్",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.heart": {
+  "text": "గుండె",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.pain": {
+  "text": "నొప్పి",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.due": {
+  "text": "ఇప్పుడు {label} వేసుకునే సమయం, {time} మందు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.next": {
+  "text": "ఇప్పుడు ఏ మందూ లేదు. తర్వాతది {time} కి {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.none": {
+  "text": "ఇంకా ఏ మందూ దాచలేదు. మీ కుటుంబసభ్యులు సెట్టింగ్స్‌లో చేర్చగలరు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.purpose": {
+  "text": "{label} మీ {purpose} మందుగా దాచబడింది.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.purpose_unknown": {
+  "text": "{label} దేనికో నాకు తెలియదు. దయచేసి మీ కుటుంబసభ్యులను లేదా డాక్టర్‌ను అడగండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.which": {
+  "text": "ఈ మందులు దాచబడ్డాయి: {labels}. మీరు దేని గురించి అడుగుతున్నారు?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.decline": {
+  "text": "వైద్య ప్రశ్నలకు నేను జవాబు చెప్పలేను. మీ డాక్టర్ లేదా కుటుంబసభ్యులు సహాయం చేస్తారు. {family} గారికి కాల్ చేయనా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.decline.no_family": {
+  "text": "వైద్య ప్రశ్నలకు నేను జవాబు చెప్పలేను. దయచేసి మీ డాక్టర్‌ను అడగండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.ask": {
+  "text": "ఇది తీవ్రంగా అనిపిస్తోంది. ఇప్పుడే సహాయం కోసం కాల్ చేయనా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.ambulance": {
+  "text": "108 కి కాల్ చేయండి",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.family": {
+  "text": "{family} గారికి కాల్ చేయండి",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.no": {
+  "text": "వద్దు, నేను బాగానే ఉన్నాను",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.dialer_opened": {
+  "text": "ఫోన్ తెరిచాను. కాల్ చేయడానికి ఆకుపచ్చ బటన్ నొక్కండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.dismissed": {
+  "text": "సరే. ఒంట్లో ఇంకా బాగాలేకపోతే మళ్ళీ నాకు చెప్పండి లేదా 108 కి కాల్ చేయండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.button.no": {
+  "text": "వద్దు, ధన్యవాదాలు",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.done": {
+  "text": "సరే. {label} వేసుకున్నట్లు గుర్తు పెట్టాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.which": {
+  "text": "మీరు ఏది వేసుకున్నారు: {labels}? దయచేసి దాని కార్డ్‌పై 'వేసుకున్నాను' నొక్కండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.open": {
+  "text": "ఇంకా లేదు. ఇప్పుడు {label} వేసుకునే సమయం, {time} మందు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.item": {
+  "text": "{time} కి {label}",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.taken": {
+  "text": "ఈ రోజు మీరు వేసుకున్నవి: {items}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.missed": {
+  "text": "ఈ రోజు వేసుకున్నట్లు గుర్తు పెట్టనివి: {items}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.nothing": {
+  "text": "ఈ రోజు ఇంకా ఏ మందు సమయమూ రాలేదు.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.remind_now": {
+  "text": "మీ కుటుంబసభ్యులు ఒక రిమైండర్ పంపారు: {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.tap": {
+  "text": "దయచేసి మందు కార్డ్‌పై 'వేసుకున్నాను' నొక్కండి.",
+  "review": "NEEDS NATIVE REVIEW"
+ }
+}

@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saarthi Family</title>
+  <style>
+    :root { --cream:#FBF6F0; --card:#FFFFFF; --peach:#F5E2D0; --border:#EBD2BC; --terracotta:#8C4A1A; --ink:#2B1B10; --muted:#705847; --ok:#1E6B34; --bad:#B91C1C; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--cream); color:var(--ink); font:17px/1.5 system-ui,-apple-system,sans-serif; }
+    main { max-width:780px; margin:0 auto; padding:24px 16px 64px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:18px; margin-bottom:16px; }
+    .pill { display:inline-block; padding:4px 12px; border-radius:999px; background:var(--peach); color:var(--terracotta); font-weight:700; font-size:14px; }
+    button { background:var(--terracotta); color:#fff; border:none; border-radius:14px; padding:12px 18px; font-size:16px; font-weight:700; cursor:pointer; min-height:48px; }
+    button.secondary { background:var(--peach); color:var(--terracotta); }
+    input, select { padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:16px; min-height:44px; }
+    label { display:block; margin:10px 0 4px; font-weight:600; }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .muted { color:var(--muted); }
+    [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div id="highBanner" role="alert" hidden style="position:sticky;top:0;z-index:10;background:var(--bad);color:#fff;border-radius:12px;padding:14px 16px;font-weight:700;margin-bottom:12px;">
+    <span id="bannerText"></span>
+    <button id="bannerClose" type="button" style="display:block;margin-top:10px;background:#fff;color:var(--bad);">OK, I saw it</button>
+  </div>
+  <h1>Saarthi Family</h1>
+  <p class="pill">You see reminders, alerts and lessons. Never messages, documents or screen text.</p>
+
+  <section class="card" id="pairCard">
+    <h2 style="margin-top:0;">Connect to your parent's phone</h2>
+    <p class="muted">On their phone: Saarthi → Settings → Connect family. Scan the QR code, or type the 6 digits.</p>
+    <input id="pairCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" maxlength="6" />
+    <button id="pairBtn" type="button">Connect</button>
+    <p id="pairMsg" class="muted" role="status"></p>
+  </section>
+
+  <section class="card" id="profileCard" hidden>
+    <h2 style="margin-top:0;">About you</h2>
+    <p class="muted">Saarthi will use your name when it talks to your parent.</p>
+    <form id="profileForm">
+      <label for="pfName">Your name</label>
+      <input id="pfName" maxlength="40" required />
+      <label for="pfRelation">You are their</label>
+      <select id="pfRelation">
+        <option value="son">son</option>
+        <option value="daughter">daughter</option>
+        <option value="grandson">grandson</option>
+        <option value="granddaughter">granddaughter</option>
+        <option value="nephew">nephew</option>
+        <option value="niece">niece</option>
+        <option value="sibling">brother or sister</option>
+        <option value="spouse">husband or wife</option>
+        <option value="other">family member</option>
+      </select>
+      <label for="pfLang">Dashboard language</label>
+      <select id="pfLang">
+        <option value="en">English</option>
+        <option value="ta">தமிழ்</option>
+        <option value="hi">हिन्दी</option>
+        <option value="kn">ಕನ್ನಡ</option>
+        <option value="te">తెలుగు</option>
+        <option value="ml">മലയാളം</option>
+      </select>
+      <p><button type="submit">Save</button></p>
+      <p id="profileMsg" class="muted" role="status"></p>
+    </form>
+  </section>
+
+  <div id="dash" hidden>
+    <section class="card">
+      <div class="row">
+        <div>
+          <h2 id="hhTitle" style="margin:0 0 4px;"></h2>
+          <div id="cgLabel" class="muted"></div>
+        </div>
+        <button id="remindBtn" type="button">Remind now</button>
+      </div>
+      <p id="pokeStatus" style="margin:10px 0 0;color:var(--ok);font-weight:600;"></p>
+    </section>
+    <section class="card" id="briefCard">
+      <p id="brief" style="margin:0;font-size:19px;font-weight:700;"></p>
+      <p id="learnedWeek" class="muted" style="margin:6px 0 0;"></p>
+    </section>
+    <section class="card" id="alerts">
+      <div class="row">
+        <h3 style="margin:0;">Timeline &amp; alerts</h3>
+        <button id="soundBtn" type="button" class="secondary">Turn on alert sound</button>
+      </div>
+      <p id="liveState" class="muted" style="margin:4px 0 10px;font-size:14px;"></p>
+      <ul id="alertList" style="margin:0;padding-left:20px;"><li>No alerts yet.</li></ul>
+    </section>
+    <section class="card" id="askCard">
+      <h3 style="margin-top:0;">Ask about the day</h3>
+      <form id="askForm">
+        <input id="askQ" maxlength="200" placeholder="Were the morning tablets taken yesterday?" style="width:100%;margin-bottom:8px;" />
+        <button type="submit">Ask</button>
+      </form>
+      <p id="askAnswer" style="font-weight:700;margin:10px 0 4px;" role="status"></p>
+      <ul id="askRows" class="muted" style="margin:0;padding-left:20px;"></ul>
+    </section>
+    <section class="card" id="taskCard">
+      <h3 style="margin-top:0;">Teach a phone skill</h3>
+      <p class="muted" style="margin-top:0;">Saarthi asks your parent first. Nothing starts unless they say yes.</p>
+      <select id="taskSkill" aria-label="Skill to teach"></select>
+      <button id="taskSend" type="button">Send</button>
+      <p id="taskMsg" class="muted" role="status"></p>
+      <ul id="taskList" style="margin:0;padding-left:20px;"></ul>
+    </section>
+    <section class="card" id="numberCard">
+      <h3 style="margin-top:0;">Your phone number</h3>
+      <p class="muted" style="margin-top:0;">So "call my son" can open the dialer for you. It is sent to the phone once and kept only there, if your parent turned on memory. We do not keep it.</p>
+      <input id="contactNumber" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" aria-label="Your phone number" placeholder="+91 98765 43210">
+      <button id="numberSend" type="button">Send to phone</button>
+      <p id="numberMsg" class="muted" role="status"></p>
+    </section>
+    <section class="card">
+      <h3 style="margin-top:0;">Medicine</h3>
+      <ul id="doses" style="margin:0;padding-left:20px;"></ul>
+      <h4 style="margin:12px 0 4px;">Today on the phone</h4>
+      <ul id="medToday" style="margin:0;padding-left:20px;"><li>No medicine updates today.</li></ul>
+    </section>
+    <section class="card">
+      <h3 style="margin-top:0;">Phone lessons</h3>
+      <div id="outcomes"></div>
+    </section>
+  </div>
+</main>
+<script>
+// Token storage: the caregiver token is sent as the X-Caregiver-Token header, which page script
+// must read, so it lives in localStorage (an HttpOnly cookie could not be read). The page loads
+// no third-party script, and every server value is set as textContent (plain text only).
+const STORE_KEY = 'saarthi.family';
+let activeFam = '';
+let activeToken = '';
+let lang = 'en';
+let skillTitles = {};
+
+function loadStored() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (s && s.family_id && s.token) { activeFam = s.family_id; activeToken = s.token; }
+  } catch (e) { localStorage.removeItem(STORE_KEY); }
+}
+function saveStored() { localStorage.setItem(STORE_KEY, JSON.stringify({ family_id: activeFam, token: activeToken })); }
+function forget(msg) {
+  localStorage.removeItem(STORE_KEY);
+  activeFam = ''; activeToken = '';
+  if (alertsAbort) alertsAbort.abort();
+  stopPolling();
+  show('pair');
+  document.getElementById('pairMsg').textContent = msg || '';
+}
+function cgHeaders(extra) { return Object.assign({ 'X-Caregiver-Token': activeToken }, extra || {}); }
+function show(which) {
+  document.getElementById('pairCard').hidden = which !== 'pair';
+  document.getElementById('profileCard').hidden = which !== 'profile';
+  document.getElementById('dash').hidden = which !== 'dash';
+}
+function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+
+async function claim(code) {
+  const msg = document.getElementById('pairMsg');
+  if (!/^\d{6}$/.test(code)) { msg.textContent = 'Please enter the 6 digits shown on the phone.'; return; }
+  msg.textContent = 'Connecting…';
+  const r = await fetch('/v1/family/pair/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pairing_code: code }) });
+  if (r.status === 429) { msg.textContent = 'Too many tries. Please wait 10 minutes.'; return; }
+  if (!r.ok) { msg.textContent = 'That code did not work. Ask for a new code on the phone.'; return; }
+  const j = await r.json();
+  activeFam = j.family_id; activeToken = j.caregiver_token;
+  saveStored();
+  show('profile');
+}
+
+async function saveProfile(ev) {
+  ev.preventDefault();
+  const body = {
+    display_name: document.getElementById('pfName').value.trim(),
+    relation: document.getElementById('pfRelation').value,
+    language: document.getElementById('pfLang').value,
+  };
+  const r = await fetch(`/v1/family/${activeFam}/profile`, { method: 'POST', headers: cgHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+  if (r.status === 403) return forget('Access has ended. Ask for a new code.');
+  if (!r.ok) { document.getElementById('profileMsg').textContent = 'Please enter just your name.'; return; }
+  openDashboard();
+}
+
+async function refreshDay() {
+  const r = await fetch(`/v1/family/${activeFam}/day`, { headers: cgHeaders() });
+  if (r.status === 403) return forget('Your parent stopped sharing, or access has ended.');
+  if (!r.ok) return;
+  const d = await r.json();
+  lang = ['en', 'ta', 'hi', 'kn', 'te', 'ml'].includes(d.caregiver_language) ? d.caregiver_language : 'en';
+  document.documentElement.lang = lang;
+  document.getElementById('hhTitle').textContent = d.members.map(m => m.name).join(' & ');
+  document.getElementById('cgLabel').textContent = `Connected as ${d.caregiver_name}`;
+  const doses = document.getElementById('doses');
+  doses.replaceChildren(...(d.dose_rings.length ? d.dose_rings.map(x => el('li', `${x.label} (${x.scheduled_hhmm}) — ${x.status}`)) : [el('li', 'No medicine reminders shared yet.')]));
+  document.getElementById('outcomes').textContent = d.task_outcomes.map(o => `${o.category}: ${o.count} ${o.outcome}`).join(' · ');
+}
+
+async function sendPoke() {
+  const r = await fetch(`/v1/family/${activeFam}/remind-now`, { method: 'POST', headers: cgHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ label: 'Medicine check-in' }) });
+  if (r.ok) document.getElementById('pokeStatus').textContent = 'A gentle reminder will play on the phone.';
+}
+
+async function refreshBrief() {
+  const r = await fetch(`/v1/family/${activeFam}/brief`, { headers: cgHeaders() });
+  if (!r.ok) return;
+  const b = await r.json();
+  document.getElementById('brief').textContent = b.summary;
+  document.getElementById('learnedWeek').textContent = b.learned_week;
+}
+
+async function loadSkills() {
+  const r = await fetch(`/v1/family/${activeFam}/skills?lang=${lang}`, { headers: cgHeaders() });
+  if (!r.ok) return;
+  const j = await r.json();
+  skillTitles = Object.fromEntries(j.skills.map(x => [x.id, x.title]));
+  if (typeof renderSkillPicker === 'function') renderSkillPicker(j.skills);
+}
+
+// --- family-sent lessons (L7) ---
+const TASK_STATUS = {
+  en: { sent: 'Waiting for an answer', accepted: 'Learning now', declined: 'Not now', done: 'Done ✓', expired: 'No answer' },
+  ta: { sent: 'பதிலுக்காக காத்திருக்கிறது', accepted: 'இப்போது கற்கிறார்', declined: 'இப்போது வேண்டாம் (Not now)', done: 'முடிந்தது ✓', expired: 'பதில் இல்லை' },
+  hi: { sent: 'जवाब का इंतज़ार', accepted: 'अभी सीख रहे हैं', declined: 'अभी नहीं (Not now)', done: 'पूरा ✓', expired: 'कोई जवाब नहीं' },
+  kn: { sent: 'ಉತ್ತರಕ್ಕಾಗಿ ಕಾಯುತ್ತಿದೆ', accepted: 'ಈಗ ಕಲಿಯುತ್ತಿದ್ದಾರೆ', declined: 'ಈಗ ಬೇಡ (Not now)', done: 'ಮುಗಿದಿದೆ ✓', expired: 'ಉತ್ತರ ಇಲ್ಲ' },
+  te: { sent: 'సమాధానం కోసం ఎదురుచూస్తోంది', accepted: 'ఇప్పుడు నేర్చుకుంటున్నారు', declined: 'ఇప్పుడు వద్దు (Not now)', done: 'పూర్తయింది ✓', expired: 'సమాధానం లేదు' },
+  ml: { sent: 'മറുപടിക്കായി കാത്തിരിക്കുന്നു', accepted: 'ഇപ്പോൾ പഠിക്കുന്നു', declined: 'ഇപ്പോൾ വേണ്ട (Not now)', done: 'കഴിഞ്ഞു ✓', expired: 'മറുപടിയില്ല' },
+};
+
+function renderSkillPicker(skills) {
+  const sel = document.getElementById('taskSkill');
+  sel.replaceChildren(...skills.map(x => { const o = el('option', x.title); o.value = x.id; return o; }));
+}
+
+async function refreshTasks() {
+  const r = await fetch(`/v1/family/${activeFam}/tasks`, { headers: cgHeaders() });
+  if (!r.ok) return;
+  const j = await r.json();
+  const table = TASK_STATUS[lang] || TASK_STATUS.en;
+  const list = document.getElementById('taskList');
+  list.replaceChildren(...j.tasks.map(t => el('li', `${skillTitles[t.skill_id] || ''} — ${table[t.status] || ''}`)));
+}
+
+async function sendTask() {
+  const msg = document.getElementById('taskMsg');
+  const skill_id = document.getElementById('taskSkill').value;
+  const r = await fetch(`/v1/family/${activeFam}/tasks`, { method: 'POST', headers: cgHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ skill_id }) });
+  if (r.status === 429) { msg.textContent = 'Three lessons are already waiting. Try again after one is answered.'; return; }
+  if (r.status === 403) return forget('Your parent stopped sharing, or access has ended.');
+  msg.textContent = r.ok ? 'Sent. Saarthi will ask your parent.' : 'Could not send. Please try again.';
+  refreshTasks();
+}
+
+// --- contact number (Memory M1.3): relayed once to the phone, never kept here ---
+async function sendNumber() {
+  const box = document.getElementById('contactNumber');
+  const msg = document.getElementById('numberMsg');
+  const phone = box.value.trim();
+  if (!/^\+?[0-9][0-9 -]{5,18}$/.test(phone)) { msg.textContent = 'Please type digits only, with + and country code if you like.'; return; }
+  const r = await fetch(`/v1/family/${activeFam}/contact-number`, { method: 'POST', headers: cgHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ phone }) });
+  if (r.status === 403) return forget('Your parent stopped sharing, or access has ended.');
+  box.value = '';
+  msg.textContent = r.ok ? 'Sent. The phone picks it up next time Saarthi is open.' : 'Could not send. Please check the number.';
+}
+
+// --- ask about the day (L9): template answer + the event rows it used ---
+async function askDay(ev) {
+  ev.preventDefault();
+  const q = document.getElementById('askQ').value.trim();
+  if (q.length < 2) return;
+  const ans = document.getElementById('askAnswer');
+  const rows = document.getElementById('askRows');
+  ans.textContent = '…';
+  rows.replaceChildren();
+  const r = await fetch(`/v1/family/${activeFam}/ask`, { method: 'POST', headers: cgHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ question: q, lang }) });
+  if (r.status === 403) return forget('Your parent stopped sharing, or access has ended.');
+  if (!r.ok) { ans.textContent = 'Could not ask right now.'; return; }
+  const j = await r.json();
+  ans.textContent = j.answer;
+  rows.replaceChildren(...j.rows.map(x => el('li', x.text)));
+}
+
+async function openDashboard() {
+  show('dash');
+  await refreshDay();
+  await loadSkills();
+  refreshBrief();
+  refreshTasks();
+  startAlerts();
+}
+
+// --- timeline & alerts ---
+// Events carry a kind, a template key and closed params only: never message text.
+// Each line is built from this table in the caregiver's language and set as plain text.
+const TL = {
+  en: {
+    scam_flagged: 'Saarthi warned about {scam}{src}.',
+    scam_high: 'Urgent: Saarthi stopped {scam}{src} during a call or screen-sharing. Please call now.',
+    dose_taken: 'Took {dose}.',
+    dose_snoozed: 'Asked to be reminded later: {dose}.',
+    missed_dose: 'Missed {dose}.',
+    red_flag: 'Asked for emergency help on the phone. Please call now.',
+    task_sent: 'You sent a lesson: {skill}.',
+    task_accepted: 'Started your lesson: {skill}.',
+    task_declined: 'Not now: {skill}.',
+    task_done: 'Finished your lesson: {skill}.',
+    read_done: 'Read a paper with Saarthi.',
+    skill_learned: 'Learned: {skill}.',
+    pairing_connected: '{label} connected.',
+    consent_changed: 'A sharing setting was changed on the phone.',
+  },
+  ta: {
+    scam_flagged: '{scam}{src} பற்றி சாரதி எச்சரித்தது.',
+    scam_high: 'அவசரம்: அழைப்பின் போது {scam}{src} சாரதி தடுத்தது. உடனே அழைக்கவும்.',
+    dose_taken: '{dose} எடுத்தார்.',
+    dose_snoozed: '{dose} பிறகு நினைவூட்டச் சொன்னார்.',
+    missed_dose: '{dose} தவறவிட்டார்.',
+    red_flag: 'போனில் அவசர உதவி கேட்டார். உடனே அழைக்கவும்.',
+    task_sent: 'நீங்கள் அனுப்பிய பாடம்: {skill}.',
+    task_accepted: 'உங்கள் பாடத்தைத் தொடங்கினார்: {skill}.',
+    task_declined: 'இப்போது வேண்டாம்: {skill}.',
+    task_done: 'உங்கள் பாடத்தை முடித்தார்: {skill}.',
+    read_done: 'சாரதியுடன் ஒரு காகிதத்தைப் படித்தார்.',
+    skill_learned: 'கற்றது: {skill}.',
+    pairing_connected: '{label} இணைந்தார்.',
+    consent_changed: 'ஃபோனில் ஒரு பகிர்வு அமைப்பு மாற்றப்பட்டது.',
+  },
+  hi: {
+    scam_flagged: 'सारथी ने {scam}{src} के बारे में चेतावनी दी।',
+    scam_high: 'ज़रूरी: कॉल के दौरान सारथी ने {scam}{src} रोका। अभी कॉल करें।',
+    dose_taken: '{dose} ली।',
+    dose_snoozed: '{dose} बाद में याद दिलाने को कहा।',
+    missed_dose: '{dose} छूट गई।',
+    red_flag: 'फ़ोन पर आपात मदद माँगी। अभी कॉल करें।',
+    task_sent: 'आपने पाठ भेजा: {skill}।',
+    task_accepted: 'आपका पाठ शुरू किया: {skill}।',
+    task_declined: 'अभी नहीं: {skill}।',
+    task_done: 'आपका पाठ पूरा किया: {skill}।',
+    read_done: 'सारथी के साथ एक काग़ज़ पढ़ा।',
+    skill_learned: 'सीखा: {skill}।',
+    pairing_connected: '{label} जुड़ गए।',
+    consent_changed: 'फ़ोन पर साझा करने की एक सेटिंग बदली गई।',
+  },
+  kn: {
+    scam_flagged: '{scam}{src} ಬಗ್ಗೆ ಸಾರಥಿ ಎಚ್ಚರಿಸಿತು.',
+    scam_high: 'ತುರ್ತು: ಕರೆಯ ಸಮಯದಲ್ಲಿ ಸಾರಥಿ {scam}{src} ತಡೆಯಿತು. ಈಗಲೇ ಕರೆ ಮಾಡಿ.',
+    dose_taken: '{dose} ತೆಗೆದುಕೊಂಡರು.',
+    dose_snoozed: '{dose} ನಂತರ ನೆನಪಿಸಲು ಹೇಳಿದರು.',
+    missed_dose: '{dose} ತಪ್ಪಿಸಿಕೊಂಡರು.',
+    red_flag: 'ಫೋನಿನಲ್ಲಿ ತುರ್ತು ಸಹಾಯ ಕೇಳಿದರು. ಈಗಲೇ ಕರೆ ಮಾಡಿ.',
+    task_sent: 'ನೀವು ಕಳುಹಿಸಿದ ಪಾಠ: {skill}.',
+    task_accepted: 'ನಿಮ್ಮ ಪಾಠ ಆರಂಭಿಸಿದರು: {skill}.',
+    task_declined: 'ಈಗ ಬೇಡ: {skill}.',
+    task_done: 'ನಿಮ್ಮ ಪಾಠ ಮುಗಿಸಿದರು: {skill}.',
+    read_done: 'ಸಾರಥಿಯೊಂದಿಗೆ ಒಂದು ಕಾಗದ ಓದಿದರು.',
+    skill_learned: 'ಕಲಿತದ್ದು: {skill}.',
+    pairing_connected: '{label} ಸಂಪರ್ಕಗೊಂಡರು.',
+    consent_changed: 'ಫೋನಿನಲ್ಲಿ ಒಂದು ಹಂಚಿಕೆ ಸೆಟ್ಟಿಂಗ್ ಬದಲಾಗಿದೆ.',
+  },
+  te: {
+    scam_flagged: '{scam}{src} గురించి సారథి హెచ్చరించింది.',
+    scam_high: 'అత్యవసరం: కాల్ సమయంలో సారథి {scam}{src} ఆపింది. వెంటనే కాల్ చేయండి.',
+    dose_taken: '{dose} తీసుకున్నారు.',
+    dose_snoozed: '{dose} తర్వాత గుర్తు చేయమన్నారు.',
+    missed_dose: '{dose} మిస్ అయ్యారు.',
+    red_flag: 'ఫోన్ లో అత్యవసర సహాయం అడిగారు. వెంటనే కాల్ చేయండి.',
+    task_sent: 'మీరు పంపిన పాఠం: {skill}.',
+    task_accepted: 'మీ పాఠం మొదలుపెట్టారు: {skill}.',
+    task_declined: 'ఇప్పుడు వద్దు: {skill}.',
+    task_done: 'మీ పాఠం పూర్తి చేశారు: {skill}.',
+    read_done: 'సారథితో ఒక కాగితం చదివారు.',
+    skill_learned: 'నేర్చుకున్నది: {skill}.',
+    pairing_connected: '{label} కనెక్ట్ అయ్యారు.',
+    consent_changed: 'ఫోన్ లో ఒక షేరింగ్ సెట్టింగ్ మార్చబడింది.',
+  },
+  ml: {
+    scam_flagged: '{scam}{src} എന്നതിനെക്കുറിച്ച് സാരഥി മുന്നറിയിപ്പ് നൽകി.',
+    scam_high: 'അടിയന്തരം: കോളിനിടെ സാരഥി {scam}{src} തടഞ്ഞു. ഇപ്പോൾ തന്നെ വിളിക്കൂ.',
+    dose_taken: '{dose} കഴിച്ചു.',
+    dose_snoozed: '{dose} പിന്നീട് ഓർമ്മിപ്പിക്കാൻ പറഞ്ഞു.',
+    missed_dose: '{dose} മുടങ്ങി.',
+    red_flag: 'ഫോണിൽ അടിയന്തര സഹായം ചോദിച്ചു. ഇപ്പോൾ തന്നെ വിളിക്കൂ.',
+    task_sent: 'നിങ്ങൾ അയച്ച പാഠം: {skill}.',
+    task_accepted: 'നിങ്ങളുടെ പാഠം തുടങ്ങി: {skill}.',
+    task_declined: 'ഇപ്പോൾ വേണ്ട: {skill}.',
+    task_done: 'നിങ്ങളുടെ പാഠം പൂർത്തിയാക്കി: {skill}.',
+    read_done: 'സാരഥിയോടൊപ്പം ഒരു കടലാസ് വായിച്ചു.',
+    skill_learned: 'പഠിച്ചത്: {skill}.',
+    pairing_connected: '{label} കണക്റ്റ് ചെയ്തു.',
+    consent_changed: 'ഫോണിൽ ഒരു പങ്കിടൽ ക്രമീകരണം മാറ്റി.',
+  },
+};
+const SCAM_TEXT = {
+  en: {
+    otp: 'a message asking for an OTP',
+    kyc: 'a fake KYC or account-block message',
+    prize: 'a fake prize or lottery message',
+    digital_arrest: 'a fake police or "digital arrest" threat',
+    remote_access: 'a request to install a screen-sharing app',
+    upi_collect: 'a request to enter a UPI PIN',
+    phishing_link: 'an unsafe link',
+    other: 'a suspicious message',
+  },
+  ta: {
+    otp: 'OTP கேட்கும் செய்தி',
+    kyc: 'போலி KYC / கணக்கு முடக்கச் செய்தி',
+    prize: 'போலி பரிசு / லாட்டரி செய்தி',
+    digital_arrest: 'போலி காவல்துறை "டிஜிட்டல் கைது" மிரட்டல்',
+    remote_access: 'திரை பகிர்வு ஆப் நிறுவச் சொல்லும் கோரிக்கை',
+    upi_collect: 'UPI PIN கேட்கும் கோரிக்கை',
+    phishing_link: 'பாதுகாப்பற்ற இணைப்பு',
+    other: 'சந்தேகமான செய்தி',
+  },
+  hi: {
+    otp: 'OTP माँगने वाला संदेश',
+    kyc: 'नकली KYC / खाता बंद होने का संदेश',
+    prize: 'नकली इनाम / लॉटरी संदेश',
+    digital_arrest: 'नकली पुलिस "डिजिटल अरेस्ट" धमकी',
+    remote_access: 'स्क्रीन-शेयरिंग ऐप इंस्टॉल करने का अनुरोध',
+    upi_collect: 'UPI PIN डालने का अनुरोध',
+    phishing_link: 'असुरक्षित लिंक',
+    other: 'संदिग्ध संदेश',
+  },
+  kn: {
+    otp: 'OTP ಕೇಳುವ ಸಂದೇಶ',
+    kyc: 'ನಕಲಿ KYC / ಖಾತೆ ಬ್ಲಾಕ್ ಸಂದೇಶ',
+    prize: 'ನಕಲಿ ಬಹುಮಾನ / ಲಾಟರಿ ಸಂದೇಶ',
+    digital_arrest: 'ನಕಲಿ ಪೊಲೀಸ್ "ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್" ಬೆದರಿಕೆ',
+    remote_access: 'ಸ್ಕ್ರೀನ್ ಹಂಚುವ ಆಪ್ ಹಾಕಲು ಕೇಳುವ ವಿನಂತಿ',
+    upi_collect: 'UPI PIN ಹಾಕಲು ಕೇಳುವ ವಿನಂತಿ',
+    phishing_link: 'ಅಸುರಕ್ಷಿತ ಲಿಂಕ್',
+    other: 'ಅನುಮಾನಾಸ್ಪದ ಸಂದೇಶ',
+  },
+  te: {
+    otp: 'OTP అడిగే సందేశం',
+    kyc: 'నకిలీ KYC / ఖాతా బ్లాక్ సందేశం',
+    prize: 'నకిలీ బహుమతి / లాటరీ సందేశం',
+    digital_arrest: 'నకిలీ పోలీస్ "డిజిటల్ అరెస్ట్" బెదిరింపు',
+    remote_access: 'స్క్రీన్ షేరింగ్ యాప్ ఇన్స్టాల్ చేయమనే అభ్యర్థన',
+    upi_collect: 'UPI PIN నమోదు చేయమనే అభ్యర్థన',
+    phishing_link: 'అసురక్షిత లింక్',
+    other: 'అనుమానాస్పద సందేశం',
+  },
+  ml: {
+    otp: 'OTP ചോദിക്കുന്ന സന്ദേശം',
+    kyc: 'വ്യാജ KYC / അക്കൗണ്ട് ബ്ലോക്ക് സന്ദേശം',
+    prize: 'വ്യാജ സമ്മാനം / ലോട്ടറി സന്ദേശം',
+    digital_arrest: 'വ്യാജ പോലീസ് "ഡിജിറ്റൽ അറസ്റ്റ്" ഭീഷണി',
+    remote_access: 'സ്ക്രീൻ പങ്കിടൽ ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാനുള്ള അഭ്യർത്ഥന',
+    upi_collect: 'UPI PIN നൽകാനുള്ള അഭ്യർത്ഥന',
+    phishing_link: 'സുരക്ഷിതമല്ലാത്ത ലിങ്ക്',
+    other: 'സംശയാസ്പദമായ സന്ദേശം',
+  },
+};
+const SOURCE_TEXT = {
+  en: { sms: 'SMS', whatsapp: 'WhatsApp', share: 'a shared message', screen: 'the screen', call: 'a call' },
+  ta: { sms: 'SMS', whatsapp: 'WhatsApp', share: 'பகிர்ந்த செய்தி', screen: 'திரை', call: 'அழைப்பு' },
+  hi: { sms: 'SMS', whatsapp: 'WhatsApp', share: 'साझा संदेश', screen: 'स्क्रीन', call: 'कॉल' },
+  kn: { sms: 'SMS', whatsapp: 'WhatsApp', share: 'ಹಂಚಿದ ಸಂದೇಶ', screen: 'ಪರದೆ', call: 'ಕರೆ' },
+  te: { sms: 'SMS', whatsapp: 'WhatsApp', share: 'షేర్ చేసిన సందేశం', screen: 'స్క్రీన్', call: 'కాల్' },
+  ml: { sms: 'SMS', whatsapp: 'WhatsApp', share: 'പങ്കിട്ട സന്ദേശം', screen: 'സ്ക്രീൻ', call: 'കോൾ' },
+};
+// A dose is named by its family-entered label, else by its time only (TA/HI NEED NATIVE REVIEW).
+const DOSE_TEXT = {
+  en: { time: 'the {time} medicine', label: '{label} ({time})', unseen: ' The phone did not show it in time (off or asleep).' },
+  ta: { time: '{time} மருந்து', label: '{label} ({time})', unseen: ' போன் அப்போது காட்டவில்லை (அணைந்திருந்தது).' },
+  hi: { time: '{time} की दवा', label: '{label} ({time})', unseen: ' फ़ोन ने समय पर नहीं दिखाया (बंद था)।' },
+  kn: { time: '{time} ಔಷಧ', label: '{label} ({time})', unseen: ' ಫೋನ್ ಸಮಯಕ್ಕೆ ತೋರಿಸಲಿಲ್ಲ (ಆಫ್ ಆಗಿತ್ತು).' },
+  te: { time: '{time} మందు', label: '{label} ({time})', unseen: ' ఫోన్ సమయానికి చూపించలేదు (ఆఫ్ అయి ఉంది).' },
+  ml: { time: '{time} മരുന്ന്', label: '{label} ({time})', unseen: ' ഫോൺ സമയത്ത് കാണിച്ചില്ല (ഓഫ് ആയിരുന്നു).' },
+};
+const DOSE_STATUS = {
+  en: { dose_taken: 'taken', dose_snoozed: 'later', missed_dose: 'missed' },
+  ta: { dose_taken: 'எடுத்தார்', dose_snoozed: 'பிறகு', missed_dose: 'தவறியது' },
+  hi: { dose_taken: 'ली', dose_snoozed: 'बाद में', missed_dose: 'छूटी' },
+  kn: { dose_taken: 'ತೆಗೆದುಕೊಂಡರು', dose_snoozed: 'ನಂತರ', missed_dose: 'ತಪ್ಪಿತು' },
+  te: { dose_taken: 'తీసుకున్నారు', dose_snoozed: 'తర్వాత', missed_dose: 'మిస్ అయింది' },
+  ml: { dose_taken: 'കഴിച്ചു', dose_snoozed: 'പിന്നീട്', missed_dose: 'മുടങ്ങി' },
+};
+const medToday = new Map();
+let alertsAbort = null;
+// Severity high, plus these kinds whatever the phone sent, raise the banner.
+const HIGH_KINDS = ['scam_high', 'missed_dose', 'red_flag'];
+const POLL_MS = 3000;
+const seenIds = new Set();
+let lastTs = '';
+let pollTimer = null;
+let audioCtx = null;
+
+function alertText(ev) {
+  const p = ev.params || {};
+  const table = TL[lang] || TL.en;
+  const tpl = table[ev.kind] || TL.en[ev.kind];
+  if (!tpl) return '';
+  const vars = {
+    scam: (SCAM_TEXT[lang] || SCAM_TEXT.en)[p.scam_type] || (SCAM_TEXT[lang] || SCAM_TEXT.en).other,
+    src: (SOURCE_TEXT[lang] || SOURCE_TEXT.en)[p.source] ? ` (${(SOURCE_TEXT[lang] || SOURCE_TEXT.en)[p.source]})` : '',
+    label: typeof p.label === 'string' ? p.label : '',
+    dose: doseName(p),
+    skill: skillTitles[p.skill_id] || '',
+  };
+  const line = tpl.replace(/\{(scam|src|label|skill|dose)\}/g, (_, k) => vars[k]);
+  return ev.summary_key === 'med.dose.missed_unseen' ? line + (DOSE_TEXT[lang] || DOSE_TEXT.en).unseen : line;
+}
+
+function doseName(p) {
+  const t = DOSE_TEXT[lang] || DOSE_TEXT.en;
+  const time = typeof p.dose_time === 'string' ? p.dose_time : '';
+  if (typeof p.label === 'string' && p.label) return t.label.replace('{label}', p.label).replace('{time}', time);
+  return t.time.replace('{time}', time);
+}
+
+// Latest status per dose today, from phone events. Built as text only.
+function noteMedToday(ev) {
+  if (!['dose_taken', 'dose_snoozed', 'missed_dose'].includes(ev.kind)) return;
+  const when = new Date(ev.ts);
+  if (isNaN(when) || when.toDateString() !== new Date().toDateString()) return;
+  const p = ev.params || {};
+  const key = `${p.dose_time || ''}|${p.label || ''}`;
+  const prev = medToday.get(key);
+  if (!prev || ev.ts >= prev.ts) medToday.set(key, ev);
+  renderMedToday();
+}
+
+function renderMedToday() {
+  const list = document.getElementById('medToday');
+  const status = DOSE_STATUS[lang] || DOSE_STATUS.en;
+  const rows = [...medToday.values()].sort((a, b) => String((a.params || {}).dose_time).localeCompare(String((b.params || {}).dose_time)));
+  if (!rows.length) return;
+  list.replaceChildren(...rows.map(ev => el('li', `${doseName(ev.params || {})} — ${status[ev.kind] || ''}`)));
+}
+
+function isHigh(ev) { return ev.severity === 'high' || HIGH_KINDS.includes(ev.kind); }
+
+function addAlert(ev, atTop) {
+  if (ev.id) { if (seenIds.has(ev.id)) return; seenIds.add(ev.id); }
+  if (ev.ts && ev.ts > lastTs) lastTs = ev.ts;
+  noteMedToday(ev);
+  const list = document.getElementById('alertList');
+  if (list.dataset.empty !== 'no') { list.replaceChildren(); list.dataset.empty = 'no'; }
+  const when = new Date(ev.ts);
+  const li = el('li', `${isNaN(when) ? '' : when.toLocaleString() + ' — '}${alertText(ev)}`);
+  if (isHigh(ev)) li.style.fontWeight = '700';
+  if (atTop) list.prepend(li); else list.append(li);
+  if (atTop && isHigh(ev)) showHigh(ev);
+  if (atTop) refreshBrief();
+  if (atTop && String(ev.kind).startsWith('task_')) refreshTasks();
+}
+
+function showHigh(ev) {
+  document.getElementById('bannerText').textContent = alertText(ev);
+  document.getElementById('highBanner').hidden = false;
+  alertSound();
+}
+
+// Browsers block sound until the person taps the page once, so the dashboard asks for one tap.
+function unlockSound() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+    beep(0.08);
+    const btn = document.getElementById('soundBtn');
+    btn.textContent = 'Alert sound on';
+    btn.disabled = true;
+  } catch (e) { /* no Web Audio on this browser */ }
+}
+
+function beep(seconds) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  osc.frequency.value = 880;
+  osc.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + seconds);
+}
+
+// High alerts: three beeps (no audio file) and vibration where supported.
+function alertSound() {
+  try { beep(0.4); setTimeout(() => beep(0.4), 600); setTimeout(() => beep(0.4), 1200); } catch (e) { /* sound not unlocked */ }
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+}
+
+async function loadAlerts() {
+  const r = await fetch(`/v1/family/${activeFam}/events?limit=20`, { headers: cgHeaders() });
+  if (!r.ok) return;
+  const d = await r.json();
+  const events = Array.isArray(d) ? d : (d.events || []);
+  const list = document.getElementById('alertList');
+  list.replaceChildren();
+  list.dataset.empty = 'no';
+  if (!events.length) { list.append(el('li', 'No alerts yet.')); list.dataset.empty = 'yes'; }
+  events.forEach(ev => addAlert(ev, false));
+}
+
+function setLive(text) { document.getElementById('liveState').textContent = text; }
+
+// Fallback when the live stream is blocked (e.g. venue Wi-Fi): ask every 3 seconds.
+function startPolling() {
+  if (pollTimer) return;
+  setLive('Checking every 3 seconds');
+  pollTimer = setInterval(async () => {
+    const since = lastTs ? encodeURIComponent(lastTs) : '';
+    const r = await fetch(`/v1/family/${activeFam}/events?since=${since}&limit=50`, { headers: cgHeaders() });
+    if (r.status === 403) { clearInterval(pollTimer); pollTimer = null; return forget('Your parent stopped sharing, or access has ended.'); }
+    if (!r.ok) return;
+    const d = await r.json();
+    (d.events || []).slice().reverse().forEach(ev => addAlert(ev, true));
+  }, POLL_MS);
+}
+
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+// The browser's built-in SSE client cannot send the caregiver header, so read the stream with fetch.
+async function streamAlerts() {
+  if (alertsAbort) alertsAbort.abort();
+  alertsAbort = new AbortController();
+  try {
+    const r = await fetch(`/v1/family/${activeFam}/stream`, { headers: cgHeaders(), signal: alertsAbort.signal });
+    if (r.status === 403) return forget('Your parent stopped sharing, or access has ended.');
+    if (!r.ok || !r.body) throw new Error('stream');
+    stopPolling();
+    setLive('Live');
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const frame = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const data = frame.split('\n').filter(l => l.startsWith('data: ')).map(l => l.slice(6)).join('\n');
+        if (data) { try { addAlert(JSON.parse(data), true); } catch (e) { /* skip bad frame */ } }
+      }
+    }
+  } catch (e) {
+    if (alertsAbort.signal.aborted) return;
+  }
+  startPolling();
+  setTimeout(streamAlerts, 15000);
+}
+
+function startAlerts() {
+  if (!activeToken) return;
+  loadAlerts();
+  streamAlerts();
+}
+
+document.getElementById('pairBtn').addEventListener('click', () => claim(document.getElementById('pairCode').value.trim()));
+document.getElementById('profileForm').addEventListener('submit', saveProfile);
+document.getElementById('remindBtn').addEventListener('click', sendPoke);
+document.getElementById('soundBtn').addEventListener('click', unlockSound);
+document.getElementById('taskSend').addEventListener('click', sendTask);
+document.getElementById('numberSend').addEventListener('click', sendNumber);
+document.getElementById('askForm').addEventListener('submit', askDay);
+document.getElementById('bannerClose').addEventListener('click', () => { document.getElementById('highBanner').hidden = true; });
+
+(function boot() {
+  const code = new URLSearchParams(location.search).get('code');
+  if (code) {
+    // The code works once; keep it out of the address bar and browser history.
+    history.replaceState(null, '', '/family');
+    claim(code.trim());
+    return;
+  }
+  loadStored();
+  if (activeToken) openDashboard(); else show('pair');
+})();
+</script>
+</body>
+</html>

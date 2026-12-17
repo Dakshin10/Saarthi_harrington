@@ -1,0 +1,143 @@
+{
+  "recipe_id": "settings.display_font_size.v1",
+  "version": "2.0",
+  "plan_version": 2,
+  "app_package": "com.android.settings",
+  "app_version_range": "*",
+  "nav_graph_ref": "com.android.settings",
+  "intent_keywords": [
+    "phone text size",
+    "display size",
+    "phone font size",
+    "system font",
+    "screen text",
+    "திரை எழுத்து",
+    "फ़ॉन्ट आकार",
+    "ಫೋನ್ ಅಕ್ಷರ",
+    "ఫోన్ అక్షరాలు",
+    "ഫോണിലെ അക്ഷരം"
+  ],
+  "steps": [
+    {
+      "step_id": "d1",
+      "instruction_key": "open_settings",
+      "instructions": {
+        "en": "Tap Settings to open phone settings.",
+        "ta": "தொலைபேசி அமைப்புகளைத் திறக்க Settings-ஐத் தட்டவும்.",
+        "hi": "फ़ोन सेटिंग्स खोलने के लिए Settings दबाएँ।",
+        "kn": "ಫೋನ್ ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಲು Settings ಒತ್ತಿ.",
+        "te": "ఫోన్ సెట్టింగ్స్ తెరవడానికి Settings నొక్కండి.",
+        "ml": "ഫോൺ സെറ്റിംഗ്സ് തുറക്കാൻ Settings അമർത്തുക."
+      },
+      "pre": {
+        "package": "com.android.launcher",
+        "window_kind": "APPLICATION",
+        "title_any": [],
+        "must_have": [{ "text_any": ["Settings", "அமைப்புகள்", "सेटिंग्स"] }],
+        "must_not_have": []
+      },
+      "target_spec": {
+        "labels": ["Settings", "அமைப்புகள்", "सेटिंग्स"],
+        "text_any": ["Settings", "அமைப்புகள்", "सेटिंग्स"],
+        "view_id_hints": [],
+        "roles": ["link_or_row", "image_button"],
+        "region_hint": null,
+        "package": "com.android.launcher"
+      },
+      "action": "TAP",
+      "expected_after": {
+        "package": "com.android.settings"
+      },
+      "timeouts": { "settle_ms": 400, "slow_ms": 3000 },
+      "speech_text": "Settings-ai thiravum.",
+      "caption_text": "Open Settings",
+      "risk": "none",
+      "assist": {
+        "type": "OPEN_APP",
+        "package": "com.android.settings"
+      }
+    },
+    {
+      "step_id": "d2",
+      "instruction_key": "tap_display",
+      "instructions": {
+        "en": "Tap Display.",
+        "ta": "திரை (Display) என்பதைத் தட்டவும்.",
+        "hi": "डिस्प्ले (Display) दबाएँ।",
+        "kn": "ಡಿಸ್ಪ್ಲೇ (Display) ಒತ್ತಿ.",
+        "te": "డిస్ప్లే (Display) నొక్కండి.",
+        "ml": "ഡിസ്പ്ലേ (Display) അമർത്തുക."
+      },
+      "pre": {
+        "package": "com.android.settings",
+        "window_kind": "APPLICATION",
+        "title_any": ["Settings", "அமைப்புகள்", "सेटिंग्स"],
+        "must_have": [{ "text_any": ["Display", "Display & touch", "Display & brightness", "திரை", "डिस्प्ले"] }],
+        "must_not_have": []
+      },
+      "target_spec": {
+        "labels": ["Display", "Display & touch", "Display & brightness", "திரை", "डिस्प्ले"],
+        "text_any": ["Display", "Display & touch", "Display & brightness", "திரை", "डिस्प्ले"],
+        "view_id_hints": ["display"],
+        "roles": ["text", "list_item"],
+        "region_hint": null,
+        "scroll_hint": "DOWN",
+        "package": "com.android.settings"
+      },
+      "action": "TAP",
+      "expected_after": {
+        "any_of_labels": ["Display size and text", "Font size", "Font size and style", "Brightness", "எழுத்து அளவு"],
+        "package": "com.android.settings"
+      },
+      "timeouts": { "settle_ms": 400, "slow_ms": 3000 },
+      "speech_text": "Display-ai thodunga.",
+      "caption_text": "Display",
+      "risk": "none"
+    },
+    {
+      "step_id": "d3",
+      "instruction_key": "tap_display_size_and_text",
+      "instructions": {
+        "en": "Tap Font size or Display size and text.",
+        "ta": "எழுத்து அளவு (Font size) என்பதைத் தட்டவும்.",
+        "hi": "फ़ॉन्ट आकार (Font size) दबाएँ।",
+        "kn": "ಅಕ್ಷರದ ಗಾತ್ರ (Font size) ಒತ್ತಿ.",
+        "te": "ఫాంట్ సైజ్ (Font size) నొక్కండి.",
+        "ml": "അക്ഷര വലിപ്പം (Font size) അമർത്തുക."
+      },
+      "pre": {
+        "package": "com.android.settings",
+        "window_kind": "APPLICATION",
+        "title_any": ["Display", "Display & touch", "Display & brightness", "திரை", "डिस्प्ले"],
+        "must_have": [{ "text_any": ["Display size and text", "Font size", "Font size and style", "எழுத்து அளவு"] }],
+        "must_not_have": []
+      },
+      "target_spec": {
+        "labels": ["Display size and text", "Font size", "Font size and style", "எழுத்து அளவு", "फ़ॉन्ट आकार"],
+        "text_any": ["Display size and text", "Font size", "Font size and style"],
+        "view_id_hints": ["font_size"],
+        "roles": ["text", "list_item"],
+        "region_hint": null,
+        "scroll_hint": "DOWN",
+        "package": "com.android.settings"
+      },
+      "action": "TAP",
+      "expected_after": {
+        "any_of_labels": ["Font size", "Bold text", "Reset settings", "எழுத்து அளவு"],
+        "package": "com.android.settings"
+      },
+      "timeouts": { "settle_ms": 400, "slow_ms": 3000 },
+      "speech_text": "Display size and text-ai thodunga.",
+      "caption_text": "Display size and text",
+      "risk": "none"
+    }
+  ],
+  "completion_check": {
+    "any_of_labels": ["Reset settings", "Bold text", "தடித்த எழுத்து", "அமைப்புகளை மீட்டமை", "बोल्ड टेक्स्ट", "सेटिंग रीसेट करें"],
+    "package": "com.android.settings"
+  },
+  "goal_post": {
+    "any_of_labels": ["Reset settings", "Bold text", "தடித்த எழுத்து", "அமைப்புகளை மீட்டமை", "बोल्ड टेक्स्ट", "सेटिंग रीसेट करें"],
+    "package": "com.android.settings"
+  }
+}

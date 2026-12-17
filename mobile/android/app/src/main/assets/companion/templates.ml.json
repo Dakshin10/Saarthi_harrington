@@ -1,0 +1,306 @@
+{
+ "scam.banner.title": {
+  "text": "തട്ടിപ്പ് ആകാം",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.otp": {
+  "text": "ഈ സന്ദേശം നിങ്ങളുടെ ഒടിപി ചോദിക്കുന്നു. ബാങ്ക് ഒരിക്കലും ഒടിപി ചോദിക്കില്ല. ദയവായി മറുപടി അയക്കരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.kyc": {
+  "text": "ഇത് തട്ടിപ്പ് സന്ദേശം പോലെ തോന്നുന്നു. ഒരു സന്ദേശത്തിന്റെ പേരിൽ ബാങ്ക് നിങ്ങളുടെ അക്കൗണ്ട് നിർത്തില്ല. ദയവായി മറുപടി അയക്കരുത്, ലിങ്ക് തുറക്കരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.prize": {
+  "text": "ഇത് തട്ടിപ്പ് പോലെ തോന്നുന്നു. യഥാർത്ഥ സമ്മാനത്തിന് ആരും ഫീസ് ചോദിക്കില്ല. ദയവായി പണം അടയ്ക്കരുത്, മറുപടി അയക്കരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.digital_arrest": {
+  "text": "ഇത് തട്ടിപ്പ് പോലെ തോന്നുന്നു. പോലീസോ സിബിഐയോ വീഡിയോ കോളിൽ ആരെയും അറസ്റ്റ് ചെയ്യില്ല. ദയവായി കോൾ കട്ട് ചെയ്യൂ, പണം അയക്കരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.remote_access": {
+  "text": "ദയവായി ആ ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യരുത്. അത് ഇടാൻ പറയുന്നയാൾക്ക് നിങ്ങളുടെ ഫോൺ കാണാനും നിയന്ത്രിക്കാനും കഴിയും.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.upi_collect": {
+  "text": "ഇത് തട്ടിപ്പ് പോലെ തോന്നുന്നു. പണം സ്വീകരിക്കാൻ PIN വേണ്ട. ദയവായി നിങ്ങളുടെ PIN നൽകരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.phishing_link": {
+  "text": "ഈ ലിങ്ക് സുരക്ഷിതമല്ല. ദയവായി അത് തുറക്കരുത്, അതിൽ നിന്ന് ഒന്നും ഇൻസ്റ്റാൾ ചെയ്യരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.generic": {
+  "text": "ഇത് തട്ടിപ്പ് സന്ദേശം പോലെ തോന്നുന്നു. ദയവായി മറുപടി അയക്കരുത്, പണം അടയ്ക്കരുത്, ഒരു കോഡും പങ്കിടരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.warn.soft": {
+  "text": "ഇത് തട്ടിപ്പ് ആകാം. കുടുംബത്തോട് ചോദിക്കുന്നതുവരെ ഒരു കോഡും പങ്കിടരുത്, ആർക്കും പണം അയക്കരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.high": {
+  "text": "ദയവായി നിൽക്കൂ. ഇപ്പോൾ ആരോ നിങ്ങളെ പറ്റിക്കാൻ ശ്രമിക്കുന്നുണ്ടാകാം. കോൾ കട്ട് ചെയ്യൂ, ഒന്നും പങ്കിടരുത്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.followup.call_family": {
+  "text": "{family}-നെ വിളിക്കട്ടെ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.followup.helpline": {
+  "text": "സൈബർ കുറ്റകൃത്യ ഹെൽപ്‌ലൈൻ 1930-ലേക്ക് ഫോൺ തുറക്കട്ടെ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.call_family": {
+  "text": "{family}-നെ വിളിക്കൂ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.helpline": {
+  "text": "ഹെൽപ്‌ലൈൻ 1930",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.button.dismiss": {
+  "text": "മനസ്സിലായി",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.share.safe": {
+  "text": "ഈ സന്ദേശത്തിൽ തട്ടിപ്പിന്റെ ലക്ഷണം കണ്ടില്ല. ആരെങ്കിലും തിടുക്കം കൂട്ടിയാൽ, ആദ്യം കുടുംബത്തോട് ചോദിക്കൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.scam_read_messages.disclosure": {
+  "text": "തട്ടിപ്പിനെക്കുറിച്ച് മുന്നറിയിപ്പ് നൽകാൻ സാരഥിക്ക് നിങ്ങളുടെ ഫോണിൽ വരുന്ന പുതിയ സന്ദേശങ്ങൾ വായിക്കാം. സന്ദേശങ്ങൾ ഫോണിൽ തന്നെ പരിശോധിക്കും, സൂക്ഷിക്കില്ല. സംശയമുള്ളവ നമ്പറുകൾ ഇല്ലാതെ രണ്ടാം പരിശോധനയ്ക്ക് അയയ്ക്കും. ഓൺ ആക്കാൻ അതെ എന്ന് പറയൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.share_with_family.disclosure": {
+  "text": "തട്ടിപ്പ് മുന്നറിയിപ്പ് നൽകുമ്പോഴോ നിങ്ങൾ മരുന്ന് കഴിക്കുമ്പോഴോ സാരഥിക്ക് കുടുംബത്തെ അറിയിക്കാം. അവർ ചെറിയ അറിയിപ്പുകൾ മാത്രമേ കാണൂ, നിങ്ങളുടെ സന്ദേശങ്ങൾ കാണില്ല. ഓൺ ആക്കാൻ അതെ എന്ന് പറയൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.emergency_sharing.disclosure": {
+  "text": "സുഖമില്ലെന്ന് നിങ്ങൾ പറഞ്ഞാൽ, സാരഥിക്ക് ഉടനെ കുടുംബത്തെ അറിയിക്കാം. ഓൺ ആക്കാൻ അതെ എന്ന് പറയൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.camera_reading.disclosure": {
+  "text": "ഒരു കടലാസോ ലേബലോ നിങ്ങൾക്ക് വായിച്ചുതരാൻ സാരഥിക്ക് ക്യാമറ ഉപയോഗിക്കാം. ചിത്രങ്ങൾ സൂക്ഷിക്കില്ല. ഓൺ ആക്കാൻ അതെ എന്ന് പറയൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.medicine_from_family.disclosure": {
+  "text": "നിങ്ങളുടെ കുടുംബത്തിന് നിങ്ങൾക്കായി മരുന്നുകളും ഓർമ്മപ്പെടുത്തലുകളും ചേർക്കാം. അനുവദിക്കാൻ അതെ എന്ന് പറയൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.memory_save.disclosure": {
+  "text": "പേരുകൾ, അടയ്ക്കേണ്ട തീയതികൾ പോലുള്ള ചെറിയ കാര്യങ്ങൾ സാരഥിക്ക് ഈ ഫോണിൽ മാത്രം ഓർത്തുവെക്കാം. ഓൺ ആക്കാൻ അതെ എന്ന് പറയൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "consent.memory_family_share.disclosure": {
+  "text": "സാരഥി നിങ്ങൾക്കായി ഓർത്തുവെച്ച പേരുകൾ, മരുന്നുകൾ, സ്ഥലങ്ങൾ എന്നിവ നിങ്ങളുടെ കുടുംബത്തിന് അവരുടെ വെബ്സൈറ്റിൽ കാണാം. അനുവദിക്കാൻ അതെ എന്ന് പറയൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "scam.share.checking": {
+  "text": "ഈ സന്ദേശം പരിശോധിക്കുന്നു.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.connected": {
+  "text": "{family} ഇപ്പോൾ കണക്റ്റ് ആയി. അവർ നിങ്ങളുടെ ഓർമ്മപ്പെടുത്തലുകളും സുരക്ഷാ മുന്നറിയിപ്പുകളും കാണും.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.task.invite": {
+  "text": "{family} നിങ്ങൾക്ക് ഇത് കാണിച്ചുതരാൻ ആഗ്രഹിക്കുന്നു: {skill}. തുടങ്ങട്ടെ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.task.declined": {
+  "text": "ശരി. ഇപ്പോൾ വേണ്ട എന്ന് {family}-നോട് പറയാം.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.share.stop.confirm": {
+  "text": "കുടുംബവുമായി പങ്കിടുന്നത് നിർത്തട്ടെ? അവർ ഇനി നിങ്ങളുടെ ഓർമ്മപ്പെടുത്തലുകളോ മുന്നറിയിപ്പുകളോ കാണില്ല.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.share.stopped": {
+  "text": "കഴിഞ്ഞു. നിങ്ങളുടെ കുടുംബത്തിന് ഇനി ഈ ഫോണിൽ നിന്ന് ഒന്നും കാണാൻ കഴിയില്ല.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.ambiguous": {
+  "text": "{a} ആണോ {b} ആണോ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.dialing": {
+  "text": "{person}-നായി ഡയലർ തുറന്നു. വിളിക്കാൻ പച്ച ബട്ടൺ അമർത്തൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.no_number": {
+  "text": "{person}-ന്റെ നമ്പർ ഇതുവരെ എന്റെ കയ്യിൽ ഇല്ല. നിങ്ങളുടെ കുടുംബത്തിന് അവരുടെ ഫോണിൽ നിന്ന് ചേർക്കാം.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.forget.confirm": {
+  "text": "{item} മറന്നുകളയട്ടെ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.forgot": {
+  "text": "ശരി, അത് മറന്നു.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.nothing_to_forget": {
+  "text": "മറക്കാൻ പുതുതായി ഒന്നുമില്ല.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "memory.number_saved": {
+  "text": "{family}-ന്റെ നമ്പർ ഈ ഫോണിൽ മാത്രം സേവ് ചെയ്തു.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.channel.name": {
+  "text": "മരുന്ന് ഓർമ്മപ്പെടുത്തലുകൾ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.channel.quiet": {
+  "text": "കോളിനിടയിലെ മരുന്ന് ഓർമ്മപ്പെടുത്തലുകൾ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.title": {
+  "text": "മരുന്ന് കഴിക്കാൻ സമയമായി",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.time": {
+  "text": "{time} മരുന്ന്",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.taken": {
+  "text": "കഴിച്ചു",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.card.later": {
+  "text": "പിന്നെ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.due": {
+  "text": "മരുന്ന് കഴിക്കാൻ സമയമായി. {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.taken": {
+  "text": "ശരി. ഞാൻ കുറിച്ചുവെച്ചു.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.snoozed": {
+  "text": "ശരി. {minutes} മിനിറ്റിൽ വീണ്ടും ഓർമ്മിപ്പിക്കാം.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.say.snooze_limit": {
+  "text": "ദയവായി വേഗം കഴിക്കൂ. ഞാൻ വീണ്ടും ഓർമ്മിപ്പിക്കാം.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.bp": {
+  "text": "ബിപി",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.sugar": {
+  "text": "ഷുഗർ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.thyroid": {
+  "text": "തൈറോയ്ഡ്",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.heart": {
+  "text": "ഹൃദയ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.purpose.pain": {
+  "text": "വേദന",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.due": {
+  "text": "ഇപ്പോൾ {label} കഴിക്കാനുള്ള സമയമാണ്, {time} മരുന്ന്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.next": {
+  "text": "ഇപ്പോൾ മരുന്നൊന്നുമില്ല. അടുത്തത് {time}-ന് {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.none": {
+  "text": "ഇതുവരെ ഒരു മരുന്നും സേവ് ചെയ്തിട്ടില്ല. നിങ്ങളുടെ കുടുംബത്തിന് സെറ്റിംഗ്സിൽ ചേർക്കാം.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.purpose": {
+  "text": "{label} നിങ്ങളുടെ {purpose} മരുന്നായി സേവ് ചെയ്തിട്ടുണ്ട്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.purpose_unknown": {
+  "text": "{label} എന്തിനുള്ളതാണെന്ന് എനിക്കറിയില്ല. ദയവായി കുടുംബത്തോടോ ഡോക്ടറോടോ ചോദിക്കൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.answer.which": {
+  "text": "ഈ മരുന്നുകൾ സേവ് ചെയ്തിട്ടുണ്ട്: {labels}. ഏതിനെക്കുറിച്ചാണ് ചോദിക്കുന്നത്?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.decline": {
+  "text": "വൈദ്യ ചോദ്യങ്ങൾക്ക് എനിക്ക് മറുപടി പറയാൻ കഴിയില്ല. നിങ്ങളുടെ ഡോക്ടറോ കുടുംബമോ സഹായിക്കും. {family}-നെ വിളിക്കട്ടെ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.decline.no_family": {
+  "text": "വൈദ്യ ചോദ്യങ്ങൾക്ക് എനിക്ക് മറുപടി പറയാൻ കഴിയില്ല. ദയവായി ഡോക്ടറോട് ചോദിക്കൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.ask": {
+  "text": "ഇത് ഗുരുതരമായി തോന്നുന്നു. ഇപ്പോൾ തന്നെ സഹായത്തിന് വിളിക്കട്ടെ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.ambulance": {
+  "text": "108 വിളിക്കൂ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.family": {
+  "text": "{family}-നെ വിളിക്കൂ",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.button.no": {
+  "text": "വേണ്ട, എനിക്ക് കുഴപ്പമില്ല",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.dialer_opened": {
+  "text": "ഫോൺ തുറന്നു. വിളിക്കാൻ പച്ച ബട്ടൺ അമർത്തൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "redflag.dismissed": {
+  "text": "ശരി. കൂടുതൽ വയ്യെങ്കിൽ വീണ്ടും എന്നോട് പറയൂ, അല്ലെങ്കിൽ 108 വിളിക്കൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.button.no": {
+  "text": "വേണ്ട, നന്ദി",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.done": {
+  "text": "ശരി. {label} കഴിച്ചതായി അടയാളപ്പെടുത്തി.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.which": {
+  "text": "ഏതാണ് കഴിച്ചത്: {labels}? ദയവായി അതിന്റെ കാർഡിൽ 'കഴിച്ചു' തൊടൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.open": {
+  "text": "ഇതുവരെ ഇല്ല. ഇപ്പോൾ {label} കഴിക്കാനുള്ള സമയമാണ്, {time} മരുന്ന്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.item": {
+  "text": "{time}-ന് {label}",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.taken": {
+  "text": "ഇന്ന് നിങ്ങൾ കഴിച്ചത്: {items}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.missed": {
+  "text": "ഇന്ന് കഴിച്ചതായി അടയാളപ്പെടുത്താത്തവ: {items}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.status.nothing": {
+  "text": "ഇന്ന് ഇതുവരെ ഒരു മരുന്നിനും സമയമായിട്ടില്ല.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "family.remind_now": {
+  "text": "നിങ്ങളുടെ കുടുംബം ഒരു ഓർമ്മപ്പെടുത്തൽ അയച്ചു: {label}.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.taken.tap": {
+  "text": "ദയവായി മരുന്ന് കാർഡിൽ 'കഴിച്ചു' തൊടൂ.",
+  "review": "NEEDS NATIVE REVIEW"
+ }
+}

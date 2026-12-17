@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kannada / Telugu / Malayalam: NEEDS NATIVE REVIEW -->
+    <string name="ocr_download_title">ಫೋನ್‌ನಲ್ಲೇ ಪರದೆ ಓದುವಿಕೆ</string>
+    <string name="ocr_download_prompt">ಫೋನ್‌ನಲ್ಲೇ ಅಕ್ಷರ ಓದುವ ಮಾದರಿಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ (ಒಂದು ಭಾಷೆಗೆ ಸುಮಾರು 10–15 MB). ವೈ-ಫೈ ಮಾತ್ರ ಅಥವಾ ಯಾವುದೇ ಸಂಪರ್ಕ ಆಯ್ಕೆಮಾಡಿ. ನಿಮ್ಮ ಪರದೆ ಎಂದಿಗೂ ನಿಮ್ಮ ಫೋನ್‌ನಿಂದ ಹೊರಗೆ ಹೋಗುವುದಿಲ್ಲ.</string>
+    <string name="ocr_wifi_only_label">ವೈ-ಫೈನಲ್ಲಿ ಮಾತ್ರ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ</string>
+    <string name="ocr_download_action">ಮಾದರಿಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ</string>
+    <string name="ocr_download_progress">ಓದುವ ಮಾದರಿಗಳು ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತಿವೆ…</string>
+    <string name="ocr_download_ready">ಮಾದರಿಗಳು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಸಿದ್ಧ (%1$s MB ಬಳಸಲಾಗಿದೆ)</string>
+    <string name="ocr_download_failed">ಮಾದರಿಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಆಗಲಿಲ್ಲ. ಅಕ್ಷರ ಗುರುತಿಸುವಿಕೆ ಇಲ್ಲದೆ ಮಾರ್ಗದರ್ಶನ ಮುಂದುವರಿಯುತ್ತದೆ.</string>
+    <string name="ocr_download_unconfigured">ಮಾದರಿ ಡೌನ್‌ಲೋಡ್ ವಿಳಾಸ ಇನ್ನೂ ಹೊಂದಿಸಿಲ್ಲ.</string>
+    <string name="ocr_delete_models_action">ಡೌನ್‌ಲೋಡ್ ಮಾಡಿದ ಮಾದರಿಗಳನ್ನು ಅಳಿಸಿ</string>
+    <string name="ocr_delete_models_done">ಡೌನ್‌ಲೋಡ್ ಮಾಡಿದ ಓದುವ ಮಾದರಿಗಳನ್ನು ಅಳಿಸಲಾಗಿದೆ.</string>
+    <string name="saarthi_a11y_description">ಧ್ವನಿ ಸಹಾಯ ನಡೆಯುತ್ತಿರುವಾಗ ಮಾತ್ರ, ಯಾವ ಬಟನ್ ಒತ್ತಬೇಕು ಎಂದು ತೋರಿಸಲು, ಸಾರಥಿ ಅನುಮತಿಸಿದ ಆಪ್ ಪರದೆಗಳನ್ನು ಓದುತ್ತದೆ. ನೀವು ಮೋಸದ ಎಚ್ಚರಿಕೆ ಆನ್ ಮಾಡಿದರೆ, ನಿಮ್ಮ ಫೋನ್‌ಗೆ ಬರುವ ಹೊಸ WhatsApp ಮತ್ತು SMS ಸೂಚನೆಗಳನ್ನೂ ಪರಿಶೀಲಿಸುತ್ತದೆ. ಸಂದೇಶಗಳನ್ನು ಉಳಿಸುವುದಿಲ್ಲ.</string>
+    <string name="share_check_label">ಈ ಸಂದೇಶವನ್ನು ಪರಿಶೀಲಿಸಿ</string>
+</resources>

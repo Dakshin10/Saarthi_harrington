@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <receiver
+            android:name="ai.saarthi.crawl.CrawlBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ai.saarthi.debug.ACTION_START_CRAWL" />
+                <action android:name="ai.saarthi.debug.ACTION_STOP_CRAWL" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="ai.saarthi.teach.TeachBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ai.saarthi.teach.START" />
+                <action android:name="ai.saarthi.teach.STOP" />
+                <action android:name="ai.saarthi.teach.UPLOAD" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="ai.saarthi.debug.SnapshotRecorder"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ai.saarthi.debug.SNAPSHOT_RECORD" />
+                <action android:name="ai.saarthi.debug.GUIDANCE_PANEL_ON" />
+                <action android:name="ai.saarthi.debug.GUIDANCE_PANEL_OFF" />
+            </intent-filter>
+        </receiver>
+        <!-- Visual intelligence Phase 5c: perception capture + stage timings (debug only). -->
+        <receiver
+            android:name="ai.saarthi.debug.PerceptionCaptureRecorder"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ai.saarthi.debug.PERCEPTION_CAPTURE" />
+                <action android:name="ai.saarthi.debug.PERCEPTION_TIMINGS_ON" />
+                <action android:name="ai.saarthi.debug.PERCEPTION_TIMINGS_OFF" />
+                <action android:name="ai.saarthi.debug.PERCEPTION_CLEAR" />
+            </intent-filter>
+        </receiver>
+        <!-- Medicine demo switches (debug and demo builds only; adb shell has DUMP). -->
+        <receiver
+            android:name="ai.saarthi.companion.med.demo.MedDemoReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="ai.saarthi.med.demo.SET" />
+            </intent-filter>
+        </receiver>
+        <provider
+            android:name="ai.saarthi.companion.med.demo.MedDemoInit"
+            android:authorities="${applicationId}.meddemo"
+            android:exported="false" />
+    </application>
+</manifest>

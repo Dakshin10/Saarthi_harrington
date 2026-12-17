@@ -1,0 +1,271 @@
+package ai.saarthi.voice
+
+import java.util.Locale
+
+/**
+ * Unicode script-aware language verification for TTS and captions.
+ * Prevents romanized/Tanglish/Hinglish text from being sent to a non-Latin TTS locale,
+ * while preserving code-switched Indic text ("amount यहाँ भरिए" -> hi-IN).
+ */
+object IndianLanguageScript {
+
+    const val DEFAULT = "en-IN"
+
+    val SUPPORTED = linkedSetOf(
+        "en-IN", "hi-IN", "ta-IN", "te-IN", "kn-IN",
+        "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN",
+    )
+
+    private val NATIVE_NAME = mapOf(
+        "en-IN" to "English",
+        "hi-IN" to "हिन्दी",
+        "ta-IN" to "தமிழ்",
+        "te-IN" to "తెలుగు",
+        "kn-IN" to "ಕನ್ನಡ",
+        "ml-IN" to "മലയാളം",
+        "mr-IN" to "मराठी",
+        "bn-IN" to "বাংলা",
+        "gu-IN" to "ગુજરાતી",
+        "pa-IN" to "ਪੰਜਾਬੀ",
+    )
+
+    private val SCRIPT = mapOf(
+        "en-IN" to Character.UnicodeScript.LATIN,
+        "hi-IN" to Character.UnicodeScript.DEVANAGARI,
+        "mr-IN" to Character.UnicodeScript.DEVANAGARI,
+        "ta-IN" to Character.UnicodeScript.TAMIL,
+        "te-IN" to Character.UnicodeScript.TELUGU,
+        "kn-IN" to Character.UnicodeScript.KANNADA,
+        "ml-IN" to Character.UnicodeScript.MALAYALAM,
+        "bn-IN" to Character.UnicodeScript.BENGALI,
+        "gu-IN" to Character.UnicodeScript.GUJARATI,
+        "pa-IN" to Character.UnicodeScript.GURMUKHI,
+    )
+
+    private val CODE_FOR_SCRIPT: Map<Character.UnicodeScript, String> = mapOf(
+        Character.UnicodeScript.LATIN to "en-IN",
+        Character.UnicodeScript.DEVANAGARI to "hi-IN",
+        Character.UnicodeScript.TAMIL to "ta-IN",
+        Character.UnicodeScript.TELUGU to "te-IN",
+        Character.UnicodeScript.KANNADA to "kn-IN",
+        Character.UnicodeScript.MALAYALAM to "ml-IN",
+        Character.UnicodeScript.BENGALI to "bn-IN",
+        Character.UnicodeScript.GUJARATI to "gu-IN",
+        Character.UnicodeScript.GURMUKHI to "pa-IN",
+    )
+
+    fun normalize(code: String?): String {
+        val raw = code?.trim()?.replace('_', '-') ?: return DEFAULT
+        if (raw.isEmpty()) return DEFAULT
+        if (raw.equals("ta_mixed", ignoreCase = true) || raw.equals("ta-mixed", ignoreCase = true)) {
+            return "ta-IN"
+        }
+        SUPPORTED.firstOrNull { it.equals(raw, ignoreCase = true) }?.let { return it }
+        val base = raw.substringBefore('-').lowercase()
+        return SUPPORTED.firstOrNull { it.substringBefore('-') == base } ?: DEFAULT
+    }
+
+    fun nativeName(code: String): String = NATIVE_NAME[normalize(code)] ?: code
+
+    /**
+     * Counts every character of each Unicode script (including combining vowel signs/matras
+     * so Devanagari/Tamil strings are never undercounted).
+     */
+    fun scriptsIn(text: String): Map<Character.UnicodeScript, Int> {
+        val counts = HashMap<Character.UnicodeScript, Int>()
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            val script = runCatching { Character.UnicodeScript.of(cp) }.getOrNull() ?: continue
+            if (script == Character.UnicodeScript.COMMON ||
+                script == Character.UnicodeScript.UNKNOWN ||
+                script == Character.UnicodeScript.INHERITED
+            ) continue
+            counts[script] = (counts[script] ?: 0) + 1
+        }
+        return counts
+    }
+
+    /**
+     * Presence-not-majority reconciliation:
+     * - If the claimed script appears anywhere in [text], keep it (supports code-switching).
+     * - Else if another Indic script appears, use that Indic script's language code.
+     * - Else fall back to en-IN (so romanized text is spoken cleanly).
+     */
+    fun reconcile(text: String, claimed: String?): String {
+        val claim = normalize(claimed)
+        val present = scriptsIn(text)
+        if (present.isEmpty()) return claim
+
+        SCRIPT[claim]?.let { expected ->
+            if (present.containsKey(expected)) return claim
+        }
+
+        val indic = present.entries
+            .filter { it.key != Character.UnicodeScript.LATIN }
+            .maxByOrNull { it.value }
+            ?.key
+        if (indic != null) {
+            CODE_FOR_SCRIPT[indic]?.let { return it }
+        }
+        return DEFAULT
+    }
+
+    fun safeTtsLocale(text: String, claimed: Locale): Locale {
+        val reconciled = reconcile(text, claimed.toLanguageTag())
+        val parts = reconciled.split('-')
+        return if (parts.size >= 2) Locale(parts[0], parts[1]) else Locale(reconciled)
+    }
+
+    private val TAMIL_LOANWORDS: List<Pair<Regex, String>> = listOf(
+        "WhatsApp Business" to "வாட்ஸ்அப் பிசினஸ்",
+        "YouTube Music" to "யூடியூப் மியூசிக்",
+        "Font size" to "ஃபான்ட் சைஸ்",
+        "Dark mode" to "டார்க் மோட்",
+        "Notifications" to "நோட்டிஃபிகேஷன்ஸ்",
+        "Notification" to "நோட்டிஃபிகேஷன்",
+        "WhatsApp" to "வாட்ஸ்அப்",
+        "YouTube" to "யூடியூப்",
+        "Settings" to "செட்டிங்ஸ்",
+        "Setting" to "செட்டிங்",
+        "Bluetooth" to "புளூடூத்",
+        "Wi-Fi" to "வைஃபை",
+        "WiFi" to "வைஃபை",
+        "Battery" to "பேட்டரி",
+        "Camera" to "கேமரா",
+        "Chrome" to "குரோம்",
+        "Alarm" to "அலாரம்",
+        "Clock" to "கிளாக்",
+        "Phone" to "ஃபோன்",
+        "OTP" to "ஓடிபி",
+        "PIN" to "பின்",
+    ).map { (latin, spoken) ->
+        Regex("(?<![A-Za-z0-9])${Regex.escape(latin)}(?![A-Za-z0-9])", RegexOption.IGNORE_CASE) to spoken
+    }
+
+    private val HINDI_LOANWORDS: List<Pair<Regex, String>> = listOf(
+        "WhatsApp Business" to "व्हाट्सएप बिजनेस",
+        "YouTube Music" to "यूट्यूब म्यूजिक",
+        "Font size" to "फ़ॉन्ट साइज़",
+        "Dark mode" to "डार्क मोड",
+        "Notifications" to "नोटिफ़िकेशन्स",
+        "Notification" to "नोटिफ़िकेशन",
+        "WhatsApp" to "व्हाट्सएप",
+        "YouTube" to "यूट्यूब",
+        "Settings" to "सेटिंग्स",
+        "Setting" to "सेटिंग",
+        "Bluetooth" to "ब्लूटूथ",
+        "Wi-Fi" to "वाई-फ़ाई",
+        "WiFi" to "वाई-फ़ाई",
+        "Battery" to "बैटरी",
+        "Camera" to "कैमरा",
+        "Chrome" to "क्रोम",
+        "Alarm" to "अलार्म",
+        "Clock" to "क्लॉक",
+        "Phone" to "फ़ोन",
+        "OTP" to "ओटीपी",
+        "PIN" to "पिन",
+    ).map { (latin, spoken) ->
+        Regex("(?<![A-Za-z0-9])${Regex.escape(latin)}(?![A-Za-z0-9])", RegexOption.IGNORE_CASE) to spoken
+    }
+
+    // Kannada, Telugu, Malayalam spellings: NEEDS NATIVE REVIEW.
+    private val KANNADA_LOANWORDS: List<Pair<Regex, String>> = listOf(
+        "WhatsApp Business" to "ವಾಟ್ಸಾಪ್ ಬಿಸಿನೆಸ್",
+        "YouTube Music" to "ಯೂಟ್ಯೂಬ್ ಮ್ಯೂಸಿಕ್",
+        "Font size" to "ಫಾಂಟ್ ಸೈಜ್",
+        "Dark mode" to "ಡಾರ್ಕ್ ಮೋಡ್",
+        "Notifications" to "ನೋಟಿಫಿಕೇಶನ್ಸ್",
+        "Notification" to "ನೋಟಿಫಿಕೇಶನ್",
+        "WhatsApp" to "ವಾಟ್ಸಾಪ್",
+        "YouTube" to "ಯೂಟ್ಯೂಬ್",
+        "Settings" to "ಸೆಟ್ಟಿಂಗ್ಸ್",
+        "Setting" to "ಸೆಟ್ಟಿಂಗ್",
+        "Bluetooth" to "ಬ್ಲೂಟೂತ್",
+        "Wi-Fi" to "ವೈಫೈ",
+        "WiFi" to "ವೈಫೈ",
+        "Battery" to "ಬ್ಯಾಟರಿ",
+        "Camera" to "ಕ್ಯಾಮೆರಾ",
+        "Chrome" to "ಕ್ರೋಮ್",
+        "Alarm" to "ಅಲಾರಂ",
+        "Clock" to "ಕ್ಲಾಕ್",
+        "Phone" to "ಫೋನ್",
+        "OTP" to "ಒಟಿಪಿ",
+        "PIN" to "ಪಿನ್",
+    ).map { (latin, spoken) ->
+        Regex("(?<![A-Za-z0-9])${Regex.escape(latin)}(?![A-Za-z0-9])", RegexOption.IGNORE_CASE) to spoken
+    }
+
+    private val TELUGU_LOANWORDS: List<Pair<Regex, String>> = listOf(
+        "WhatsApp Business" to "వాట్సాప్ బిజినెస్",
+        "YouTube Music" to "యూట్యూబ్ మ్యూజిక్",
+        "Font size" to "ఫాంట్ సైజ్",
+        "Dark mode" to "డార్క్ మోడ్",
+        "Notifications" to "నోటిఫికేషన్స్",
+        "Notification" to "నోటిఫికేషన్",
+        "WhatsApp" to "వాట్సాప్",
+        "YouTube" to "యూట్యూబ్",
+        "Settings" to "సెట్టింగ్స్",
+        "Setting" to "సెట్టింగ్",
+        "Bluetooth" to "బ్లూటూత్",
+        "Wi-Fi" to "వైఫై",
+        "WiFi" to "వైఫై",
+        "Battery" to "బ్యాటరీ",
+        "Camera" to "కెమెరా",
+        "Chrome" to "క్రోమ్",
+        "Alarm" to "అలారం",
+        "Clock" to "క్లాక్",
+        "Phone" to "ఫోన్",
+        "OTP" to "ఓటీపీ",
+        "PIN" to "పిన్",
+    ).map { (latin, spoken) ->
+        Regex("(?<![A-Za-z0-9])${Regex.escape(latin)}(?![A-Za-z0-9])", RegexOption.IGNORE_CASE) to spoken
+    }
+
+    private val MALAYALAM_LOANWORDS: List<Pair<Regex, String>> = listOf(
+        "WhatsApp Business" to "വാട്സ്ആപ്പ് ബിസിനസ്",
+        "YouTube Music" to "യൂട്യൂബ് മ്യൂസിക്",
+        "Font size" to "ഫോണ്ട് സൈസ്",
+        "Dark mode" to "ഡാർക്ക് മോഡ്",
+        "Notifications" to "നോട്ടിഫിക്കേഷൻസ്",
+        "Notification" to "നോട്ടിഫിക്കേഷൻ",
+        "WhatsApp" to "വാട്സ്ആപ്പ്",
+        "YouTube" to "യൂട്യൂബ്",
+        "Settings" to "സെറ്റിംഗ്സ്",
+        "Setting" to "സെറ്റിംഗ്",
+        "Bluetooth" to "ബ്ലൂടൂത്ത്",
+        "Wi-Fi" to "വൈഫൈ",
+        "WiFi" to "വൈഫൈ",
+        "Battery" to "ബാറ്ററി",
+        "Camera" to "ക്യാമറ",
+        "Chrome" to "ക്രോം",
+        "Alarm" to "അലാറം",
+        "Clock" to "ക്ലോക്ക്",
+        "Phone" to "ഫോൺ",
+        "OTP" to "ഒടിപി",
+        "PIN" to "പിൻ",
+    ).map { (latin, spoken) ->
+        Regex("(?<![A-Za-z0-9])${Regex.escape(latin)}(?![A-Za-z0-9])", RegexOption.IGNORE_CASE) to spoken
+    }
+
+    /**
+     * Converts common English UI/app loanwords into natural Tamil, Devanagari, Kannada, Telugu or
+     * Malayalam phonetic spellings when speaking with ta/hi/kn/te/ml TTS engines, leaving en-IN untouched.
+     */
+    fun formatForTts(text: String, locale: Locale): String {
+        val rules = when (locale.language.lowercase()) {
+            "ta" -> TAMIL_LOANWORDS
+            "hi" -> HINDI_LOANWORDS
+            "kn" -> KANNADA_LOANWORDS
+            "te" -> TELUGU_LOANWORDS
+            "ml" -> MALAYALAM_LOANWORDS
+            else -> return text
+        }
+        var out = text
+        for ((pat, replacement) in rules) {
+            out = pat.replace(out, replacement)
+        }
+        return out
+    }
+}

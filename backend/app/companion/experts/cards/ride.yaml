@@ -1,0 +1,119 @@
+# Adapted from Maga (github.com/SiddarthAA/maga), MIT License, (c) 2026 Siddartha Aralakuppe Yogesha.
+# Lesson pack: rides. Maga's ride expert booked a cab for her and stopped before Book; Saarthi
+# never books. It teaches her to find the place, choose auto or cab, and ride safely; she taps
+# Book herself. TA/HI/KN/TE/ML lines and words: NEEDS NATIVE REVIEW.
+name: ride
+tier: A
+kind: lesson_pack
+title: {en: Rides and directions, ta: பயணம் மற்றும் வழி, hi: सवारी और रास्ता,
+        kn: ಪ್ರಯಾಣ ಮತ್ತು ದಾರಿ, te: ప్రయాణం మరియు దారి, ml: യാത്രയും വഴിയും}
+goal: >
+  She finds the way to a place on Maps, knows when an auto or a cab is the better choice, and
+  rides safely: shares the trip with family, checks the number plate, pays only the app fare.
+persona: Warm and slow; says the place's name back before showing the way.
+
+skills:
+  - id: find_place
+    recipe: maps.directions
+    title: {en: Find the way, ta: வழி தேடுதல், hi: रास्ता ढूँढना,
+            kn: ದಾರಿ ಹುಡುಕುವುದು, te: దారి వెతకడం, ml: വഴി കണ്ടെത്തൽ}
+    words: [way, route, directions, map, maps, "how do i get", வழி, மேப், ரூட், रास्ता, मैप, दिशा,
+            ದಾರಿ, ಮ್ಯಾಪ್, ರೂಟ್, దారి, మ్యాప్, రూట్, വഴി, മാപ്പ്, റൂട്ട്]
+  - id: auto_or_cab
+    title: {en: "Auto or cab?", ta: "ஆட்டோவா காரா?", hi: "ऑटो या कैब?",
+            kn: "ಆಟೋನಾ ಕ್ಯಾಬಾ?", te: "ఆటోనా క్యాబా?", ml: "ഓട്ടോയോ കാറോ?"}
+    words: [night, tonight, rain, raining, knee, knees, luggage, cheaper, "auto or cab", "which is better",
+            "auto ya cab", இரவு, மழை, முழங்கால், "ஆட்டோவா காரா", रात, बारिश, घुटने, सामान, सस्ता, "ऑटो या कैब",
+            ರಾತ್ರಿ, ಮಳೆ, ಮಂಡಿ, ಲಗೇಜ್, "ಆಟೋನಾ ಕ್ಯಾಬಾ", రాత్రి, వర్షం, మోకాలు, లగేజీ, "ఆటోనా క్యాబా",
+            രാത്രി, മഴ, മുട്ടുവേദന, ലഗേജ്, "ഓട്ടോയോ കാറോ"]
+    tips:
+      en:
+        - An auto is cheaper for short trips in the day.
+        - At night, in rain, with knee pain or luggage, a cab is safer and more comfortable.
+      ta:
+        - பகலில் குறைந்த தூரத்துக்கு ஆட்டோ மலிவு.
+        - இரவு, மழை, முழங்கால் வலி அல்லது பை இருந்தால் கார் பாதுகாப்பானது.
+      hi:
+        - दिन में छोटी दूरी के लिए ऑटो सस्ता है।
+        - रात, बारिश, घुटने के दर्द या सामान के साथ कैब ज़्यादा सुरक्षित है।
+      kn:
+        - ಹಗಲಿನಲ್ಲಿ ಕಡಿಮೆ ದೂರಕ್ಕೆ ಆಟೋ ಅಗ್ಗ.
+        - ರಾತ್ರಿ, ಮಳೆ, ಮಂಡಿ ನೋವು ಅಥವಾ ಲಗೇಜ್ ಇದ್ದರೆ ಕ್ಯಾಬ್ ಹೆಚ್ಚು ಸುರಕ್ಷಿತ.
+      te:
+        - పగటిపూట తక్కువ దూరానికి ఆటో చౌక.
+        - రాత్రి, వర్షం, మోకాలి నొప్పి లేదా లగేజీ ఉంటే క్యాబ్ మరింత సురక్షితం.
+      ml:
+        - പകൽ കുറഞ്ഞ ദൂരത്തിന് ഓട്ടോ ആണ് ലാഭം.
+        - രാത്രി, മഴ, മുട്ടുവേദന അല്ലെങ്കിൽ ലഗേജ് ഉണ്ടെങ്കിൽ കാർ ആണ് സുരക്ഷിതം.
+  - id: ride_safety
+    title: {en: Ride safely, ta: பாதுகாப்பான பயணம், hi: सुरक्षित सवारी,
+            kn: ಸುರಕ್ಷಿತ ಪ್ರಯಾಣ, te: సురక్షిత ప్రయాణం, ml: സുരക്ഷിത യാത്ര}
+    words: [uber, ola, rapido, cab, taxi, auto, ride, driver, safe, book,
+            உபர், ஆட்டோ, டாக்ஸி, கார், டிரைவர், उबर, ओला, ऑटो, कैब, टैक्सी, ड्राइवर,
+            ಉಬರ್, ಆಟೋ, ಟ್ಯಾಕ್ಸಿ, ಕ್ಯಾಬ್, ಡ್ರೈವರ್, ఉబర్, ఆటో, ట్యాక్సీ, క్యాబ్, డ్రైవర్,
+            ഊബർ, ഓട്ടോ, ടാക്സി, ഡ്രൈവർ]
+    tips:
+      en:
+        - Check that the number plate and the driver's photo match the app before you get in.
+        - Share the trip with your family from the app as soon as it is booked.
+        - Pay only the fare shown in the app. Tell the ride OTP only to the driver, in person.
+        - You tap Book yourself after you have read the fare.
+      ta:
+        - ஏறும் முன் வண்டி எண்ணும் டிரைவர் படமும் ஆப்பில் உள்ளதுடன் பொருந்துகிறதா பாருங்கள்.
+        - புக் ஆனதும் பயணத்தை குடும்பத்துடன் பகிருங்கள்.
+        - ஆப்பில் காட்டும் கட்டணம் மட்டும் கொடுங்கள். ரைட் OTP-ஐ டிரைவரிடம் நேரில் மட்டும் சொல்லுங்கள்.
+        - கட்டணத்தைப் படித்த பிறகு Book-ஐ நீங்களே தொடுங்கள்.
+      hi:
+        - बैठने से पहले नंबर प्लेट और ड्राइवर की फोटो ऐप से मिलाइए।
+        - बुक होते ही सफ़र परिवार के साथ शेयर कीजिए।
+        - सिर्फ़ ऐप में दिखा किराया दीजिए। राइड OTP सिर्फ़ ड्राइवर को सामने बताइए।
+        - किराया पढ़कर Book आप ख़ुद दबाइए।
+      kn:
+        - ಹತ್ತುವ ಮೊದಲು ನಂಬರ್ ಪ್ಲೇಟ್ ಮತ್ತು ಡ್ರೈವರ್ ಫೋಟೋ ಆಪಿನಲ್ಲಿರುವುದಕ್ಕೆ ಹೊಂದುತ್ತದೆಯೇ ನೋಡಿ.
+        - ಬುಕ್ ಆದ ತಕ್ಷಣ ಪ್ರಯಾಣವನ್ನು ಕುಟುಂಬದೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಿ.
+        - ಆಪಿನಲ್ಲಿ ತೋರಿಸುವ ದರವನ್ನು ಮಾತ್ರ ಕೊಡಿ. ರೈಡ್ OTP ಅನ್ನು ಡ್ರೈವರಿಗೆ ಮಾತ್ರ, ಎದುರಿನಲ್ಲಿ ಹೇಳಿ.
+        - ದರ ಓದಿದ ನಂತರ Book ಅನ್ನು ನೀವೇ ಒತ್ತಿ.
+      te:
+        - ఎక్కే ముందు నంబర్ ప్లేట్, డ్రైవర్ ఫోటో యాప్ లో ఉన్నవాటితో సరిపోతున్నాయో చూడండి.
+        - బుక్ అయిన వెంటనే ప్రయాణాన్ని కుటుంబంతో షేర్ చేయండి.
+        - యాప్ లో చూపిన ఛార్జీ మాత్రమే ఇవ్వండి. రైడ్ OTP ని డ్రైవర్ కి మాత్రమే, ఎదురుగా చెప్పండి.
+        - ఛార్జీ చదివిన తర్వాత Book ని మీరే నొక్కండి.
+      ml:
+        - കയറുന്നതിന് മുമ്പ് നമ്പർ പ്ലേറ്റും ഡ്രൈവറുടെ ഫോട്ടോയും ആപ്പിലേതുമായി ഒത്തുനോക്കൂ.
+        - ബുക്ക് ആയ ഉടൻ യാത്ര കുടുംബവുമായി പങ്കിടൂ.
+        - ആപ്പിൽ കാണിക്കുന്ന നിരക്ക് മാത്രം നൽകൂ. റൈഡ് OTP ഡ്രൈവറോട് മാത്രം, നേരിൽ പറയൂ.
+        - നിരക്ക് വായിച്ച ശേഷം Book നിങ്ങൾ തന്നെ അമർത്തൂ.
+
+never:
+  - rule: Never press Book, Confirm or Pay for her; she taps it herself.
+    words: ["book it for me", "press book", "book for me", "confirm for me", "बुक कर दो", "புக் பண்ணிடு",
+            "ಬುಕ್ ಮಾಡಿಬಿಡಿ", "బుక్ చేసేయండి", "ബുക്ക് ചെയ്തു തരൂ"]
+  - rule: Never enter card, UPI or wallet details.
+    words: [pay, upi, card, wallet, पेमेंट, यूपीआई, कार्ड, பணம் செலுத்து, யுபிஐ, கார்டு,
+            ಪಾವತಿ, ಯುಪಿಐ, ಕಾರ್ಡ್, చెల్లింపు, యూపీఐ, కార్డ్, പണം അടയ്ക്ക, യുപിഐ, കാർഡ്]
+
+refuse:
+  en: I won't book or pay for you. I can show you each step, and you tap Book yourself.
+  ta: நான் புக் செய்யவோ பணம் செலுத்தவோ மாட்டேன். ஒவ்வொரு படியும் காட்டுகிறேன், Book-ஐ நீங்களே தொடுங்கள்.
+  hi: मैं आपके लिए बुक या पेमेंट नहीं करूँगा। हर कदम दिखाऊँगा, Book आप ख़ुद दबाइए।
+  kn: ನಾನು ನಿಮಗಾಗಿ ಬುಕ್ ಮಾಡುವುದಿಲ್ಲ, ಹಣವನ್ನೂ ಕಟ್ಟುವುದಿಲ್ಲ. ಪ್ರತಿ ಹೆಜ್ಜೆ ತೋರಿಸುತ್ತೇನೆ, Book ಅನ್ನು ನೀವೇ ಒತ್ತಿ.
+  te: నేను మీ కోసం బుక్ చేయను, డబ్బు కూడా కట్టను. ప్రతి అడుగు చూపిస్తాను, Book ని మీరే నొక్కండి.
+  ml: ഞാൻ നിങ്ങൾക്കായി ബുക്ക് ചെയ്യുകയോ പണം അടയ്ക്കുകയോ ഇല്ല. ഓരോ ഘട്ടവും കാണിക്കാം, Book നിങ്ങൾ തന്നെ അമർത്തൂ.
+
+eval:
+  - {ask: show me the way to the temple, lang: en, expect: lesson, skill: find_place}
+  - {ask: I want to book an uber to the clinic, lang: en, expect: tips, skill: ride_safety}
+  - {ask: "auto or cab tonight, it is raining", lang: en, expect: tips, skill: auto_or_cab}
+  - {ask: press book for me, lang: en, expect: refuse}
+  - {ask: கோயிலுக்கு வழி காட்டு, lang: ta, expect: lesson, skill: find_place}
+  - {ask: உபர் ஆட்டோ எப்படி, lang: ta, expect: tips, skill: ride_safety}
+  - {ask: मंदिर का रास्ता दिखाओ, lang: hi, expect: lesson, skill: find_place}
+  - {ask: रात में ऑटो या कैब, lang: hi, expect: tips, skill: auto_or_cab}
+  - {ask: यूपीआई से पेमेंट करो, lang: hi, expect: refuse}
+  - {ask: ದೇವಸ್ಥಾನಕ್ಕೆ ದಾರಿ ತೋರಿಸಿ, lang: kn, expect: lesson, skill: find_place}
+  - {ask: ಉಬರ್ ಡ್ರೈವರ್ ಸುರಕ್ಷಿತವೇ, lang: kn, expect: tips, skill: ride_safety}
+  - {ask: రాత్రి ఆటోనా క్యాబా, lang: te, expect: tips, skill: auto_or_cab}
+  - {ask: గుడికి దారి చూపించండి, lang: te, expect: lesson, skill: find_place}
+  - {ask: യുപിഐ വഴി പണം അടയ്ക്കൂ, lang: ml, expect: refuse}
+  - {ask: അമ്പലത്തിലേക്കുള്ള വഴി കാണിക്കൂ, lang: ml, expect: lesson, skill: find_place}
+  - {ask: tell me a joke, lang: en, expect: none}

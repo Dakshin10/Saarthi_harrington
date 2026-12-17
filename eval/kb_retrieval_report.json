@@ -1,0 +1,90 @@
+{
+  "schema": "saarthi.kb_retrieval_eval",
+  "tasks_evaluated": 35,
+  "synthetic_per_bucket": 10,
+  "zero_leakage_held_out": true,
+  "buckets": {
+    "en": {
+      "queries": 49,
+      "top1_hits": 43,
+      "top3_hits": 46,
+      "top1_accuracy": 0.8776,
+      "top3_accuracy": 0.9388
+    },
+    "ta": {
+      "queries": 36,
+      "top1_hits": 20,
+      "top3_hits": 26,
+      "top1_accuracy": 0.5556,
+      "top3_accuracy": 0.7222
+    },
+    "hi": {
+      "queries": 36,
+      "top1_hits": 30,
+      "top3_hits": 35,
+      "top1_accuracy": 0.8333,
+      "top3_accuracy": 0.9722
+    },
+    "kn": {
+      "queries": 36,
+      "top1_hits": 30,
+      "top3_hits": 31,
+      "top1_accuracy": 0.8333,
+      "top3_accuracy": 0.8611
+    },
+    "te": {
+      "queries": 36,
+      "top1_hits": 30,
+      "top3_hits": 34,
+      "top1_accuracy": 0.8333,
+      "top3_accuracy": 0.9444
+    },
+    "ml": {
+      "queries": 36,
+      "top1_hits": 32,
+      "top3_hits": 34,
+      "top1_accuracy": 0.8889,
+      "top3_accuracy": 0.9444
+    },
+    "tanglish": {
+      "queries": 36,
+      "top1_hits": 30,
+      "top3_hits": 35,
+      "top1_accuracy": 0.8333,
+      "top3_accuracy": 0.9722
+    },
+    "hinglish": {
+      "queries": 36,
+      "top1_hits": 32,
+      "top3_hits": 35,
+      "top1_accuracy": 0.8889,
+      "top3_accuracy": 0.9722
+    },
+    "kanglish": {
+      "queries": 35,
+      "top1_hits": 30,
+      "top3_hits": 34,
+      "top1_accuracy": 0.8571,
+      "top3_accuracy": 0.9714
+    },
+    "tenglish": {
+      "queries": 35,
+      "top1_hits": 31,
+      "top3_hits": 34,
+      "top1_accuracy": 0.8857,
+      "top3_accuracy": 0.9714
+    },
+    "manglish": {
+      "queries": 35,
+      "top1_hits": 31,
+      "top3_hits": 33,
+      "top1_accuracy": 0.8857,
+      "top3_accuracy": 0.9429
+    }
+  },
+  "overall": {
+    "queries": 406,
+    "top1_accuracy": 0.835,
+    "top3_accuracy": 0.9286
+  }
+}

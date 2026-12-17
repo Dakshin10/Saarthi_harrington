@@ -1,0 +1,77 @@
+"""Process-wide factory for the active LLMClient.
+
+`LLM_PROVIDER` picks the provider for every text reasoning call: "groq" (default) or "gemini".
+There is no automatic substitution between them: with "gemini", Groq is never called.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.core.config import Settings, get_settings
+from app.llm.client import LLMClient
+from app.llm.gemini import GeminiLLMClient
+from app.llm.groq import GroqLLMClient, has_usable_groq_key
+from app.llm.stub import StubGroqClient
+
+_override_client: LLMClient | None = None
+_cached_client: LLMClient | None = None
+_cached_key: tuple[Any, ...] | None = None
+
+
+def set_llm_client(client: LLMClient | None) -> None:
+    """Override the process-wide LLMClient (for tests or alternate providers)."""
+    global _override_client
+    _override_client = client
+
+
+def llm_provider(settings: Settings | None = None) -> str:
+    """"gemini" or "groq" (anything else counts as groq). "stub" under SAARTHI_MOCK."""
+    s = settings or get_settings()
+    if s.saarthi_mock:
+        return "stub"
+    return "gemini" if s.llm_provider.strip().lower() == "gemini" else "groq"
+
+
+def llm_configured(settings: Settings | None = None) -> bool:
+    """True when the active provider has credentials (placeholders do not count)."""
+    s = settings or get_settings()
+    provider = llm_provider(s)
+    if provider == "stub":
+        return True
+    if provider == "gemini":
+        if s.gemini_use_enterprise:
+            return bool(s.gemini_api_key or s.gemini_project)
+        return bool(s.gemini_api_key.strip())
+    return has_usable_groq_key(s.groq_api_key) and s.groq_api_key not in (
+        "ci-placeholder",
+        "dev-placeholder",
+    )
+
+
+def get_llm_client() -> LLMClient:
+    """Return the active LLMClient instance configured from application settings."""
+    global _cached_client, _cached_key
+    if _override_client is not None:
+        return _override_client
+
+    settings = get_settings()
+    provider = llm_provider(settings)
+    key = (
+        provider,
+        settings.groq_api_key,
+        settings.groq_base_url,
+        settings.llm_fast_model,
+        settings.llm_reasoning_model,
+        settings.llm_vision_model,
+        settings.gemini_api_key,
+        settings.gemini_model,
+    )
+    if _cached_client is None or _cached_key != key:
+        if provider == "stub":
+            _cached_client = StubGroqClient()
+        elif provider == "gemini":
+            _cached_client = GeminiLLMClient()
+        else:
+            _cached_client = GroqLLMClient()
+        _cached_key = key
+    return _cached_client

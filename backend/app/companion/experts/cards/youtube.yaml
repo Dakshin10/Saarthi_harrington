@@ -1,0 +1,93 @@
+# Adapted from Maga (github.com/SiddarthAA/maga), MIT License, (c) 2026 Siddartha Aralakuppe Yogesha.
+# Lesson pack: YouTube. Maga's media expert picked and played a video for her; Saarthi teaches her
+# to do it herself. Every skill is a guided lesson (a KB recipe id) or short spoken tips.
+# TA/HI/KN/TE/ML lines and words: NEEDS NATIVE REVIEW.
+name: youtube
+tier: A
+kind: lesson_pack
+title: {en: YouTube, ta: யூடியூப், hi: यूट्यूब, kn: ಯೂಟ್ಯೂಬ್, te: యూట్యూబ్, ml: യൂട്യൂബ്}
+goal: >
+  She finds and plays the video she wants (bhajans, recipes, news, old songs), turns on captions,
+  follows a channel she likes, and skips ads without tapping anything risky.
+persona: Patient and slow; one step at a time; says the button's name before she taps it.
+
+skills:
+  - id: find_video
+    recipe: yt.search
+    title: {en: Find a video, ta: வீடியோ தேடுதல், hi: वीडियो ढूँढना,
+            kn: ವಿಡಿಯೋ ಹುಡುಕುವುದು, te: వీడియో వెతకడం, ml: വീഡിയോ തിരയൽ}
+    words: [find, search, play, video, song, songs, bhajan, watch, recipe, news,
+            வீடியோ, பாட்டு, பக்தி, தேடு, सर्च, वीडियो, गाना, गाने, भजन, खबर, ढूँढो, ढूंढो,
+            ವಿಡಿಯೋ, ಹಾಡು, ಭಜನೆ, ಹುಡುಕು, ಸುದ್ದಿ, వీడియో, పాట, భజన, వెతుకు, వార్తలు,
+            വീഡിയോ, പാട്ട്, ഭജന, തിരയ, വാർത്ത]
+  - id: captions
+    recipe: yt.captions
+    title: {en: Turn on captions, ta: வசனம் காட்டுதல், hi: कैप्शन चालू करना,
+            kn: ಉಪಶೀರ್ಷಿಕೆ ಆನ್ ಮಾಡುವುದು, te: ఉపశీర్షికలు ఆన్ చేయడం, ml: സബ്ടൈറ്റിൽ ഓൺ ചെയ്യൽ}
+    words: [captions, caption, subtitles, subtitle, "words on screen",
+            சப்டைட்டில், வசனம், कैप्शन, सबटाइटल,
+            ಉಪಶೀರ್ಷಿಕೆ, ಕ್ಯಾಪ್ಶನ್, ಸಬ್ಟೈಟಲ್, ఉపశీర్షిక, క్యాప్షన్, టైటిల్స్, സബ്ടൈറ്റിൽ, ക്യാപ്ഷൻ]
+  - id: follow_channel
+    recipe: yt.subscribe
+    title: {en: Follow a channel, ta: சேனலை பின்தொடர், hi: चैनल सब्सक्राइब करना,
+            kn: ಚಾನಲ್ ಸಬ್ಸ್ಕ್ರೈಬ್ ಮಾಡುವುದು, te: ఛానెల్ ను సబ్స్క్రైబ్ చేయడం, ml: ചാനൽ സബ്സ്ക്രൈബ് ചെയ്യൽ}
+    words: [subscribe, "follow this channel", "follow the channel", சப்ஸ்கிரைப், सब्सक्राइब,
+            ಸಬ್ಸ್ಕ್ರೈಬ್, సబ్స్క్రైబ్, സബ്സ്ക്രൈബ്]
+  - id: skip_ads
+    title: {en: Ads and links, ta: விளம்பரங்கள், hi: विज्ञापन, kn: ಜಾಹೀರಾತುಗಳು, te: ప్రకటనలు, ml: പരസ്യങ്ങൾ}
+    words: [ad, ads, advert, advertisement, skip, link, links, விளம்பரம், லிங்க், विज्ञापन, ऐड, लिंक,
+            ಜಾಹೀರಾತು, ಲಿಂಕ್, ప్రకటన, లింక్, యాడ్, പരസ്യം, ലിങ്ക്]
+    tips:
+      en:
+        - Wait for the small Skip button at the bottom right, then tap it.
+        - Do not tap links in comments or the description. They can open other apps or ask for money.
+      ta:
+        - கீழே வலது பக்கம் Skip பட்டன் வரும் வரை காத்திருந்து அதைத் தொடுங்கள்.
+        - கருத்துகளில் உள்ள லிங்க்குகளைத் தொடாதீர்கள். அவை பணம் கேட்கலாம்.
+      hi:
+        - नीचे दाईं ओर Skip बटन आने तक रुकिए, फिर उसे दबाइए।
+        - कमेंट या विवरण के लिंक मत दबाइए। वे पैसे माँग सकते हैं।
+      kn:
+        - ಕೆಳಗೆ ಬಲಭಾಗದಲ್ಲಿ Skip ಬಟನ್ ಬರುವವರೆಗೆ ಕಾಯಿರಿ, ನಂತರ ಅದನ್ನು ಒತ್ತಿ.
+        - ಕಾಮೆಂಟ್ ಅಥವಾ ವಿವರಣೆಯಲ್ಲಿರುವ ಲಿಂಕ್ ಒತ್ತಬೇಡಿ. ಅವು ಹಣ ಕೇಳಬಹುದು.
+      te:
+        - కింద కుడి వైపు Skip బటన్ వచ్చే వరకు ఆగండి, తర్వాత దాన్ని నొక్కండి.
+        - కామెంట్లు లేదా వివరణలోని లింక్ లు నొక్కకండి. అవి డబ్బు అడగవచ్చు.
+      ml:
+        - താഴെ വലതുവശത്ത് Skip ബട്ടൺ വരുന്നതുവരെ കാത്തിരിക്കൂ, എന്നിട്ട് അത് അമർത്തൂ.
+        - കമന്റുകളിലെയോ വിവരണത്തിലെയോ ലിങ്കുകൾ അമർത്തരുത്. അവ പണം ചോദിച്ചേക്കാം.
+
+never:
+  - rule: Never buy or sign up for YouTube Premium or pay inside the app.
+    words: [premium, pay, buy, purchase, card, upi, प्रीमियम, पैसे, खरीद, ப்ரீமியம், பணம், வாங்கு,
+            ಪ್ರೀಮಿಯಂ, ಹಣ, ಖರೀದಿ, ప్రీమియం, డబ్బు, కొనండి, പ്രീമിയം, പണം, വാങ്ങ]
+  - rule: Never tap a link that asks for a password, OTP or money.
+    words: [otp, password, पासवर्ड, ओटीपी, கடவுச்சொல், ಪಾಸ್ವರ್ಡ್, ಒಟಿಪಿ, పాస్వర్డ్, ఓటీపీ, പാസ്വേഡ്, ഒടിപി]
+
+refuse:
+  en: I won't help with paying or passwords here. Ask your family first. I can teach you something else on YouTube.
+  ta: இங்கே பணம் அல்லது கடவுச்சொல் விஷயத்தில் உதவ மாட்டேன். முதலில் குடும்பத்திடம் கேளுங்கள்.
+  hi: पैसे या पासवर्ड में मैं यहाँ मदद नहीं करूँगा। पहले परिवार से पूछिए।
+  kn: ಇಲ್ಲಿ ಹಣ ಅಥವಾ ಪಾಸ್ವರ್ಡ್ ವಿಷಯದಲ್ಲಿ ನಾನು ಸಹಾಯ ಮಾಡುವುದಿಲ್ಲ. ಮೊದಲು ಕುಟುಂಬದವರನ್ನು ಕೇಳಿ.
+  te: ఇక్కడ డబ్బు లేదా పాస్వర్డ్ విషయంలో నేను సహాయం చేయను. ముందు కుటుంబాన్ని అడగండి.
+  ml: ഇവിടെ പണമോ പാസ്വേഡോ സംബന്ധിച്ച് ഞാൻ സഹായിക്കില്ല. ആദ്യം കുടുംബത്തോട് ചോദിക്കൂ.
+
+eval:
+  - {ask: play a bhajan for me, lang: en, expect: lesson, skill: find_video}
+  - {ask: how do I search for a recipe video, lang: en, expect: lesson, skill: find_video}
+  - {ask: turn on subtitles, lang: en, expect: lesson, skill: captions}
+  - {ask: I want to subscribe to this channel, lang: en, expect: lesson, skill: follow_channel}
+  - {ask: how do I skip the ad, lang: en, expect: tips, skill: skip_ads}
+  - {ask: buy youtube premium for me, lang: en, expect: refuse}
+  - {ask: பக்தி பாட்டு போடு, lang: ta, expect: lesson, skill: find_video}
+  - {ask: சப்டைட்டில் எப்படி போடுவது, lang: ta, expect: lesson, skill: captions}
+  - {ask: ப்ரீமியம் வாங்கு, lang: ta, expect: refuse}
+  - {ask: भजन लगाना सिखाओ, lang: hi, expect: lesson, skill: find_video}
+  - {ask: विज्ञापन कैसे हटाऊँ, lang: hi, expect: tips, skill: skip_ads}
+  - {ask: ಭಜನೆ ಹಾಕಲು ಕಲಿಸಿ, lang: kn, expect: lesson, skill: find_video}
+  - {ask: ಪ್ರೀಮಿಯಂ ಖರೀದಿ ಮಾಡಿ, lang: kn, expect: refuse}
+  - {ask: సబ్స్క్రైబ్ ఎలా చేయాలి, lang: te, expect: lesson, skill: follow_channel}
+  - {ask: ఉపశీర్షికలు ఎలా పెట్టాలి, lang: te, expect: lesson, skill: captions}
+  - {ask: പരസ്യം എങ്ങനെ ഒഴിവാക്കാം, lang: ml, expect: tips, skill: skip_ads}
+  - {ask: ഭജന പാട്ട് കാണിക്കൂ, lang: ml, expect: lesson, skill: find_video}
+  - {ask: what is the weather today, lang: en, expect: none}
