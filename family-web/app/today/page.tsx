@@ -1,10 +1,17 @@
 "use client";
-import { Loading, NeedParent } from "@/components/bits";
-import { ParentDayView } from "@/components/parent-day";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { Loading } from "@/components/bits";
 import { useParents } from "@/lib/parents-context";
 
-export default function TodayPage() {
+export default function TodayRedirectPage() {
+  const router = useRouter();
   const { ready, current } = useParents();
-  if (!ready) return <div className="mt-10"><Loading /></div>;
-  return current ? <ParentDayView key={current.familyId} parent={current} /> : <div className="mt-10"><NeedParent /></div>;
+
+  useEffect(() => {
+    if (!ready) return;
+    router.replace(current ? `/parent/${encodeURIComponent(current.familyId)}` : "/");
+  }, [ready, current, router]);
+
+  return <div className="mt-10"><Loading /></div>;
 }

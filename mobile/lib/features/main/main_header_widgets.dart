@@ -351,21 +351,33 @@ class MainTalkButton extends StatelessWidget {
   }
 }
 
+/// Unmistakable red colors used on the Family card icon/border when not connected to the website.
+const Color kFamilyDisconnectedLight = Color(0xFFC62828);
+const Color kFamilyDisconnectedDark = Color(0xFFFF6B6B);
+
 /// Two destination cards on the main screen: Medicines and Family.
 class MainDestinationCards extends StatelessWidget {
   const MainDestinationCards({
     super.key,
     required this.lang,
+    this.familyConnected = false,
     required this.onMedicines,
     required this.onFamily,
   });
 
   final AppLanguage lang;
+  final bool familyConnected;
   final VoidCallback onMedicines;
   final VoidCallback onFamily;
 
   @override
   Widget build(BuildContext context) {
+    final p = SaarthiPalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final familyColor = familyConnected
+        ? p.success
+        : (isDark ? kFamilyDisconnectedDark : kFamilyDisconnectedLight);
+
     final medLabel = pickLang(lang,
         en: 'Medicines',
         ta: 'மருந்துகள்',
@@ -380,17 +392,41 @@ class MainDestinationCards extends StatelessWidget {
         kn: 'ಕುಟುಂಬ',
         te: 'కుటుంబం',
         ml: 'കുടുംബം');
+    final familyStatusLabel = familyConnected
+        ? pickLang(lang,
+            en: 'Connected',
+            ta: 'இணைக்கப்பட்டது',
+            hi: 'जुड़ा हुआ',
+            kn: 'ಸಂಪರ್ಕಗೊಂಡಿದೆ',
+            te: 'కనెక్ట్ అయింది',
+            ml: 'ബന്ധിപ്പിച്ചു')
+        : pickLang(lang,
+            en: 'Not connected',
+            ta: 'இணைக்கப்படவில்லை',
+            hi: 'जुड़ा नहीं है',
+            kn: 'ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ',
+            te: 'కనెక్ట్ కాలేదు',
+            ml: 'ബന്ധിപ്പിച്ചിട്ടില്ല');
 
     final medCard = _DestinationCard(
       key: const Key('main_medicines_card'),
-      icon: Icons.medication_outlined,
+      iconWidget: MedicineBottleIcon(
+        key: const Key('main_medicines_icon'),
+        color: p.primary,
+      ),
       label: medLabel,
       onTap: onMedicines,
     );
     final famCard = _DestinationCard(
       key: const Key('main_family_card'),
-      icon: Icons.qr_code_2_rounded,
+      iconWidget: FamilyPeopleIcon(
+        key: const Key('main_family_icon'),
+        color: familyColor,
+      ),
       label: famLabel,
+      semanticsLabel: '$famLabel, $familyStatusLabel',
+      borderColor: familyColor.withValues(alpha: 0.45),
+      borderWidth: 1.5,
       onTap: onFamily,
     );
 
@@ -421,24 +457,36 @@ class MainDestinationCards extends StatelessWidget {
 class _DestinationCard extends StatelessWidget {
   const _DestinationCard({
     super.key,
-    required this.icon,
+    required this.iconWidget,
     required this.label,
+    this.semanticsLabel,
+    this.borderColor,
+    this.borderWidth = 1.0,
     required this.onTap,
   });
 
-  final IconData icon;
+  final Widget iconWidget;
   final String label;
+  final String? semanticsLabel;
+  final Color? borderColor;
+  final double borderWidth;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
+    final baseDecoration = softCard(p);
+    final decoration = borderColor == null
+        ? baseDecoration
+        : baseDecoration.copyWith(
+            border: Border.all(color: borderColor!, width: borderWidth),
+          );
     return Semantics(
       button: true,
-      label: label,
+      label: semanticsLabel ?? label,
       excludeSemantics: true,
       child: DecoratedBox(
-        decoration: softCard(p),
+        decoration: decoration,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -451,8 +499,8 @@ class _DestinationCard extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, color: p.primary, size: 30),
-                    const SizedBox(width: SaarthiSpace.sm),
+                    iconWidget,
+                    const SizedBox(width: 10),
                     Flexible(
                       child: Text(
                         label,
@@ -469,4 +517,118 @@ class _DestinationCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rounded-outline pill bottle icon with a centered plus sign matching the Medicines button mockup.
+class MedicineBottleIcon extends StatelessWidget {
+  const MedicineBottleIcon({super.key, required this.color, this.size = 34});
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: size,
+          child: CustomPaint(painter: _MedicineBottlePainter(color)),
+        ),
+      );
+}
+
+class _MedicineBottlePainter extends CustomPainter {
+  const _MedicineBottlePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.085
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Rounded pill bottle cap.
+    final cap = RRect.fromRectAndRadius(
+      Rect.fromLTWH(s * 0.30, s * 0.10, s * 0.40, s * 0.13),
+      Radius.circular(s * 0.045),
+    );
+    canvas.drawRRect(cap, paint);
+
+    // Bottle neck, sloped shoulders, and rounded body.
+    final body = Path()
+      ..moveTo(s * 0.34, s * 0.28)
+      ..lineTo(s * 0.34, s * 0.32)
+      ..quadraticBezierTo(s * 0.21, s * 0.36, s * 0.21, s * 0.45)
+      ..lineTo(s * 0.21, s * 0.80)
+      ..quadraticBezierTo(s * 0.21, s * 0.90, s * 0.31, s * 0.90)
+      ..lineTo(s * 0.69, s * 0.90)
+      ..quadraticBezierTo(s * 0.79, s * 0.90, s * 0.79, s * 0.80)
+      ..lineTo(s * 0.79, s * 0.45)
+      ..quadraticBezierTo(s * 0.79, s * 0.36, s * 0.66, s * 0.32)
+      ..lineTo(s * 0.66, s * 0.28)
+      ..close();
+    canvas.drawPath(body, paint);
+
+    // Centered plus cross.
+    canvas.drawLine(Offset(s * 0.39, s * 0.63), Offset(s * 0.61, s * 0.63), paint);
+    canvas.drawLine(Offset(s * 0.50, s * 0.52), Offset(s * 0.50, s * 0.74), paint);
+  }
+
+  @override
+  bool shouldRepaint(_MedicineBottlePainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// Rounded-outline two-person icon matching the Family button mockup.
+class FamilyPeopleIcon extends StatelessWidget {
+  const FamilyPeopleIcon({super.key, required this.color, this.size = 36});
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: size,
+          child: CustomPaint(painter: _FamilyPeoplePainter(color)),
+        ),
+      );
+}
+
+class _FamilyPeoplePainter extends CustomPainter {
+  const _FamilyPeoplePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.08
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Front-left person head and shoulders.
+    canvas.drawCircle(Offset(s * 0.36, s * 0.31), s * 0.135, paint);
+    final frontBody = Path()
+      ..moveTo(s * 0.12, s * 0.80)
+      ..cubicTo(s * 0.12, s * 0.48, s * 0.60, s * 0.48, s * 0.60, s * 0.80)
+      ..close();
+    canvas.drawPath(frontBody, paint);
+
+    // Back-right person head and curved shoulder behind the front person.
+    canvas.drawCircle(Offset(s * 0.69, s * 0.38), s * 0.105, paint);
+    final backBody = Path()
+      ..moveTo(s * 0.56, s * 0.61)
+      ..cubicTo(s * 0.68, s * 0.55, s * 0.88, s * 0.61, s * 0.88, s * 0.80)
+      ..lineTo(s * 0.60, s * 0.80);
+    canvas.drawPath(backBody, paint);
+  }
+
+  @override
+  bool shouldRepaint(_FamilyPeoplePainter oldDelegate) => oldDelegate.color != color;
 }

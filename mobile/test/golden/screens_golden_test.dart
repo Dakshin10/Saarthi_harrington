@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saarthi/companion/companion_bridge.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/saarthi_fonts.dart';
@@ -52,6 +53,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     UserProfileStore.current.value = const UserProfile();
     ConversationController.shared.reset();
+    CompanionBridge.familyConnected.value = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('ai.saarthi/host'),
       (call) async => call.method == 'getTaskOutcomes' ? <dynamic>[] : null,

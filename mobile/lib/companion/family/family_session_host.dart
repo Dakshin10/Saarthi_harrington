@@ -32,6 +32,7 @@ class FamilySessionHost {
         api: _familyApi,
         say: _sayLine,
         onConnected: _onFamilyConnected,
+        onConnectionStatus: _onFamilyConnectionStatus,
         onContactNumber: _onFamilyNumber,
         onMedicine: _onFamilyMedicine,
         onTaskOffer: offerFamilyTask,
@@ -56,6 +57,15 @@ class FamilySessionHost {
 
   void dispose() {
     _poller?.stop();
+  }
+
+  /// Triggers an immediate poll tick when polling is enabled.
+  Future<void> refreshNow() async {
+    await _poller?.tick();
+  }
+
+  Future<void> _onFamilyConnectionStatus(bool connected) async {
+    CompanionBridge.familyConnected.value = connected;
   }
 
   Future<List<MedReminderInfo>?> _sharedMedicines() async {

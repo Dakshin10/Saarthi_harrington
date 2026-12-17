@@ -140,4 +140,16 @@ class CompanionBridgeLogicTest {
         l.handle("setConsent", mapOf("key" to "memory_save", "on" to false, "source" to "settings"))
         assertEquals(1, changed)
     }
+
+    @Test
+    fun getFamilyLinkReturnsCurrentFamilyMap() {
+        val l = CompanionBridgeLogic(
+            consent, lines, { _, _, _ -> },
+            getFamily = { mapOf("familyId" to "fam_1", "name" to "Kavya", "phone" to "+91 9876543210") },
+        )
+        assertEquals(
+            mapOf("familyId" to "fam_1", "name" to "Kavya", "phone" to "+91 9876543210"),
+            l.handle("getFamilyLink", emptyMap()),
+        )
+    }
 }

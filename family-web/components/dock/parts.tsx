@@ -50,7 +50,7 @@ export function MsgBody({ m, words, onSend, onSkip }: { m: Msg; words: DockWords
         </span>
       )}
       {m.lessonsLink && (
-        <Link href="/lessons" className="mt-2 block text-sm font-medium text-sage underline-offset-2 hover:underline">
+        <Link href="/lessons" className="mt-2 block text-sm font-medium text-terracotta-deep underline-offset-2 hover:underline">
           {words.seeLessons}
         </Link>
       )}
@@ -78,7 +78,7 @@ export function Bar({ value, busy, floating, label, words, onChange, onFocus, on
     <form
       onSubmit={submit}
       className={`flex items-center gap-2 rounded-full border border-line bg-card py-1.5 pl-4 pr-1.5 focus-within:border-terracotta ${
-        floating ? "shadow-[0_12px_32px_-16px_rgba(60,40,30,.45)]" : ""
+        floating ? "shadow-[0_10px_28px_-12px_rgba(74,36,16,.22)]" : ""
       }`}
     >
       <Sparkles className="size-4 shrink-0 text-terracotta" aria-hidden />
@@ -90,13 +90,13 @@ export function Bar({ value, busy, floating, label, words, onChange, onFocus, on
         autoFocus={!floating}
         placeholder={label}
         aria-label={label}
-        className="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
+        className="h-9 min-w-0 flex-1 bg-transparent text-sm text-charcoal outline-none placeholder:text-muted"
       />
       <button
         type="submit"
         disabled={busy || value.trim().length < 2}
         aria-label={words.send}
-        className="grid size-9 place-items-center rounded-full bg-terracotta text-white hover:bg-terracotta-deep disabled:opacity-50"
+        className="grid size-8 place-items-center rounded-full bg-terracotta text-white hover:bg-terracotta-deep disabled:opacity-50"
       >
         <ArrowUp className="size-4" aria-hidden />
       </button>

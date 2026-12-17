@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saarthi/companion/companion_bridge.dart';
 import 'package:saarthi/companion/med/medicines_screen.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
@@ -57,6 +58,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ConversationController.shared.reset();
+    CompanionBridge.familyConnected.value = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('ai.saarthi/host'),
       (call) async => call.method == 'getTaskOutcomes' ? <dynamic>[] : null,

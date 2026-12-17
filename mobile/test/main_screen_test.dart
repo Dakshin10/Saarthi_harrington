@@ -15,10 +15,12 @@ import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/core/conversation_language.dart';
+import 'package:saarthi/core/design_tokens.dart';
 import 'package:saarthi/core/saarthi_ui.dart';
 import 'package:saarthi/core/settings_store.dart';
 import 'package:saarthi/core/user_profile.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
+import 'package:saarthi/features/main/main_header_widgets.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 import 'package:saarthi/main.dart';
@@ -35,6 +37,7 @@ void main() {
     SettingsStore.current.value = const SaarthiSettings();
     UserProfileStore.current.value = const UserProfile();
     ConversationController.shared.reset();
+    CompanionBridge.familyConnected.value = false;
     hostCalls = [];
 
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -311,5 +314,72 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Good morning!'), findsOneWidget);
+  });
+
+  testWidgets('Family button shows red when disconnected and green when connected to website',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SaarthiTheme.light,
+        home: const MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          familyConnected: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final disconnectedIcon = tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon')));
+    expect(disconnectedIcon.color, kFamilyDisconnectedLight);
+    expect(find.bySemanticsLabel('Family, Not connected'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SaarthiTheme.light,
+        home: const MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          familyConnected: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final connectedIcon = tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon')));
+    expect(connectedIcon.color, SaarthiPalette.light.success);
+    expect(find.bySemanticsLabel('Family, Connected'), findsOneWidget);
+  });
+
+  testWidgets('Family button reacts live to CompanionBridge.familyConnected changes', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SaarthiTheme.light,
+        home: const MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      kFamilyDisconnectedLight,
+    );
+
+    CompanionBridge.familyConnected.value = true;
+    await tester.pump();
+    expect(
+      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      SaarthiPalette.light.success,
+    );
+
+    CompanionBridge.familyConnected.value = false;
+    await tester.pump();
+    expect(
+      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      kFamilyDisconnectedLight,
+    );
   });
 }

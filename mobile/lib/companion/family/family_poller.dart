@@ -15,6 +15,7 @@ class FamilyPoller {
     required this.api,
     required this.say,
     required this.onConnected,
+    this.onConnectionStatus,
     this.onTaskOffer,
     this.onContactNumber,
     this.onMedicine,
@@ -26,6 +27,7 @@ class FamilyPoller {
 
   /// Saves the caregiver's name on the phone (no number: that comes from the dashboard later).
   final Future<void> Function(String name, String? relation) onConnected;
+  final Future<void> Function(bool connected)? onConnectionStatus;
   final Future<void> Function(FamilyTaskOffer offer)? onTaskOffer;
   final Future<void> Function(String number)? onContactNumber;
   final Future<void> Function(FamilyMedicine medicine)? onMedicine;
@@ -44,6 +46,7 @@ class FamilyPoller {
 
   void start({Duration every = defaultInterval}) {
     _timer?.cancel();
+    unawaited(tick());
     _timer = Timer.periodic(every, (_) => unawaited(tick()));
   }
 
@@ -59,6 +62,11 @@ class FamilyPoller {
     try {
       final p = await api.poll();
       final name = p.connectedName;
+      if (p.familyConnected != null) {
+        await onConnectionStatus?.call(p.familyConnected!);
+      } else if (name != null && name.isNotEmpty) {
+        await onConnectionStatus?.call(true);
+      }
       if (name != null && name.isNotEmpty) {
         await onConnected(name, p.connectedRelation);
         await say('family.connected', {'family': name});

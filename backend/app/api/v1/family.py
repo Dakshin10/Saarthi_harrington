@@ -501,11 +501,13 @@ async def poll_pending_poke(
             select(FamilyHouseholdRow).where(FamilyHouseholdRow.install_id == install_id)
         )
     ).scalar_one_or_none()
-    out: dict[str, object] = {"pending": False, "label": None}
+    out: dict[str, object] = {"pending": False, "label": None, "family_connected": False}
     if row is None or not row.consent_family_status:
         return out
+    out["family_connected"] = bool(_members(row))
     if row.pending_poke_label:
-        out = {"pending": True, "label": row.pending_poke_label}
+        out["pending"] = True
+        out["label"] = row.pending_poke_label
         row.pending_poke_label = None
         row.pending_poke_at = None
     task = await family_tasks.next_for_phone(db, row)

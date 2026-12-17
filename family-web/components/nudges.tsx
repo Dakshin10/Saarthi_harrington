@@ -21,15 +21,15 @@ export function NudgeItem({ nudge }: { nudge: Nudge }) {
     <li className={`rounded-2xl border px-4 py-3 ${tone}`}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-base">
-          <span className="mr-2 font-medium text-terracotta-deep">Saarthi noticed</span>
+          <span className="mr-2 font-semibold text-charcoal">Saarthi noticed</span>
           {nudge.text}
         </p>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="shrink-0 rounded-full px-3 py-1 text-sm text-brown underline decoration-terracotta/40 underline-offset-4 hover:bg-peach">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="shrink-0 rounded-full px-3 py-1 text-sm text-charcoal underline decoration-sage/50 underline-offset-4 hover:bg-peach">
           {open ? "Hide" : "Why?"}
         </button>
       </div>
       {open && (
-        <ul className="mt-2 space-y-1 border-l-2 border-terracotta/40 pl-3 text-sm text-muted">
+        <ul className="mt-2 space-y-1 border-l-2 border-sage/50 pl-3 text-sm text-muted">
           {nudge.evidence.map((e) => (
             <li key={e.id} className="tnum">
               {dateOf(e.ts)}, {clockOf(e.ts)}: {KIND_WORDS[e.kind] ?? e.kind}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Shell } from "@/components/shell";
+import { FamilyDaysProvider } from "@/lib/family-days-context";
 import { ParentsProvider } from "@/lib/parents-context";
 import "./globals.css";
 
@@ -15,7 +16,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         <ParentsProvider>
-          <Shell>{children}</Shell>
+          <FamilyDaysProvider>
+            <Shell>{children}</Shell>
+          </FamilyDaysProvider>
         </ParentsProvider>
       </body>
     </html>

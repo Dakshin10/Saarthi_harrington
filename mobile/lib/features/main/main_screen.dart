@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../companion/companion_bridge.dart';
 import '../../companion/family/family_link_api.dart';
 import '../../companion/family/family_pair_screen.dart';
 import '../../companion/family/family_session_host.dart';
@@ -43,6 +44,7 @@ class MainScreen extends StatefulWidget {
     this.memoryIntercept = true,
     this.medIntercept = true,
     this.familyPolling = true,
+    this.familyConnected,
     this.listenForConfirmOverride,
   });
 
@@ -59,6 +61,7 @@ class MainScreen extends StatefulWidget {
   final bool memoryIntercept;
   final bool medIntercept;
   final bool familyPolling;
+  final bool? familyConnected;
   final Future<String?> Function()? listenForConfirmOverride;
 
   @override
@@ -88,6 +91,9 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       startPolling: widget.familyPolling,
     );
     _refreshPermissions();
+    if (widget.familyConnected == null) {
+      unawaited(CompanionBridge.refreshLocalFamilyConnected());
+    }
     _scheduleInitialActions();
   }
 
@@ -193,6 +199,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _controller.onAppResumed();
       _refreshPermissions();
       unawaited(_startPendingRequest());
+      unawaited(_familyHost?.refreshNow() ?? Future<void>.value());
     }
   }
 
@@ -250,12 +257,18 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         ),
       ),
     );
+    if (widget.familyConnected == null) {
+      unawaited(_familyHost?.refreshNow() ?? CompanionBridge.refreshLocalFamilyConnected());
+    }
   }
 
   Future<void> _openSettings() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const PreferencesScreen()),
     );
+    if (widget.familyConnected == null) {
+      unawaited(_familyHost?.refreshNow() ?? CompanionBridge.refreshLocalFamilyConnected());
+    }
   }
 
   void _submitTyped(String raw) {
@@ -415,10 +428,14 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         const SizedBox(height: SaarthiSpace.md),
                         ConversationView(controller: _controller, lang: lang),
                         const SizedBox(height: SaarthiSpace.sm),
-                        MainDestinationCards(
-                          lang: lang,
-                          onMedicines: _openMedicines,
-                          onFamily: () => _openFamily(lang),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: CompanionBridge.familyConnected,
+                          builder: (context, connected, _) => MainDestinationCards(
+                            lang: lang,
+                            familyConnected: widget.familyConnected ?? connected,
+                            onMedicines: _openMedicines,
+                            onFamily: () => _openFamily(lang),
+                          ),
                         ),
                       ],
                     ),

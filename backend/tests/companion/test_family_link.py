@@ -218,3 +218,48 @@ def test_revoke_purges_household_rows_and_invalidates_token() -> None:
         assert row.caregiver_name is None
         assert row.caregiver_relation is None
         assert row.caregiver_lang is None
+
+
+def test_poll_reports_persistent_family_connected_status() -> None:
+    with TestClient(app) as client:
+        device = _register(client)
+        assert client.get("/v1/family/poke/poll", headers=device).json()["family_connected"] is False
+
+        created = _create(client, device)
+        assert client.get("/v1/family/poke/poll", headers=device).json()["family_connected"] is False
+
+        claimed = _claim_by_code(client, created["pairing_code"])
+        fam = claimed["family_id"]
+        cg = {"X-Caregiver-Token": claimed["caregiver_token"]}
+
+        first = client.get("/v1/family/poke/poll", headers=device).json()
+        assert first["family_connected"] is True
+        assert first["connected"] == {"name": "Family", "relation": None}
+
+        second = client.get("/v1/family/poke/poll", headers=device).json()
+        assert second["family_connected"] is True
+        assert second.get("connected") is None
+
+        poke = client.post(
+            f"/v1/family/{fam}/remind-now",
+            headers=cg,
+            json={"label": "Evening Medicine"},
+        )
+        assert poke.status_code == 200
+        with_poke = client.get("/v1/family/poke/poll", headers=device).json()
+        assert with_poke["pending"] is True
+        assert with_poke["label"] == "Evening Medicine"
+        assert with_poke["family_connected"] is True
+
+        assert client.post("/v1/family/pair/revoke", headers=device).status_code == 200
+        assert client.get("/v1/family/poke/poll", headers=device).json()["family_connected"] is False
+
+        # Second household: when the only caregiver leaves on the website, family_connected becomes False.
+        device2 = _register(client)
+        created2 = _create(client, device2)
+        claimed2 = _claim_by_code(client, created2["pairing_code"])
+        fam2 = claimed2["family_id"]
+        cg2 = {"X-Caregiver-Token": claimed2["caregiver_token"]}
+        assert client.get("/v1/family/poke/poll", headers=device2).json()["family_connected"] is True
+        assert client.post(f"/v1/family/{fam2}/leave", headers=cg2).status_code == 200
+        assert client.get("/v1/family/poke/poll", headers=device2).json()["family_connected"] is False

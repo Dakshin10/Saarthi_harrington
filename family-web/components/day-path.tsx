@@ -17,10 +17,10 @@ const ICON: Record<MarkKind, typeof Check> = {
 const TONE: Record<MarkKind, string> = {
   taken: "bg-sage text-white",
   missed: "bg-bad text-white",
-  scam: "bg-terracotta text-white",
+  scam: "bg-card text-bad ring-2 ring-bad",
   health: "bg-bad text-white",
   due: "bg-card text-warn ring-2 ring-warn",
-  lesson: "bg-card text-brown ring-1 ring-brown/40",
+  lesson: "bg-card text-charcoal ring-1 ring-line",
   other: "bg-card text-muted ring-1 ring-line",
 };
 const STEPS = 40;
@@ -50,13 +50,13 @@ export function DayPath({
   return (
     <div className="relative w-full" style={{ height: height + (compact ? 0 : 24) }}>
       <svg viewBox={`0 0 1000 ${height}`} preserveAspectRatio="none" className="absolute inset-x-0 top-0 w-full" style={{ height }} aria-hidden>
-        <path d={line} fill="none" stroke="var(--color-line)" strokeWidth={compact ? 2 : 3} vectorEffect="non-scaling-stroke" />
+        <path d={line} fill="none" stroke="var(--color-line)" strokeWidth={compact ? 2 : 2.5} vectorEffect="non-scaling-stroke" />
         {minutes > PATH_START && litSteps > 0 && (
-          <path d={lit} pathLength={1} className="path-draw" fill="none" stroke="var(--color-terracotta)" strokeWidth={compact ? 3 : 4} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          <path d={lit} pathLength={1} className="path-draw" fill="none" stroke="var(--color-sage)" strokeWidth={compact ? 2.5 : 3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         )}
       </svg>
       {minutes > PATH_START && minutes < PATH_END && (
-        <span className="absolute z-20 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-terracotta ring-2 ring-card" style={{ left: `${nowF * 100}%`, top: y(nowF) }} title="Now" />
+        <span className="absolute z-20 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sage ring-2 ring-card" style={{ left: `${nowF * 100}%`, top: y(nowF) }} title="Now" />
       )}
       <ul aria-label="Today so far">
         {marks.map((m: Mark, i) => {

@@ -37,3 +37,55 @@ export function dayMarks(rings: readonly DoseRing[], events: readonly FamilyEven
 export function pathFraction(min: number): number {
   return Math.min(1, Math.max(0, (min - PATH_START) / (PATH_END - PATH_START)));
 }
+
+export type EventTag = "Health" | "Safety" | "Lesson" | "Phone";
+
+/** Derived category tag from event kind only; never returns Media. */
+export function eventTag(kind: string): EventTag {
+  switch (kind) {
+    case "dose_taken":
+    case "dose_snoozed":
+    case "missed_dose":
+    case "red_flag":
+      return "Health";
+    case "scam_flagged":
+    case "scam_high":
+      return "Safety";
+    default:
+      if (kind.startsWith("task_") || kind === "skill_learned") return "Lesson";
+      return "Phone";
+  }
+}
+
+export type ParentEvents = {
+  familyId: string;
+  elderName: string;
+  events: readonly FamilyEvent[];
+};
+
+export type FamilyTimelineRow = {
+  familyId: string;
+  elderName: string;
+  event: FamilyEvent;
+  words: string;
+  tag: EventTag;
+};
+
+/** Merges today's India-time events across all parents, newest first, capped at [limit]. */
+export function familyTimeline(perParent: readonly ParentEvents[], now: Date, limit = 8): FamilyTimelineRow[] {
+  const rows: FamilyTimelineRow[] = [];
+  for (const parent of perParent) {
+    for (const event of todaysEvents(parent.events, now)) {
+      rows.push({
+        familyId: parent.familyId,
+        elderName: parent.elderName,
+        event,
+        words: eventWords(event),
+        tag: eventTag(event.kind),
+      });
+    }
+  }
+  return rows
+    .sort((a, b) => Date.parse(b.event.ts) - Date.parse(a.event.ts))
+    .slice(0, Math.max(0, limit));
+}

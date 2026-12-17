@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageLine, dayStatus, istDayKey, istMinutes, todaysEvents } from "./status";
+import { ageLine, dayStatus, familyLine, istDayKey, istMinutes, todayDateLabel, todaysEvents } from "./status";
 import type { DoseRing, FamilyEvent } from "./types";
 
 // 2026-12-11 10:00 IST
@@ -85,5 +85,66 @@ describe("ageLine", () => {
     expect(ageLine(0)).toBe("");
     expect(ageLine(121)).toBe("");
     expect(ageLine(70.5)).toBe("");
+  });
+});
+
+describe("familyLine", () => {
+  it("returns empty summary when there are no parents", () => {
+    expect(familyLine([])).toEqual({ status: "ok", text: "" });
+  });
+
+  it("reports ok when all parents are doing well", () => {
+    expect(
+      familyLine([
+        { name: "Meena", status: "ok" },
+        { name: "Rajan", status: "ok" },
+      ]),
+    ).toEqual({
+      status: "ok",
+      text: "Meena is doing well. Rajan is doing well.",
+    });
+  });
+
+  it("puts check parents before ok parents and returns check status", () => {
+    expect(
+      familyLine([
+        { name: "Meena", status: "ok" },
+        { name: "Rajan", status: "check" },
+      ]),
+    ).toEqual({
+      status: "check",
+      text: "Rajan has one thing to check. Meena is doing well.",
+    });
+  });
+
+  it("puts alert parents first and returns alert status", () => {
+    expect(
+      familyLine([
+        { name: "Meena", status: "ok" },
+        { name: "Rajan", status: "alert" },
+      ]),
+    ).toEqual({
+      status: "alert",
+      text: "Rajan needs you now. Meena is doing well.",
+    });
+  });
+
+  it("orders three parents as alert, then check, then ok", () => {
+    expect(
+      familyLine([
+        { name: "Meena", status: "ok" },
+        { name: "Rajan", status: "check" },
+        { name: "Lakshmi", status: "alert" },
+      ]),
+    ).toEqual({
+      status: "alert",
+      text: "Lakshmi needs you now. Rajan has one thing to check. Meena is doing well.",
+    });
+  });
+});
+
+describe("todayDateLabel", () => {
+  it("formats India date as Weekday, Day Month", () => {
+    expect(todayDateLabel(new Date("2026-11-22T06:00:00Z"))).toBe("Sunday, 22 November");
   });
 });

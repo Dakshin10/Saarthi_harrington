@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Card, ErrorNote, Loading, PageTitle, SectionTitle } from "@/components/bits";
@@ -70,12 +71,22 @@ function Settings({ parent }: { parent: Parent }) {
         <p className="mt-3 text-sm text-muted">{parent.elderName} can turn off family sharing from their phone at any time.</p>
       </Card>
       <Card>
+        <SectionTitle>Link another parent</SectionTitle>
+        <p className="mt-2 text-muted">Add another parent&apos;s phone with a 6-digit code from their Saarthi app.</p>
+        <Link href="/pair" className="mt-4 inline-block rounded-full bg-terracotta px-5 py-2.5 text-sm font-medium text-white hover:bg-terracotta-deep">
+          Link another parent
+        </Link>
+      </Card>
+      <Card>
         <SectionTitle>Stop following</SectionTitle>
         <p className="mt-2 text-muted">You stop seeing {parent.elderName}&apos;s day. Other family members keep theirs.</p>
         <button type="button" onClick={() => void leave()} className="mt-4 rounded-full border border-bad px-5 py-2.5 font-medium text-bad hover:bg-bad-soft">
           Stop following {parent.elderName}
         </button>
       </Card>
+      <p className="text-xs text-muted">
+        Saarthi guides; your parent does every tap. You see summaries only, never messages or screens.
+      </p>
     </div>
   );
 }

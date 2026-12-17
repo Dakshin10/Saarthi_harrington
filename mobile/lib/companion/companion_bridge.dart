@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Dart side of MethodChannel('saarthi/companion') (F7). Consent state lives on the phone in
@@ -6,6 +7,7 @@ class CompanionBridge {
   CompanionBridge._();
 
   static const MethodChannel channel = MethodChannel('saarthi/companion');
+  static final ValueNotifier<bool> familyConnected = ValueNotifier<bool>(false);
 
   static const List<String> consentKeys = [
     'scam_read_messages',
@@ -55,6 +57,9 @@ class CompanionBridge {
 
   /// Stores the paired family on the phone (name only; the number comes later, see Memory M1.3).
   static Future<void> setFamilyLink({String? familyId, String? name, String? phone}) async {
+    if (name != null && name.trim().isNotEmpty) {
+      familyConnected.value = true;
+    }
     try {
       await channel.invokeMethod<bool>('setFamilyLink', {'familyId': familyId, 'name': name, 'phone': phone});
     } on PlatformException {
@@ -62,6 +67,33 @@ class CompanionBridge {
     } on MissingPluginException {
       return;
     }
+  }
+
+  /// Reads the paired family stored on the phone (`familyId`, `name`, `phone`).
+  static Future<Map<String, String?>> getFamilyLink() async {
+    try {
+      final raw = await channel.invokeMethod<Map<dynamic, dynamic>>('getFamilyLink');
+      if (raw == null) return const {};
+      return {
+        'familyId': raw['familyId'] as String?,
+        'name': raw['name'] as String?,
+        'phone': raw['phone'] as String?,
+      };
+    } on PlatformException {
+      return const {};
+    } on MissingPluginException {
+      return const {};
+    }
+  }
+
+  /// Refreshes [familyConnected] from persisted local consent and family link metadata.
+  static Future<bool> refreshLocalFamilyConnected() async {
+    final consents = await getConsents();
+    final link = await getFamilyLink();
+    final connected =
+        (consents['share_with_family'] == true) && ((link['name']?.trim().isNotEmpty) ?? false);
+    familyConnected.value = connected;
+    return connected;
   }
 
   /// A38: the "family lesson waiting" banner over other apps. False without overlay permission.
@@ -96,6 +128,7 @@ class CompanionBridge {
 
   /// Forgets the paired family on the phone (id, name, number).
   static Future<void> clearFamilyLink() async {
+    familyConnected.value = false;
     try {
       await channel.invokeMethod<bool>('clearFamilyLink');
     } on PlatformException {
