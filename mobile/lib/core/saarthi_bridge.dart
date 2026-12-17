@@ -81,6 +81,7 @@ class SaarthiBridge {
     bool naturalVoice = true,
     String voice = 'daughter',
     bool stopWhenISpeak = false,
+    bool keepListening = true,
   }) async {
     try {
       await _channel.invokeMethod<bool>('applySettings', {
@@ -90,6 +91,7 @@ class SaarthiBridge {
         'naturalVoice': naturalVoice,
         'voice': voice,
         'stopWhenISpeak': stopWhenISpeak,
+        'keepListening': keepListening,
       });
     } catch (_) {}
   }
@@ -318,11 +320,12 @@ class SaarthiBridge {
     } catch (_) {}
   }
 
-  static Future<void> speak(String text, String languageCode) async {
+  /// [deviceOnly]: the phone's own voice, never the natural cloud voice (medicine lines).
+  static Future<void> speak(String text, String languageCode, {bool deviceOnly = false}) async {
     try {
       await _channel.invokeMethod<void>(
         'speak',
-        {'text': text, 'language': languageCode},
+        {'text': text, 'language': languageCode, if (deviceOnly) 'deviceOnly': true},
       );
     } catch (_) {}
   }
@@ -389,6 +392,15 @@ class SaarthiBridge {
         {'text': text, 'language': languageCode},
       );
     } catch (_) {}
+  }
+
+  /// A request the user said outside the app (mid-guide "open YouTube"), read once; null when none.
+  static Future<String?> takePendingRequest() async {
+    try {
+      return await _channel.invokeMethod<String>('takePendingRequest');
+    } catch (_) {
+      return null;
+    }
   }
 
   /// A06: true while media or music plays. On any error, true: the mic then stays closed.

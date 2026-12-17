@@ -10,12 +10,16 @@ class ChatMessage {
     required this.text,
     this.plan,
     this.chips = const [],
+    this.medicine = false,
   });
 
   final bool isUser;
   final String text;
   final GuidancePlan? plan;
   final List<String> chips;
+
+  /// A reply the phone gave from saved medicines: shows a "Medicines" chip to open that screen.
+  final bool medicine;
 }
 
 @immutable

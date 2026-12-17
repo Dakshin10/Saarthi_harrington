@@ -170,6 +170,8 @@ class OverlayManager(private val context: Context) {
     @Volatile var onPauseToggle: (() -> Unit)? = null
     @Volatile var onSlowerRequested: (() -> Unit)? = null
     @Volatile var onHelpRequested: (() -> Unit)? = null
+    /** Talk button in the controls window: start listening mid-guide. Null hides the button. */
+    @Volatile var onTalkRequested: (() -> Unit)? = null
 
     /** U12 repeat cap: returns true when the session handled Repeat itself (said it differently). */
     @Volatile var onRepeatRequested: (() -> Boolean)? = null
@@ -971,12 +973,24 @@ class OverlayManager(private val context: Context) {
     }
     private var controlsStep: Pair<Int, Int>? = null
     private var lastControlsRebind: (() -> Unit)? = null
+    private var talkListening = false
+
+    /** Shows "Listening" on the Talk control while the mic is open after a Talk tap. */
+    fun setTalkListening(listening: Boolean) {
+        mainHandler.post {
+            if (talkListening == listening) return@post
+            talkListening = listening
+            lastControlsRebind?.invoke()
+        }
+    }
 
     private fun controlsLayout(language: String): GuidanceControls.Layout {
         val available = GuidanceControls.Available(
             pause = onPauseToggle != null,
             slower = onSlowerRequested != null,
             help = onHelpRequested != null,
+            talk = onTalkRequested != null,
+            talkListening = talkListening,
         )
         return GuidanceControls.layout(language, guidancePaused, available, controlsExpanded)
     }
@@ -1054,6 +1068,7 @@ class OverlayManager(private val context: Context) {
                     expandCard()
                     onHelpRequested?.invoke()
                 }
+                GuidanceControls.Id.TALK -> onTalkRequested?.invoke()
                 GuidanceControls.Id.STOP -> onStop()
                 GuidanceControls.Id.MOVE -> moveCardAction?.invoke()
                 GuidanceControls.Id.MORE -> Unit

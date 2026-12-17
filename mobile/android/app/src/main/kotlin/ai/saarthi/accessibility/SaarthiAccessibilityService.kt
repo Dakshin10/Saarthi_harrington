@@ -683,6 +683,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         helpPolicy.reset()
         overlayManager.onHelpRequested = { mainHandler.post { helpDuringGuide() } }
         overlayManager.onRepeatRequested = { repeatCapReached() }
+        startGuideVoice()
         lastLiveScreenSigSent = null
         lastLiveSpokenKey = null
         latestPxBoundsBySnapshot.clear()
@@ -1028,9 +1029,40 @@ class SaarthiAccessibilityService : AccessibilityService() {
             ControlGrammar.Command.DONE -> advanceStepManually()
             ControlGrammar.Command.STOP -> stopGuidance()
             ControlGrammar.Command.BACK -> goBackOneStep()
+            // "Where is it?": name the item, say where it is, and flash the highlight again.
+            ControlGrammar.Command.WHERE -> helpDuringGuide()
+            // "I can't find it": the next recovery rung now, not after the idle timer.
+            ControlGrammar.Command.CANT_FIND -> if (isV2Active) {
+                v2LastLadderMs = 0L
+                v2TargetMissing()
+            } else {
+                helpDuringGuide()
+            }
+            // "Wrong screen": a fresh check; the path verifier shows the way back when off-path.
+            ControlGrammar.Command.WRONG_SCREEN -> if (isV2Active) requestV2Evaluation() else updateOverlayFromLiveTree(allowSkipAhead = false)
             else -> return false
         }
         return true
+    }
+
+    /** Mid-guide Talk button (SPEECH_CONVERSATION_PROMPT step 2). Built per guide, dropped at stop. */
+    private var guideVoice: ai.saarthi.voice.GuideVoiceController? = null
+
+    private fun startGuideVoice() {
+        guideVoice?.destroy()
+        guideVoice = GuideTalkHost.controller(
+            service = this,
+            language = { language },
+            guideActive = { sessionActive && steps.isNotEmpty() },
+            sessionId = { backendSessionId },
+            stepIndex = { currentStep },
+            backend = { backendClient },
+            tts = { if (::ttsSpeaker.isInitialized) ttsSpeaker else null },
+            repeatStep = { steps.getOrNull(currentStep)?.let { speakInLanguage(it.speechText) } },
+            setListening = { on -> if (::overlayManager.isInitialized) overlayManager.setTalkListening(on) },
+            stopGuide = { stopGuidance() },
+        )
+        overlayManager.onTalkRequested = { mainHandler.post { guideVoice?.onTalkTapped() } }
     }
 
     /**
@@ -1592,7 +1624,11 @@ class SaarthiAccessibilityService : AccessibilityService() {
             overlayManager.onSlowerRequested = null
             overlayManager.onHelpRequested = null
             overlayManager.onRepeatRequested = null
+            overlayManager.onTalkRequested = null
+            overlayManager.setTalkListening(false)
         }
+        guideVoice?.destroy()
+        guideVoice = null
         SessionResumeStore.clear(this)
         rawStepsJson = ""
         FloatingOverlayService.isGuidanceActive = false

@@ -20,6 +20,7 @@ from app.api.v1 import (
     nav_admin,
     preferences,
     safety,
+    session_ask,
     sessions,
     vision,
     voice,
@@ -136,6 +137,7 @@ def create_app() -> FastAPI:
     app.include_router(devices.router, prefix="/v1")
     app.include_router(voice.router, prefix="/v1")
     app.include_router(sessions.router, prefix="/v1")
+    app.include_router(session_ask.router, prefix="/v1")
     app.include_router(vision.router, prefix="/v1")
     app.include_router(preferences.router, prefix="/v1")
     app.include_router(safety.router, prefix="/v1")

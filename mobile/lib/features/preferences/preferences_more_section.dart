@@ -151,6 +151,26 @@ class PreferencesMoreSection extends StatelessWidget {
           onChanged: (v) => onUpdateSettings(settings.copyWith(stopWhenISpeak: v)),
         ),
         SwitchListTile(
+          key: const Key('settings_keep_listening'),
+          secondary: Icon(Icons.hearing_outlined, color: p.inkMuted),
+          title: Text(
+            pickLang(lang, en: 'Keep listening after Saarthi asks', ta: 'சாரதி கேட்ட பிறகு கேட்டுக்கொண்டிரு', hi: 'सारथी के पूछने के बाद सुनते रहें', kn: 'ಸಾರಥಿ ಕೇಳಿದ ನಂತರ ಆಲಿಸುತ್ತಿರಿ', te: 'సారథి అడిగాక వింటూ ఉండండి', ml: 'സാരഥി ചോദിച്ച ശേഷം കേട്ടുകൊണ്ടിരിക്കുക'),
+          ),
+          subtitle: Text(
+            pickLang(
+              lang,
+              en: 'When Saarthi asks you something, the microphone stays on for 5 seconds so you can just answer. Not while music or video plays.',
+              ta: 'சாரதி ஏதாவது கேட்டால், நீங்கள் பதில் சொல்ல மைக் 5 விநாடிகள் இயங்கும். பாட்டு அல்லது வீடியோ ஓடும்போது இல்லை.',
+              hi: 'जब सारथी कुछ पूछे, तो जवाब देने के लिए माइक 5 सेकंड चालू रहता है। गाना या वीडियो चलते समय नहीं।',
+              kn: 'ಸಾರಥಿ ಏನಾದರೂ ಕೇಳಿದಾಗ, ನೀವು ಉತ್ತರಿಸಲು ಮೈಕ್ 5 ಸೆಕೆಂಡ್ ಆನ್ ಇರುತ್ತದೆ. ಹಾಡು ಅಥವಾ ವೀಡಿಯೊ ನಡೆಯುವಾಗ ಅಲ್ಲ.',
+              te: 'సారథి ఏదైనా అడిగినప్పుడు, మీరు జవాబు చెప్పడానికి మైక్ 5 సెకన్లు ఆన్‌లో ఉంటుంది. పాట లేదా వీడియో నడుస్తున్నప్పుడు కాదు.',
+              ml: 'സാരഥി എന്തെങ്കിലും ചോദിക്കുമ്പോൾ, നിങ്ങൾക്ക് മറുപടി പറയാൻ മൈക്ക് 5 സെക്കൻഡ് ഓണായിരിക്കും. പാട്ടോ വീഡിയോയോ പ്ലേ ചെയ്യുമ്പോൾ ഇല്ല.',
+            ),
+          ),
+          value: settings.keepListening,
+          onChanged: (v) => onUpdateSettings(settings.copyWith(keepListening: v)),
+        ),
+        SwitchListTile(
           key: const Key('settings_orb_always'),
           secondary: Icon(Icons.bubble_chart_outlined, color: p.inkMuted),
           title: Text(

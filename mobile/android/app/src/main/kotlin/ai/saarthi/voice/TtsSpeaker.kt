@@ -119,6 +119,17 @@ class TtsSpeaker(
         speakViaAndroidTts(text, locale)
     }
 
+    /**
+     * Medicine lines: the phone's own voice only, never the natural (cloud) voice, and not kept
+     * for Repeat. Nothing about medicines leaves the phone.
+     */
+    fun speakOnDevice(text: String, locale: Locale = lastLocale) {
+        if (text.isBlank() || isListeningCheck()) return
+        neural.stop()
+        tts?.stop()
+        speakViaAndroidTts(text, locale)
+    }
+
     /** True when the natural voice took the line (it may still hand it back via onFallback). */
     private fun speakNeural(text: String, locale: Locale): Boolean {
         val language = NeuralVoicePlayer.languageFor(IndianLanguageScript.safeTtsLocale(text, locale))

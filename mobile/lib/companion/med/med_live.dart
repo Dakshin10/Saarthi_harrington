@@ -17,7 +17,8 @@ MedIntercept liveMedIntercept(BuildContext context, {void Function(String line)?
     route: MedBridge.route,
     redFlagAction: MedBridge.redFlagAction,
     dialFamily: MedBridge.dialFamily,
-    say: (text) => SaarthiBridge.speak(text, lang()),
+    // Medicine lines: the phone's own voice only (never a cloud voice).
+    say: (text) => SaarthiBridge.speak(text, lang(), deviceOnly: true),
     chooseRedFlag: (r) async {
       final options = <MedChoice>[
         MedChoice('ambulance', await line('redflag.button.ambulance'), const Key('redflag_ambulance')),

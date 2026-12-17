@@ -302,5 +302,25 @@
  "med.taken.tap": {
   "text": "దయచేసి మందు కార్డ్‌పై 'వేసుకున్నాను' నొక్కండి.",
   "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.intro": {
+  "text": "మీ {count} మందులు దాచబడ్డాయి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item": {
+  "text": "{label}, {purpose} మందు, {times} కి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item_no_purpose": {
+  "text": "{label}, {times} కి.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.more": {
+  "text": "ఇంకా ఉన్నాయి. మిగతావి చెప్పనా?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.stop": {
+  "text": "సరే.",
+  "review": "NEEDS NATIVE REVIEW"
  }
 }

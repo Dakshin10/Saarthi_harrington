@@ -167,6 +167,12 @@ object CompanionBridge {
         }
     }
 
+    /** A medicine bridge for native callers (the mid-guide Talk button). Same rules as the channel's. */
+    fun medBridgeFor(context: Context): MedBridge {
+        val app = context.applicationContext
+        return medBridge(app, PrefsFamilyLink.get(app), ConsentStore.get(app))
+    }
+
     private fun medBridge(app: Context, link: PrefsFamilyLink, consent: ConsentStore): MedBridge {
         val controller = MedRuntime.get(app)
         val lines = TemplateLines.get(app)

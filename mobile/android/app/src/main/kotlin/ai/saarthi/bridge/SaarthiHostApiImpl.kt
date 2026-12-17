@@ -327,6 +327,11 @@ class SaarthiHostApiImpl(
                         call.argument<Boolean>("stopWhenISpeak")
                             ?: ai.saarthi.settings.NativeSettings.DEFAULT_STOP_WHEN_I_SPEAK,
                     )
+                    ai.saarthi.settings.NativeSettings.saveKeepListening(
+                        context,
+                        call.argument<Boolean>("keepListening")
+                            ?: ai.saarthi.settings.NativeSettings.DEFAULT_KEEP_LISTENING,
+                    )
                     SaarthiAccessibilityService.instance?.applyUserSettings(smartSight, rate)
                     // Delete OCR models only when Smart Sight consent transitions ON -> OFF
                     // (explicit "Delete reading models" uses deleteOcrModels). Unrelated settings
@@ -509,7 +514,9 @@ class SaarthiHostApiImpl(
                             "ml" -> Locale("ml", "IN")
                             else -> Locale("en", "IN")
                         }
-                        ttsSpeaker.speak(text, loc)
+                        // deviceOnly: medicine lines use the phone voice only (never a cloud voice).
+                        if (call.argument<Boolean>("deviceOnly") == true) ttsSpeaker.speakOnDevice(text, loc)
+                        else ttsSpeaker.speak(text, loc)
                     }
                     result.success(true)
                 }
@@ -565,6 +572,10 @@ class SaarthiHostApiImpl(
                         android.media.AudioManager.FLAG_SHOW_UI,
                     )
                     result.success(true)
+                }
+                "takePendingRequest" -> {
+                    // A request said mid-guide ("open YouTube") that the main screen should start.
+                    result.success(ai.saarthi.voice.PendingAppRequest.take())
                 }
                 "isMediaPlaying" -> {
                     // A06: the answer window never opens the mic over media or music.

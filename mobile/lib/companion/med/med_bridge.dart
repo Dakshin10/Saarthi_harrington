@@ -38,7 +38,14 @@ class MedReminderInfo {
 
 /// What the phone decided about one thing the senior said (see native MedQuestionRouter).
 class MedRouteResult {
-  const MedRouteResult({required this.kind, this.text, this.ruleId, this.offerFamily = false, this.family});
+  const MedRouteResult({
+    required this.kind,
+    this.text,
+    this.ruleId,
+    this.offerFamily = false,
+    this.family,
+    this.expectsAnswer = false,
+  });
 
   /// 'red_flag', 'answer', 'decline', 'taken' (the phone already closed the dose) or 'none'.
   final String kind;
@@ -46,6 +53,9 @@ class MedRouteResult {
   final String? ruleId;
   final bool offerFamily;
   final String? family;
+
+  /// The answer asked something back ("which one?", "shall I tell you the rest?").
+  final bool expectsAnswer;
 
   static const none = MedRouteResult(kind: 'none');
 
@@ -57,6 +67,7 @@ class MedRouteResult {
       ruleId: raw['ruleId'] as String?,
       offerFamily: raw['offerFamily'] == true,
       family: raw['family'] as String?,
+      expectsAnswer: raw['expectsAnswer'] == true,
     );
   }
 }

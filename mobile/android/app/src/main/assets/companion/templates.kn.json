@@ -302,5 +302,25 @@
  "med.taken.tap": {
   "text": "ದಯವಿಟ್ಟು ಔಷಧಿ ಕಾರ್ಡ್‌ನಲ್ಲಿ 'ತೆಗೆದುಕೊಂಡೆ' ಒತ್ತಿ.",
   "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.intro": {
+  "text": "ನಿಮ್ಮ {count} ಔಷಧಿಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item": {
+  "text": "{label}, {purpose} ಔಷಧಿ, {times} ಕ್ಕೆ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item_no_purpose": {
+  "text": "{label}, {times} ಕ್ಕೆ.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.more": {
+  "text": "ಇನ್ನೂ ಇವೆ. ಉಳಿದವನ್ನು ಹೇಳಲೇ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.stop": {
+  "text": "ಸರಿ.",
+  "review": "NEEDS NATIVE REVIEW"
  }
 }

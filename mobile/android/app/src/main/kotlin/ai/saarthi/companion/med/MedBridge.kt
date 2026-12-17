@@ -23,7 +23,12 @@ class MedBridge(
     private val askExactAlarms: () -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString().replace("-", "").take(12) },
+    private val snoozeMinutes: () -> Long = MedRuntime::snoozeMinutes,
 ) {
+    /** The follow-up the last answer asked ("which one?", "shall I go on?"), kept for [FOLLOW_UP_MS]. */
+    private var pending: MedRoute.Pending? = null
+    private var pendingAtMs = 0L
+
     /** Returns [UNKNOWN] for a method this bridge does not own. */
     fun handle(method: String, args: Map<String, Any?>): Any? = when (method) {
         "med.list" -> list()
@@ -100,14 +105,33 @@ class MedBridge(
         return added
     }
 
+    @Synchronized
     private fun route(text: String, lang: String): Map<String, Any?> {
-        val r = router().route(text, lang)
+        val now = clock()
+        val open = pending?.takeIf { now - pendingAtMs <= FOLLOW_UP_MS }
+        val r = router().route(text, lang, open)
+        pending = r.followUp
+        pendingAtMs = now
+        if (r.kind == MedRoute.Kind.SNOOZE) return snooze(r, lang)
         if (r.kind == MedRoute.Kind.TAKEN) {
             // Confirm only what the engine closed: the dose may have changed since the router looked.
             val closed = r.doseIds.isNotEmpty() && r.doseIds.all { controller.taken(it).feedback == Feedback.TAKEN }
             if (!closed) return mapOf("kind" to "answer", "text" to lines.text("med.taken.tap", lang), "ruleId" to null, "offerFamily" to false, "family" to null)
         }
-        return mapOf("kind" to r.kind.name.lowercase(), "text" to r.text, "ruleId" to r.ruleId, "offerFamily" to r.offerFamily, "family" to r.family)
+        return mapOf(
+            "kind" to r.kind.name.lowercase(), "text" to r.text, "ruleId" to r.ruleId,
+            "offerFamily" to r.offerFamily, "family" to r.family, "expectsAnswer" to (r.followUp != null),
+        )
+    }
+
+    /** "Later": the engine snoozes the waiting dose, or says it cannot snooze again. */
+    private fun snooze(r: MedRoute, lang: String): Map<String, Any?> {
+        val text = when (r.doseIds.firstOrNull()?.let { controller.later(it).feedback }) {
+            Feedback.SNOOZED -> lines.text("med.say.snoozed", lang, mapOf("minutes" to snoozeMinutes().toString()))
+            Feedback.SNOOZE_LIMIT -> lines.text("med.say.snooze_limit", lang)
+            else -> lines.text("med.taken.tap", lang)
+        }
+        return mapOf("kind" to "answer", "text" to text, "ruleId" to null, "offerFamily" to false, "family" to null, "expectsAnswer" to false)
     }
 
     /**
@@ -140,6 +164,9 @@ class MedBridge(
     companion object {
         val UNKNOWN = Any()
         const val AMBULANCE = "108"
+
+        /** A follow-up answer counts only this soon after the question. */
+        const val FOLLOW_UP_MS = 30_000L
         private val UNSAFE = Regex("[^a-z0-9_]")
 
         /** Dart ids look like "rem_1765..."; keep them stable and inside the engine's id rule. */

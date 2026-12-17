@@ -56,10 +56,30 @@ class ListenSession:
         self._partial_upto = 0  # audio the in-flight partial will cover
         self._partial_covered = 0
         self._last_partial: Transcript | None = None
+        self._billed_seconds = 0.0
+        self._billed_by_provider: dict[str, float] = {}
 
     @property
     def duration_s(self) -> float:
         return len(self._pcm) / BYTES_PER_SECOND
+
+    @property
+    def billed_stt_seconds(self) -> float:
+        """Total audio seconds actually sent to STT providers across partials and final."""
+        return self._billed_seconds
+
+    @property
+    def billed_stt_by_provider(self) -> dict[str, float]:
+        """Audio seconds sent to each STT provider during this session."""
+        return dict(self._billed_by_provider)
+
+    def _record_stt_sent(self, pcm_bytes: int, provider: str | None) -> None:
+        if pcm_bytes <= 0:
+            return
+        sent_s = pcm_bytes / BYTES_PER_SECOND
+        self._billed_seconds += sent_s
+        key = provider or "unknown"
+        self._billed_by_provider[key] = self._billed_by_provider.get(key, 0.0) + sent_s
 
     @property
     def full(self) -> bool:
@@ -86,8 +106,10 @@ class ListenSession:
         try:
             result = await self._transcribe(wav_from_pcm(bytes(self._pcm[:upto])), self._language)
         except SttUnavailableError as exc:
+            self._record_stt_sent(upto, None)
             log.info("listen_partial_failed", error=str(exc)[:120])
             return
+        self._record_stt_sent(upto, result.provider)
         self._partial_covered = upto
         self._last_partial = result
         if result.text:
@@ -113,7 +135,12 @@ class ListenSession:
             return None
         if self._last_partial is not None and self._partial_covered >= len(self._pcm):
             return self._last_partial
-        result = await self._transcribe(wav_from_pcm(bytes(self._pcm)), self._language)
+        try:
+            result = await self._transcribe(wav_from_pcm(bytes(self._pcm)), self._language)
+        except SttUnavailableError:
+            self._record_stt_sent(len(self._pcm), None)
+            raise
+        self._record_stt_sent(len(self._pcm), result.provider)
         if not result.text.strip() and self._last_partial is not None and self._last_partial.text.strip():
             return self._last_partial
         return result

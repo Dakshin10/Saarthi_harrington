@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../companion/med/medicines_screen.dart';
 import '../../core/app_language.dart';
 import '../../core/backend_api.dart';
 import '../../core/design_tokens.dart';
@@ -225,6 +226,24 @@ class _MessageBubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(msg.text, style: TextStyle(color: fg, fontSize: SaarthiType.body)),
+            if (msg.medicine && !msg.isUser) ...[
+              const SizedBox(height: 10),
+              ActionChip(
+                key: const Key('chat_medicines_chip'),
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                avatar: Icon(Icons.medication_outlined, color: pal.ink),
+                label: Text(
+                  pickLang(lang, en: 'Medicines', ta: 'மருந்துகள்', hi: 'दवाइयाँ', kn: 'ಔಷಧಿಗಳು', te: 'మందులు', ml: 'മരുന്നുകൾ'),
+                  style: TextStyle(fontSize: SaarthiType.body, color: pal.ink),
+                ),
+                backgroundColor: pal.card,
+                side: BorderSide(color: pal.divider),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const MedicinesScreen()),
+                ),
+              ),
+            ],
             if (msg.plan == null && msg.chips.isNotEmpty && onSelectChip != null) ...[
               const SizedBox(height: 10),
               Wrap(

@@ -272,4 +272,65 @@ class MedQuestionRouterTest {
             assertTrue("'$q' added '$rest'", rest.replace(",", "").isBlank())
         }
     }
+
+    @Test
+    fun listAllReadsFiveThenAsksBeforeTheRest() {
+        reminders = (1..7).map { MedReminder("m$it", "tablet $it", null, listOf(it * 60), activatedAtMs = 0L) }
+        val first = router().route("tell me all my medicines", "en")
+        assertEquals(MedRoute.Kind.ANSWER, first.kind)
+        assertTrue(first.text!!.startsWith(lines.text("med.list.intro", "en", mapOf("count" to "7"))))
+        assertTrue(first.text!!.contains("tablet 5") && !first.text!!.contains("tablet 6"))
+        assertEquals(MedRoute.Pending(MedRoute.FollowUp.LIST_MORE, 5), first.followUp)
+        val rest = router().route("yes", "en", first.followUp)
+        assertTrue(rest.text!!.contains("tablet 6") && rest.text!!.contains("tablet 7"))
+        assertEquals(null, rest.followUp)
+        assertEquals(lines.text("med.list.stop", "en"), router().route("no", "en", first.followUp).text)
+    }
+
+    @Test
+    fun listAllInTamilAndHindiNamesPurposes() {
+        for ((said, lang) in listOf("எல்லா மருந்துகளும் சொல்லு" to "ta", "मेरी सारी दवाइयां बताओ" to "hi")) {
+            val r = router().route(said, lang)
+            assertEquals(said, MedRoute.Kind.ANSWER, r.kind)
+            assertTrue(said, r.text!!.contains(lines.text("med.purpose.bp", lang)))
+        }
+    }
+
+    @Test
+    fun nextMedicineIsTheNextScheduledOne() {
+        val r = router(at(7, 0)).route("when is my next medicine", "en")
+        assertEquals(lines.text("med.answer.next", "en", mapOf("label" to "small white tablet", "time" to "08:00")), r.text)
+    }
+
+    @Test
+    fun laterWhileADoseWaitsIsASnoozeOtherwiseNotMine() {
+        doses = listOf(open("bp", 8))
+        listOf("later" to "en", "remind me later" to "en", "बाद में" to "hi", "அப்புறம்" to "ta").forEach { (said, lang) ->
+            val r = router(at(8, 3)).route(said, lang)
+            assertEquals(said, MedRoute.Kind.SNOOZE, r.kind)
+            assertEquals(listOf("bp@2026-12-10T08:00"), r.doseIds)
+        }
+        doses = emptyList()
+        assertEquals(MedRoute.Kind.NONE, router(at(8, 3)).route("remind me later", "en").kind)
+    }
+
+    @Test
+    fun whichPurposeFollowUpAcceptsAName() {
+        val asked = router().route("what is this medicine for", "en")
+        assertEquals(MedRoute.FollowUp.WHICH_PURPOSE, asked.followUp?.kind)
+        val answered = router().route("Thyronorm", "en", asked.followUp)
+        assertEquals(lines.text("med.answer.purpose", "en", mapOf("label" to "Thyronorm", "purpose" to lines.text("med.purpose.thyroid", "en"))), answered.text)
+    }
+
+    @Test
+    fun whichTakenFollowUpMarksOnlyTheNamedOpenDose() {
+        doses = listOf(open("bp", 8), open("thyro", 6, state = DoseState.ESCALATING))
+        val asked = router(at(8, 3)).route("I took it", "en")
+        assertEquals(MedRoute.FollowUp.WHICH_TAKEN, asked.followUp?.kind)
+        val answered = router(at(8, 3)).route("Thyronorm", "en", asked.followUp)
+        assertEquals(MedRoute.Kind.TAKEN, answered.kind)
+        assertEquals(listOf("thyro@2026-12-10T06:00"), answered.doseIds)
+        // A medicine with no open dose is not an answer to "which did you take".
+        assertTrue(router(at(8, 3)).route("yellow capsule", "en", asked.followUp).kind != MedRoute.Kind.TAKEN)
+    }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../companion/family/family_link_api.dart';
@@ -141,6 +143,9 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   void _scheduleInitialActions() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_startPendingRequest());
+    });
     if (widget.initialPrompt != null && widget.initialPrompt!.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -187,7 +192,15 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _controller.onAppResumed();
       _refreshPermissions();
+      unawaited(_startPendingRequest());
     }
+  }
+
+  /// A request said during a guide ("actually, open YouTube") starts here as a new conversation.
+  Future<void> _startPendingRequest() async {
+    final request = await SaarthiBridge.takePendingRequest();
+    if (!mounted || request == null || request.trim().isEmpty) return;
+    await _controller.sendMessage(request, fromVoice: true);
   }
 
   Future<void> _refreshPermissions() async {

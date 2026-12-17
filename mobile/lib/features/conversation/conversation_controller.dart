@@ -218,14 +218,18 @@ class ConversationController extends ChangeNotifier {
 
   Future<String?> _tryLocalIntercepts(String text, AppLanguage lang) async {
     final ctx = _contextProvider?.call();
-    if (medIntercept && ctx != null && ctx.mounted && MedIntercept.mightHandle(text)) {
+    final medFollowUp = _medFollowUp;
+    _medFollowUp = false;
+    if (medIntercept && ctx != null && ctx.mounted && (medFollowUp || MedIntercept.mightHandle(text))) {
       final med = await liveMedIntercept(ctx).handle(text, lang.code);
       if (_disposed) return null;
       if (med.handled) {
+        _medFollowUp = med.expectsAnswer;
         _appendMessages([
           ChatMessage(isUser: true, text: text),
-          for (final reply in med.replies) ChatMessage(isUser: false, text: reply),
+          for (final reply in med.replies) ChatMessage(isUser: false, text: reply, medicine: true),
         ]);
+        if (med.expectsAnswer && _state.voiceMode) unawaited(_answerWindow());
         return null;
       }
     }
@@ -340,8 +344,7 @@ class ConversationController extends ChangeNotifier {
       await SaarthiBridge.speakAndWait(plan.replyText, lang.code);
       if (_disposed) return;
       if (_state.voiceMode && plan.steps.isEmpty) {
-        _setState(_state.copyWith(listening: true));
-        await _listenOnce();
+        await _answerWindow();
         return;
       }
       _setState(_state.copyWith(voiceMode: false));
@@ -531,6 +534,44 @@ class ConversationController extends ChangeNotifier {
       if (t != null && t.isNotEmpty) return t.length > 80 ? t.substring(0, 80) : t;
     }
     return null;
+  }
+
+  /// The medicine answer asked a question ("which one?"): the next utterance goes to the phone.
+  bool _medFollowUp = false;
+
+  /// After Saarthi asks something: listen once more, unless the setting is off or media plays.
+  Future<void> _answerWindow() async {
+    if (!SettingsStore.current.value.keepListening) {
+      _setState(_state.copyWith(voiceMode: false));
+      return;
+    }
+    if (await SaarthiBridge.isMediaPlaying()) {
+      _setState(_state.copyWith(voiceMode: false));
+      return;
+    }
+    if (_disposed) return;
+    _setState(_state.copyWith(listening: true));
+    if (_medFollowUp) {
+      await _listenOnDevice();
+      return;
+    }
+    await _listenOnce();
+  }
+
+  /// A medicine follow-up answer ("Thyronorm", "yes"): the phone's own recogniser only, so
+  /// medicine speech never goes to cloud speech-to-text.
+  Future<void> _listenOnDevice() async {
+    final lang = conversationLanguage.value;
+    final heard = await SaarthiBridge.recognizeOnDevice(lang.code);
+    if (_disposed) return;
+    _setState(_state.copyWith(listening: false));
+    final text = heard.text?.trim();
+    if (text == null || text.isEmpty) {
+      _medFollowUp = false;
+      _setState(_state.copyWith(voiceMode: false));
+      return;
+    }
+    await sendMessage(text, fromVoice: true);
   }
 
   /// One short recording for inline confirmation yes/no; null when nothing was heard.

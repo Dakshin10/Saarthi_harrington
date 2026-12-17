@@ -25,6 +25,7 @@ from app.agent.prompts.persona import (
 )
 from app.agent.prompts.scam_guard import assess_scam_text_with_llm
 from app.agent.prompts.system_v1 import SYSTEM_PROMPT_V1
+from app.agent.prompts.transcript_redact import mask_spoken_pii
 from app.agent.recent_turns import recent_turns_block
 from app.agent.schemas import AskDirective, EndDirective, GuideStepDirective, Plan, SpeakDirective
 from app.agent.spoken_language import language_label
@@ -590,14 +591,17 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
         "Return JSON with keys: intent_class, app, goal, ambiguous_app, chips, "
         "answer_speech, answer_caption."
     )
-    prior_ctx = f"Prior goal/context: {prior_goal}\n" if prior_goal else ""
+    masked_prior_goal = mask_spoken_pii(prior_goal) if prior_goal else ""
+    prior_ctx = f"Prior goal/context: {masked_prior_goal}\n" if masked_prior_goal else ""
+    masked_transcript = mask_spoken_pii(transcript)
+    masked_gloss = mask_spoken_pii(norm.english_gloss)
     prompt = (
         f"{apps_block}"
         f"{prior_ctx}"
         f"{recent_turns_block(state.turns)}"
         f"User language: {language_label(state.prefs.language)}\n"
-        f"Utterance: {transcript}\n"
-        f"Normalized gloss: {norm.english_gloss}\n"
+        f"Utterance: {masked_transcript}\n"
+        f"Normalized gloss: {masked_gloss}\n"
         f"Current package: {(state.snapshot or {}).get('package', 'unknown')}"
     )
 

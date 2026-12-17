@@ -15,8 +15,8 @@ import kotlin.math.sqrt
 
 /**
  * Records one spoken utterance as a 16 kHz mono PCM16 WAV clip with energy-based endpointing:
- * stops after [END_SILENCE_MS] of silence once speech started, after [NO_SPEECH_TIMEOUT_MS]
- * without speech (returns null), at [MAX_CLIP_MS], or when [requestStop] is called.
+ * stops after [END_SILENCE_MS] of silence once speech started, after [noSpeechTimeoutMs]
+ * without speech (returns null; default [NO_SPEECH_TIMEOUT_MS], shorter for an answer window), at [MAX_CLIP_MS], or when [requestStop] is called.
  * Each 20 ms frame also goes to [onPcm] as it is recorded (streaming speech-to-text).
  * The phone's noise suppressor, echo canceller and gain control are used where available,
  * so Saarthi's own voice and background noise are not heard as the user.
@@ -25,13 +25,14 @@ import kotlin.math.sqrt
 class VoiceClipRecorder(
     private val onLevel: (Float) -> Unit = {},
     private val onPcm: (ByteArray) -> Unit = {},
+    private val noSpeechTimeoutMs: Int = NO_SPEECH_TIMEOUT_MS,
 ) {
     companion object {
         const val SAMPLE_RATE = 16_000
         private const val FRAME_SAMPLES = 320 // 20 ms
         private const val FRAME_MS = 20
         private const val END_SILENCE_MS = 1_100
-        private const val NO_SPEECH_TIMEOUT_MS = 7_000
+        const val NO_SPEECH_TIMEOUT_MS = 7_000
         private const val MAX_CLIP_MS = 20_000
         private const val MIN_SPEECH_MS = 240
         private const val NOISE_CALIBRATION_FRAMES = 10
@@ -103,7 +104,7 @@ class VoiceClipRecorder(
                     silenceMs += FRAME_MS
                 }
                 if (speechStarted && silenceMs >= END_SILENCE_MS) break
-                if (!speechStarted && elapsedMs >= NO_SPEECH_TIMEOUT_MS) break
+                if (!speechStarted && elapsedMs >= noSpeechTimeoutMs) break
             }
         } finally {
             runCatching { record.stop() }

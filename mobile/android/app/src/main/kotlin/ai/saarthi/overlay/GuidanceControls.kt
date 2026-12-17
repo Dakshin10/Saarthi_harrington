@@ -5,10 +5,11 @@ package ai.saarthi.overlay
  * and the callout (B) never take touches. See docs/OVERLAY_ARCHITECTURE.md.
  */
 object GuidanceControls {
-    enum class Id { PAUSE, RESUME, REPEAT, SLOWER, HELP, STOP, MORE, MOVE }
+    /** TALK: tap and speak mid-guide ("where is it?", "what is this button?"). First when offered. */
+    enum class Id { TALK, PAUSE, RESUME, REPEAT, SLOWER, HELP, STOP, MORE, MOVE }
 
     /**
-     * Phase 1b A3: compact controls. [main] is always shown (Help, Stop, More); [extras] (Pause,
+     * Phase 1b A3: compact controls. [main] is always shown (Talk when offered, Help, Stop, More); [extras] (Pause,
      * Repeat, Slower, Move) appear only after the user taps More. Voice commands reach every control
      * either way (ControlGrammar). Move (A6) puts the card on the other side of the screen.
      */
@@ -40,7 +41,14 @@ object GuidanceControls {
     data class Button(val id: Id, val label: String, val contentDescription: String)
 
     /** Which optional handlers the guidance session provides. Repeat and Stop are always available. */
-    data class Available(val pause: Boolean = false, val slower: Boolean = false, val help: Boolean = false)
+    data class Available(
+        val pause: Boolean = false,
+        val slower: Boolean = false,
+        val help: Boolean = false,
+        val talk: Boolean = false,
+        /** The mic is open after a Talk tap: the button reads "Listening" and a tap stops it. */
+        val talkListening: Boolean = false,
+    )
 
     private fun t(lang: String, en: String, ta: String, hi: String, kn: String, te: String, ml: String) =
         GuidedStrings.pick(lang, en, ta, hi, kn, te, ml)
@@ -51,6 +59,23 @@ object GuidanceControls {
             add(Button(Id.RESUME, t(lang, "Resume", "தொடர்", "जारी", "ಮುಂದುವರಿಸಿ", "కొనసాగించు", "തുടരുക"), t(lang, "Resume guidance", "வழிகாட்டலைத் தொடர்", "गाइड जारी रखें", "ಮಾರ್ಗದರ್ಶನ ಮುಂದುವರಿಸಿ", "గైడ్ కొనసాగించండి", "ഗൈഡ് തുടരുക")))
             add(Button(Id.STOP, t(lang, "Stop", "முடி", "बंद", "ನಿಲ್ಲಿಸಿ", "ఆపు", "നിർത്തുക"), t(lang, "Stop guidance", "வழிகாட்டலை முடி", "गाइड बंद करें", "ಮಾರ್ಗದರ್ಶನ ನಿಲ್ಲಿಸಿ", "గైడ్ ఆపండి", "ഗൈഡ് നിർത്തുക")))
             return@buildList
+        }
+        if (available.talk && available.talkListening) {
+            add(
+                Button(
+                    Id.TALK,
+                    t(lang, "Listening", "கேட்கிறேன்", "सुन रहा हूँ", "ಕೇಳುತ್ತಿದ್ದೇನೆ", "వింటున్నాను", "കേൾക്കുന്നു"),
+                    t(lang, "Listening. Tap to stop", "கேட்கிறேன். நிறுத்த தட்டவும்", "सुन रहा हूँ। रोकने के लिए दबाएँ", "ಕೇಳುತ್ತಿದ್ದೇನೆ. ನಿಲ್ಲಿಸಲು ಒತ್ತಿ", "వింటున్నాను. ఆపడానికి నొక్కండి", "കേൾക്കുന്നു. നിർത്താൻ തൊടുക"),
+                ),
+            )
+        } else if (available.talk) {
+            add(
+                Button(
+                    Id.TALK,
+                    t(lang, "Talk", "பேசு", "बोलें", "ಮಾತನಾಡಿ", "మాట్లాడండి", "സംസാരിക്കൂ"),
+                    t(lang, "Talk to Saarthi", "சாரதியிடம் பேசு", "सारथी से बात करें", "ಸಾರಥಿಯೊಂದಿಗೆ ಮಾತನಾಡಿ", "సారథితో మాట్లాడండి", "സാരഥിയോട് സംസാരിക്കൂ"),
+                ),
+            )
         }
         if (available.pause) {
             add(

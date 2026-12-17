@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import httpx
@@ -35,6 +35,8 @@ _SHORT_LANGUAGES = ("en", "ta", "hi", "kn", "te", "ml")
 class Transcript:
     text: str
     language: str | None
+    # Which provider answered; not part of equality (same words = same transcript).
+    provider: str | None = field(default=None, compare=False)
 
 
 class SttUnavailableError(RuntimeError):
@@ -107,7 +109,9 @@ class SarvamStt:
             self._client, self.name, self._url, {"api-subscription-key": self._api_key}, data, wav
         )
         text = str(body.get("transcript") or "").strip()
-        return Transcript(text=text, language=_short_language(body.get("language_code")))
+        return Transcript(
+            text=text, language=_short_language(body.get("language_code")), provider=self.name
+        )
 
 
 class ElevenStt:
@@ -132,7 +136,9 @@ class ElevenStt:
             self._client, self.name, self._url, {"xi-api-key": self._api_key}, data, wav
         )
         text = str(body.get("text") or "").strip()
-        return Transcript(text=text, language=_short_language(body.get("language_code")))
+        return Transcript(
+            text=text, language=_short_language(body.get("language_code")), provider=self.name
+        )
 
 
 class SttChain:
@@ -192,7 +198,11 @@ class SttChain:
             record_stage_latency(
                 "stt", (time.monotonic() - t0) * 1000.0, provider=provider.name, outcome="ok"
             )
-            return result
+            return Transcript(
+                text=result.text,
+                language=result.language,
+                provider=result.provider or provider.name,
+            )
         raise SttUnavailableError("; ".join(errors))
 
 
@@ -247,5 +257,5 @@ async def transcribe_wav(audio: bytes, *, language: str | None = None) -> Transc
     hint = _short_language(language)
     if settings.saarthi_mock:
         record_stage_latency("stt", 0.0, model="mock-stt-v1", provider="mock", outcome="ok")
-        return Transcript(text="Open Settings", language=hint or "en")
+        return Transcript(text="Open Settings", language=hint or "en", provider="mock")
     return await get_stt_chain().transcribe(audio, hint)

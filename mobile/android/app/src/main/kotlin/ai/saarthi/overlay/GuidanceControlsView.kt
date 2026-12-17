@@ -217,6 +217,7 @@ class GuidanceControlsView(context: Context) : LinearLayout(context) {
     }
 
     private fun iconFor(id: GuidanceControls.Id): Int = when (id) {
+        GuidanceControls.Id.TALK -> R.drawable.ic_ctrl_mic
         GuidanceControls.Id.PAUSE -> R.drawable.ic_ctrl_pause
         GuidanceControls.Id.RESUME -> R.drawable.ic_ctrl_resume
         GuidanceControls.Id.REPEAT -> R.drawable.ic_ctrl_repeat

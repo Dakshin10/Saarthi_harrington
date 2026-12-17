@@ -27,6 +27,16 @@ object NativeSettings {
     private const val KEY_STOP_WHEN_I_SPEAK = "stop_when_i_speak"
     /** A07 barge-in ships OFF until a device run shows no false stops. */
     const val DEFAULT_STOP_WHEN_I_SPEAK = false
+    private const val KEY_KEEP_LISTENING = "keep_listening"
+    /** The 5 s answer window after Saarthi asks something. ON by default; never over media. */
+    const val DEFAULT_KEEP_LISTENING = true
+
+    fun saveKeepListening(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_KEEP_LISTENING, on).apply()
+    }
+
+    fun keepListening(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEEP_LISTENING, DEFAULT_KEEP_LISTENING)
 
     fun clampRate(rate: Float): Float = if (rate.isNaN()) DEFAULT_RATE else rate.coerceIn(MIN_RATE, MAX_RATE)
 
