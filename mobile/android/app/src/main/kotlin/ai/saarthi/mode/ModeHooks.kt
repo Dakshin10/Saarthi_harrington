@@ -1,0 +1,60 @@
+package ai.saarthi.mode
+
+import android.accessibilityservice.AccessibilityService
+import ai.saarthi.screen.RedactedSnapshot
+
+/**
+ * Extension points for an optional build flavor (docs/ACTION_MODE_PLAN.md 1.5).
+ *
+ * The guide flavor's [ModeHooksProvider] returns [NoModeHooks], so nothing here changes guide
+ * behaviour. Only the action flavor (src/action) supplies an implementation that can act. This
+ * interface names no input API: it carries no gesture, no node action and no global action.
+ */
+interface ModeHooks {
+    /** True only in a build that ships "Do it for me" mode. */
+    val actionModeAvailable: Boolean get() = false
+
+    fun onServiceConnected(host: ModeHost) {}
+
+    fun onServiceDestroyed() {}
+
+    /**
+     * The service's own input connection on Android 13+ (type without switching keyboards).
+     * Returns an `android.accessibilityservice.InputMethod`, or null to keep the platform default.
+     */
+    fun createInputMethod(): Any? = null
+
+    /**
+     * A call from Flutter on the `ai.saarthi/host` channel that this flavor handles
+     * (method names start with "action"). Returns null when the method is not handled.
+     */
+    fun handleBridgeCall(method: String, args: Map<String, Any?>): Any? = null
+}
+
+/** What the accessibility service offers a flavor. Read-only screen access plus speech. */
+interface ModeHost {
+    val service: AccessibilityService
+
+    /** Current spoken language code ("en", "ta", "hi", "kn", "te", "ml", "ta_mixed"). */
+    val language: String
+
+    fun speak(text: String)
+
+    /** A redacted snapshot of the current screen, built like the guide's own, or null if unreadable. */
+    fun captureScreen(): CapturedScreen?
+
+    /** Starts ordinary guide mode with the given steps JSON (the user taps every step). */
+    fun startGuidedReplay(stepsJson: String, language: String, completionText: String)
+}
+
+/** One redacted capture. Element ids are scoped to [snapshot]'s id. */
+data class CapturedScreen(
+    val snapshot: RedactedSnapshot,
+    val screenWidth: Int,
+    val screenHeight: Int,
+    val sensitive: Boolean,
+    val sensitiveReason: String?,
+    val capturedAtMs: Long,
+)
+
+object NoModeHooks : ModeHooks

@@ -94,6 +94,26 @@ android {
     }
     buildFeatures {
         buildConfig = true
+        // IDeviceControl.aidl (optional Shizuku executor) lives only in src/action/aidl.
+        aidl = true
+    }
+    // Action mode (docs/ACTION_MODE_PLAN.md 1.5): "guide" is the default and the Play candidate; it
+    // never acts on the screen. "action" (ai.saarthi.action) adds the consented "Do it for me" mode.
+    // All action code lives in src/action and src/testAction; scripts/check_action_isolation.sh
+    // guards that. Flutter builds guide by default (pubspec `default-flavor: guide`).
+    flavorDimensions += "mode"
+    productFlavors {
+        create("guide") {
+            dimension = "mode"
+            isDefault = true
+            buildConfigField("boolean", "ACTION_MODE", "false")
+        }
+        create("action") {
+            dimension = "mode"
+            applicationIdSuffix = ".action"
+            versionNameSuffix = "-action"
+            buildConfigField("boolean", "ACTION_MODE", "true")
+        }
     }
     externalNativeBuild {
         cmake {
@@ -148,6 +168,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // Optional Shizuku executor for action mode only (Apache-2.0). Never in the guide flavor.
+    "actionImplementation"("dev.rikka.shizuku:api:13.1.5")
+    "actionImplementation"("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
@@ -290,8 +314,12 @@ tasks.register("verifyDemoBuild") {
 }
 
 tasks.configureEach {
-    when (name) {
-        "assembleRelease", "bundleRelease", "preReleaseBuild" -> dependsOn("verifyNoTeachModeInRelease")
-        "assembleDemo", "bundleDemo", "preDemoBuild" -> dependsOn("verifyDemoBuild", "verifyNoTeachModeInRelease")
+    // With the "mode" flavors the per-variant tasks are e.g. preGuideReleaseBuild; the aggregate
+    // assembleRelease / bundleRelease still exist.
+    val preRelease = name.startsWith("pre") && name.endsWith("ReleaseBuild")
+    val preDemo = name.startsWith("pre") && name.endsWith("DemoBuild")
+    when {
+        name == "assembleRelease" || name == "bundleRelease" || preRelease -> dependsOn("verifyNoTeachModeInRelease")
+        name == "assembleDemo" || name == "bundleDemo" || preDemo -> dependsOn("verifyDemoBuild", "verifyNoTeachModeInRelease")
     }
 }

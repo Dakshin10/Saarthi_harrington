@@ -17,7 +17,6 @@ object SnapshotBuilder {
     const val WINDOW_TYPE_SYSTEM = 3
     const val WINDOW_TYPE_ACCESSIBILITY_OVERLAY = 4
 
-    private const val OWN_PACKAGE = "ai.saarthi"
 
     data class PxRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
         val isEmpty: Boolean get() = right <= left || bottom <= top
@@ -65,7 +64,7 @@ object SnapshotBuilder {
         val w = screenW.coerceAtLeast(1).toFloat()
         val h = screenH.coerceAtLeast(1).toFloat()
         val usableWindows = windows.filter {
-            it.type != WINDOW_TYPE_ACCESSIBILITY_OVERLAY && it.packageName != OWN_PACKAGE
+            it.type != WINDOW_TYPE_ACCESSIBILITY_OVERLAY && !ai.saarthi.OwnPackage.isOwn(it.packageName)
         }
         val lowestAppLayer = usableWindows.filter { it.type == WINDOW_TYPE_APPLICATION }.minOfOrNull { it.layer }
         val nodesByWindow = nodes.groupBy { it.windowIndex }

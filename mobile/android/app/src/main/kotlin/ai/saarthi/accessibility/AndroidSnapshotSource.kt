@@ -40,7 +40,7 @@ class AndroidSnapshotSource(private val service: AccessibilityService) {
             if (root != null &&
                 win.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
                 win.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
-                pkg != OWN_PACKAGE
+                !ai.saarthi.OwnPackage.isOwn(pkg)
             ) {
                 walk(root, wi, rawNodes)
             } else {
@@ -110,7 +110,6 @@ class AndroidSnapshotSource(private val service: AccessibilityService) {
     }
 
     companion object {
-        private const val OWN_PACKAGE = "ai.saarthi"
 
         /** Full physical screen size matching AccessibilityNodeInfo.getBoundsInScreen & OverlayManager. */
         fun readPhysicalScreenSize(context: Context): Pair<Int, Int> {

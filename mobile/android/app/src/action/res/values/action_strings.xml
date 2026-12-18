@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Action flavor: the accessibility disclosure also covers "Do it for me" mode. -->
+<resources>
+    <string name="saarthi_service_label">Saarthi (Do it for me)</string>
+    <string name="saarthi_a11y_description">Saarthi reads only allowed app screens during an active voice session to highlight which button to tap. In "Do it for me" mode, which stays off until you turn it on, Saarthi can also tap, scroll and type for you. It asks before anything important, never acts on banking, payment, password or OTP screens, and stops when you press Stop. If you turn on scam warnings, it also checks new WhatsApp and SMS notifications on your phone. Screen and message text is never stored.</string>
+</resources>

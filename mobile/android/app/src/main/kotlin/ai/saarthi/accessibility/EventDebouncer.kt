@@ -23,7 +23,7 @@ class EventDebouncer(
         isWindowStateChange: Boolean,
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
-        if (packageName == "ai.saarthi") return false
+        if (ai.saarthi.OwnPackage.isOwn(packageName)) return false
         return if (isWindowStateChange) {
             if (nowMs - lastWindowEventMs < windowDebounceMs) false
             else {
@@ -49,7 +49,7 @@ class EventDebouncer(
         isWindowStateChange: Boolean,
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
-        if (packageName == "ai.saarthi") return false
+        if (ai.saarthi.OwnPackage.isOwn(packageName)) return false
         if (isWindowStateChange) {
             val winKey = "$packageName|${windowClass.orEmpty()}"
             if (winKey != lastProcessedWindowKey) {
@@ -71,7 +71,7 @@ class EventDebouncer(
         delayMs: Long = contentDebounceMs,
         nowMs: Long = System.currentTimeMillis(),
     ): Pair<Long, Long>? {
-        if (packageName == "ai.saarthi") return null
+        if (ai.saarthi.OwnPackage.isOwn(packageName)) return null
         pendingTrailingToken++
         pendingTrailingRunAtMs = nowMs + delayMs
         return pendingTrailingToken to delayMs

@@ -403,10 +403,18 @@ class SaarthiAccessibilityService : AccessibilityService() {
             // Scam Shield S5: allowlisted message notifications; dropped unread without consent.
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
         info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+        // Keep the input-method flag only when this build's accessibility XML asked for it (the
+        // action flavor's config does; the guide config does not, so guide flags are unchanged).
+        val xmlImeFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            info.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+        } else {
+            0
+        }
         info.flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
             AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
-            AccessibilityServiceInfo.FLAG_REQUEST_ENHANCED_WEB_ACCESSIBILITY
+            AccessibilityServiceInfo.FLAG_REQUEST_ENHANCED_WEB_ACCESSIBILITY or
+            xmlImeFlag
         info.notificationTimeout = 16
         serviceInfo = info
         snapshotSource = AndroidSnapshotSource(this)
@@ -419,6 +427,75 @@ class SaarthiAccessibilityService : AccessibilityService() {
             language = { language },
         )
         tryRestoreInterruptedSession()
+        modeHooks.onServiceConnected(modeHost)
+    }
+
+    /** Optional flavor extension (no-op in the guide flavor). See ai.saarthi.mode.ModeHooks. */
+    private val modeHooks: ai.saarthi.mode.ModeHooks = ai.saarthi.mode.ModeHooksProvider.instance
+
+    private val modeHost = object : ai.saarthi.mode.ModeHost {
+        override val service: AccessibilityService get() = this@SaarthiAccessibilityService
+        override val language: String get() = this@SaarthiAccessibilityService.language
+        override fun speak(text: String) {
+            if (::ttsSpeaker.isInitialized && text.isNotBlank()) {
+                ttsSpeaker.speak(text, GuidedStrings.localeFor(this@SaarthiAccessibilityService.language))
+            }
+        }
+        override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
+        override fun startGuidedReplay(stepsJson: String, language: String, completionText: String) {
+            startGuidance(stepsJson = stepsJson, language = language, completionText = completionText)
+        }
+    }
+
+    /** Lets a flavor supply the service's input connection (Android 13+); the guide flavor keeps the default. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreateInputMethod(): android.accessibilityservice.InputMethod =
+        (modeHooks.createInputMethod() as? android.accessibilityservice.InputMethod) ?: super.onCreateInputMethod()
+
+    /**
+     * Read-only redacted capture of the current app screen, built like the guide's own snapshot
+     * (same node walk, Redactor and sensitive-screen check). Element bounds are normalized to the
+     * physical screen. Null when no app window can be read.
+     */
+    private fun captureRedactedScreen(): ai.saarthi.mode.CapturedScreen? {
+        val roots = activeAppRoots()
+        val root = roots.firstOrNull() ?: return null
+        val (physW, physH) = AndroidSnapshotSource.readPhysicalScreenSize(this)
+        val screenW = physW.toFloat().coerceAtLeast(1f)
+        val screenH = physH.toFloat().coerceAtLeast(1f)
+        if (cachedSafeTopPx < 0f || cachedNavHeightPx < 0f) refreshCachedInsets()
+        val rawNodes = mutableListOf<ScreenNormalizer.RawNode>()
+        val rects = mutableListOf<RectF>()
+        collectNodes(
+            node = root,
+            screenW = screenW,
+            screenH = screenH,
+            safeTop = cachedSafeTopPx.coerceAtLeast(0f),
+            safeBottom = screenH - cachedNavHeightPx.coerceAtLeast(0f),
+            clickableAncestorRect = null,
+            clickableAncestorId = null,
+            outNodes = rawNodes,
+            outRects = rects,
+            offscreenNodes = mutableListOf(),
+            offscreenRects = mutableListOf(),
+        )
+        val pkg = root.packageName?.toString() ?: return null
+        val local = SensitiveScreenDetector.evaluate(pkg, rawNodes)
+        val redacted = ScreenNormalizer.normalizeAndRedact(
+            snapshotId = "act_${SystemClock.uptimeMillis()}",
+            packageName = pkg,
+            windowClass = root.className?.toString(),
+            rawNodes = rawNodes,
+            imeVisible = detectKeyboardBounds().first,
+        ) ?: return null
+        return ai.saarthi.mode.CapturedScreen(
+            snapshot = redacted,
+            screenWidth = physW,
+            screenHeight = physH,
+            sensitive = local.isSensitive || redacted.isSensitive,
+            sensitiveReason = local.reason,
+            capturedAtMs = SystemClock.uptimeMillis(),
+        )
     }
 
     /** Scam Shield: always on, independent of guidance sessions. */
@@ -482,6 +559,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        modeHooks.onServiceDestroyed()
         scamShieldHost?.shutdown()
         scamShieldHost = null
         teardownCompletely()
@@ -1665,7 +1743,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         if (!sessionActive) return
         event ?: return
         val pkg = event.packageName?.toString().orEmpty()
-        if (pkg == packageName || pkg == "ai.saarthi") return
+        if (pkg == packageName || ai.saarthi.OwnPackage.isOwn(pkg)) return
 
         if (isV2Active) {
             handleV2Event(event)
@@ -2189,14 +2267,14 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val appWindows = windows
             .filter {
                 it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
-                    it.root?.packageName?.toString() != "ai.saarthi"
+                    !ai.saarthi.OwnPackage.isOwn(it.root?.packageName?.toString())
             }
             .sortedByDescending { it.layer }
         for (w in appWindows) {
             w.root?.let { roots.add(it) }
         }
         val active = rootInActiveWindow
-        if (active != null && active.packageName?.toString() != "ai.saarthi" && roots.none { it == active }) {
+        if (active != null && !ai.saarthi.OwnPackage.isOwn(active.packageName?.toString()) && roots.none { it == active }) {
             roots.add(active)
         }
         return roots
@@ -2259,7 +2337,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 autoLaunchPackage = null
                 autoLaunchGraceUntilMs = 0L
                 mainHandler.removeCallbacks(autoLaunchGraceRunnable)
-            } else if ((pkg.isEmpty() || pkg == "ai.saarthi") && System.currentTimeMillis() < autoLaunchGraceUntilMs) {
+            } else if ((pkg.isEmpty() || ai.saarthi.OwnPackage.isOwn(pkg)) && System.currentTimeMillis() < autoLaunchGraceUntilMs) {
                 showImmediateStepCard(idx)
                 return
             } else if (System.currentTimeMillis() >= autoLaunchGraceUntilMs) {

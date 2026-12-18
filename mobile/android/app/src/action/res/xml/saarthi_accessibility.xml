@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Action flavor only (docs/ACTION_MODE_PLAN.md 1.5): same as the guide config in src/main, plus
+  canPerformGestures (taps and swipes in "Do it for me" mode) and flagInputMethodEditor (typing
+  through the service's own input connection on Android 13+, without switching keyboards).
+  The guide flavor uses src/main/res/xml/saarthi_accessibility.xml unchanged.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged|typeViewScrolled|typeViewClicked|typeViewLongClicked|typeViewTextChanged|typeNotificationStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagIncludeNotImportantViews|flagReportViewIds|flagRetrieveInteractiveWindows|flagRequestEnhancedWebAccessibility|flagInputMethodEditor"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:description="@string/saarthi_a11y_description"
+    android:notificationTimeout="16" />

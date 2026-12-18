@@ -44,7 +44,7 @@ object ScreenNormalizer {
     fun isOwnOverlay(node: RawNode): Boolean {
         val pkg = node.windowPackage.orEmpty().lowercase()
         val vid = node.viewId.orEmpty().lowercase()
-        return pkg == "ai.saarthi" || vid.startsWith("ai.saarthi:")
+        return ai.saarthi.OwnPackage.isOwn(pkg) || ai.saarthi.OwnPackage.isOwnViewId(vid)
     }
 
     fun isKeyboardNode(node: RawNode): Boolean {
