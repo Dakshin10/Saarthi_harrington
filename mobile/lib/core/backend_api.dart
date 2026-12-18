@@ -125,6 +125,8 @@ class GuidancePlan {
     this.goal,
     this.recipeId,
     this.serverConfirmRequested = false,
+    this.needsConfirmation,
+    this.understoodText,
     this.confidence,
   });
 
@@ -153,6 +155,12 @@ class GuidancePlan {
 
   /// The server's directive asked to confirm intent (`CONFIRM_INTENT`).
   final bool serverConfirmRequested;
+
+  /// Server decision on whether confirmation is needed (`needs_confirmation`); null on older servers.
+  final bool? needsConfirmation;
+
+  /// One-sentence summary in the user's language (`understood_text`).
+  final String? understoodText;
 
   /// Optional intent/plan confidence 0..1, if the server sends one (`plan.confidence` or
   /// `plan_confidence`). Absent today; ConfirmPolicy treats null as "no signal".
@@ -1174,6 +1182,11 @@ class SaarthiBackendApi {
         .toList();
     final directiveCaption = (directive['caption_text'] as String?) ??
         (directive['speech_text'] as String?);
+    final rawNeedsConfirm = data['needs_confirmation'];
+    final needsConfirmation = rawNeedsConfirm is bool ? rawNeedsConfirm : null;
+    final rawUnderstood = (data['understood_text'] as String?)?.trim();
+    final understoodText =
+        (rawUnderstood != null && rawUnderstood.isNotEmpty) ? rawUnderstood : null;
     final captionLower = (directiveCaption ?? '').toLowerCase();
     final isQuickMode = data['rate_limited'] == true ||
         captionLower.contains('quick guide mode') ||
@@ -1182,7 +1195,8 @@ class SaarthiBackendApi {
       _status = BackendStatus.rateLimited;
     }
 
-    final reply = directiveCaption ??
+    final reply = understoodText ??
+        directiveCaption ??
         pickLang(
           lang,
           en: "Let's walk through this together.",
@@ -1264,6 +1278,8 @@ class SaarthiBackendApi {
           recipeId: planMap['recipe_id'] as String?,
           isGroundedPlan: !serverLiveActive,
           serverConfirmRequested: directiveType == 'CONFIRM_INTENT',
+          needsConfirmation: needsConfirmation,
+          understoodText: understoodText,
           confidence: ((planMap['confidence'] ?? data['plan_confidence']) as num?)?.toDouble(),
         );
       }
@@ -1340,6 +1356,9 @@ class SaarthiBackendApi {
         isLiveAgent: true,
         settingsAction: settingsAction,
         backendStatus: _status,
+        serverConfirmRequested: directiveType == 'CONFIRM_INTENT',
+        needsConfirmation: needsConfirmation,
+        understoodText: understoodText,
       );
     }
 
@@ -1356,6 +1375,8 @@ class SaarthiBackendApi {
         chips: directiveType == 'ASK' ? directiveChips : const [],
         launchTargetOnStart: false,
         backendStatus: _status,
+        needsConfirmation: needsConfirmation,
+        understoodText: understoodText,
       );
     }
 
@@ -1397,6 +1418,8 @@ class SaarthiBackendApi {
         isLiveAgent: true,
         settingsAction: settingsAction,
         backendStatus: _status,
+        needsConfirmation: needsConfirmation,
+        understoodText: understoodText,
       );
     }
 

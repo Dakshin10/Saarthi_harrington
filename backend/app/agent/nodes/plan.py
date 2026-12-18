@@ -35,6 +35,7 @@ from app.agent.schemas import (
     TargetSpec,
 )
 from app.agent.state import SessionState
+from app.agent.understanding_policy import is_risky_action_text
 from app.core.config import get_settings
 from app.db.database import get_session_factory
 from app.integrations.groq_client import GroqRateLimitedError, call_groq_structured
@@ -1018,39 +1019,53 @@ def _app_display_name(app: str | None, plan: Plan) -> str:
     )
 
 
-def _natural_confirm_text(lang: str, goal: str, app: str, steps: int) -> str:
-    """A warm one-line confirmation: what we'll do, where, and how long it takes."""
+def _natural_confirm_text(lang: str, goal: str, app: str, steps: int = 0) -> str:
+    """A warm one-line confirmation: what we'll do and where (never speaks step counts)."""
     in_app = "" if app.lower() in goal.lower() or not app else f" in {app}"
     if lang == "ta":
-        return f"சரி, {app}-ல் இதைச் செய்ய உதவுகிறேன்: {goal}. {steps} எளிய படிகள் மட்டுமே."
+        return f"சரி, {app}-ல் இதைச் செய்ய உதவுகிறேன்: {goal}." if app else f"சரி, இதைச் செய்ய உதவுகிறேன்: {goal}."
     if lang == "hi":
-        return f"ठीक है, मैं {app} में यह करने में मदद करूँगा: {goal}। बस {steps} आसान कदम।"
+        return f"ठीक है, मैं {app} में यह करने में मदद करूँगी: {goal}।" if app else f"ठीक है, मैं यह करने में मदद करूँगी: {goal}।"
     if lang == "kn":
-        return f"ಸರಿ, {app} ನಲ್ಲಿ ಇದನ್ನು ಮಾಡಲು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ: {goal}. ಕೇವಲ {steps} ಸುಲಭ ಹೆಜ್ಜೆಗಳು."
+        return f"ಸರಿ, {app} ನಲ್ಲಿ ಇದನ್ನು ಮಾಡಲು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ: {goal}." if app else f"ಸರಿ, ಇದನ್ನು ಮಾಡಲು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ: {goal}."
     if lang == "te":
-        return f"సరే, {app} లో ఇది చేయడానికి సహాయం చేస్తాను: {goal}. కేవలం {steps} సులభమైన అడుగులు."
+        return f"సరే, {app} లో ఇది చేయడానికి సహాయం చేస్తాను: {goal}." if app else f"సరే, ఇది చేయడానికి సహాయం చేస్తాను: {goal}."
     if lang == "ml":
-        return f"ശരി, {app}-ൽ ഇത് ചെയ്യാൻ ഞാൻ സഹായിക്കാം: {goal}. വെറും {steps} എളുപ്പ ഘട്ടങ്ങൾ."
-    return f"Sure, I'll help you {goal}{in_app}. It takes {steps} quick steps."
+        return f"ശരി, {app}-ൽ ഇത് ചെയ്യാൻ ഞാൻ സഹായിക്കാം: {goal}." if app else f"ശരി, ഇത് ചെയ്യാൻ ഞാൻ സഹായിക്കാം: {goal}."
+    return f"Sure, I'll help you {goal}{in_app}."
 
 
 async def confirm_node(state: SessionState) -> dict[str, Any]:
     """
-    Emit CONFIRM_INTENT for tasks with >= 2 steps when echo_enabled=True.
-    Skip echo for single-step tasks or when echo_enabled=False.
+    Emit CONFIRM_INTENT only when the understanding policy asks for it (or for risky actions).
+    Legacy callers that do not set `needs_confirmation` keep echo_enabled + >=2 steps behavior.
     """
     if state.directive is not None or state.plan is None:
         return {}
 
     plan = Plan.model_validate(state.plan)
-    should_echo = state.prefs.echo_enabled and len(plan.steps) >= 2
+    clean_goal = _readable_goal(state.goal, plan.goal)
+    if state.goal and clean_goal and plan.goal != clean_goal:
+        plan = plan.model_copy(update={"goal": clean_goal})
+
+    risky = (
+        is_risky_action_text(state.transcript)
+        or is_risky_action_text(state.goal)
+        or is_risky_action_text(plan.goal)
+    )
+    if state.needs_confirmation is False and not risky:
+        should_echo = False
+    elif state.needs_confirmation is True or risky:
+        should_echo = True
+    else:
+        should_echo = state.prefs.echo_enabled and len(plan.steps) >= 2
 
     if should_echo:
         # Intent echo <= 15 words, single active language
         lang = state.prefs.language
-        echo_caption = _natural_confirm_text(
+        echo_caption = (state.understood_text or "").strip() or _natural_confirm_text(
             lang,
-            _readable_goal(state.goal, plan.goal),
+            clean_goal,
             _app_display_name(state.app, plan),
             len(plan.steps),
         )
@@ -1065,6 +1080,7 @@ async def confirm_node(state: SessionState) -> dict[str, Any]:
         }.get(lang, ["Yes", "No"])
         return {
             "phase": "confirming",
+            "plan": plan.model_dump(),
             "directive": ConfirmIntentDirective(
                 speech_text=echo_speech,
                 caption_text=echo_caption,
@@ -1077,6 +1093,7 @@ async def confirm_node(state: SessionState) -> dict[str, Any]:
     if step.assist and step.assist.type == "OPEN_APP":
         return {
             "phase": "guiding",
+            "plan": plan.model_dump(),
             "directive": ProposeActionDirective(
                 action_type="OPEN_APP",
                 package=step.assist.package,
@@ -1088,6 +1105,7 @@ async def confirm_node(state: SessionState) -> dict[str, Any]:
     snap_id = (state.snapshot or {}).get("snapshot_id", "snap_0")
     return {
         "phase": "guiding",
+        "plan": plan.model_dump(),
         "directive": GuideStepDirective(
             snapshot_id=snap_id,
             step_id=step.step_id,

@@ -7,6 +7,8 @@ GuidancePlan plan({
   bool grounded = true,
   bool live = false,
   bool serverConfirm = false,
+  bool? needsConfirmation,
+  String? understoodText,
   double? confidence,
   String? goal = 'Send a WhatsApp message',
   int steps = 3,
@@ -19,6 +21,8 @@ GuidancePlan plan({
       isGroundedPlan: grounded,
       isLiveAgent: live,
       serverConfirmRequested: serverConfirm,
+      needsConfirmation: needsConfirmation,
+      understoodText: understoodText,
       confidence: confidence,
       goal: goal,
       launchTargetOnStart: launch,
@@ -59,6 +63,19 @@ void main() {
       expect(const ConfirmPolicy(alwaysConfirm: true).decide(plan(), utterance: 'x').reason, ConfirmReason.userSetting);
       expect(policy.decide(plan(steps: 0), utterance: 'x').confirm, isFalse);
     });
+
+    test('honors server needsConfirmation with alwaysConfirm and risky priority', () {
+      expect(policy.decide(plan(needsConfirmation: false, app: null, confidence: 0.5), utterance: 'x').confirm, isFalse);
+      expect(policy.decide(plan(needsConfirmation: true), utterance: 'x').reason, ConfirmReason.serverRequested);
+      expect(
+        policy.decide(plan(needsConfirmation: false), utterance: 'delete my account').reason,
+        ConfirmReason.riskyAction,
+      );
+      expect(
+        const ConfirmPolicy(alwaysConfirm: true).decide(plan(needsConfirmation: false), utterance: 'x').reason,
+        ConfirmReason.userSetting,
+      );
+    });
   });
 
   group('parseYesNo', () {
@@ -71,6 +88,8 @@ void main() {
           'ಇಲ್ಲ', 'ಬೇಡ', 'వద్దు', 'కాదు', 'ഇല്ല', 'വേണ്ട']) {
         expect(parseYesNo(n), YesNo.no, reason: n);
       }
+      expect(parseYesNo('No, in the phone'), YesNo.unclear);
+      expect(parseYesNo('No, make it smaller'), YesNo.unclear);
       expect(parseYesNo('send a message to amma'), YesNo.unclear);
       expect(parseYesNo(null), YesNo.unclear);
     });

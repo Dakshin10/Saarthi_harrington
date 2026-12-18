@@ -123,6 +123,9 @@ class Settings(BaseSettings):
     live_agent_kb_threshold: float = 0.40
     auto_plan_threshold: float = 0.65
     confirm_threshold: float = 0.40
+    intent_auto_start_confidence: float = 0.75
+    intent_auto_start_margin: float = 0.20
+    intent_clarify_min_confidence: float = 0.45
     live_agent_confidence_threshold: float = 0.55
     live_agent_cache_ttl_seconds: int = 3600
     fuzzy_fingerprint_threshold: float = 0.8

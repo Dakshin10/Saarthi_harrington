@@ -472,6 +472,8 @@ async def _run_agent(
         app_package=resolved_pkg if event.type == "UTTERANCE" else None,
         high_level_plan=new_state.high_level_plan if event.type == "UTTERANCE" else [],
         live_agent_active=new_state.live_agent_active if event.type == "UTTERANCE" else False,
+        needs_confirmation=new_state.needs_confirmation if event.type == "UTTERANCE" else None,
+        understood_text=new_state.understood_text if event.type == "UTTERANCE" else None,
     )
 
 

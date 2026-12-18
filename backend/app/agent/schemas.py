@@ -555,6 +555,8 @@ class EventResponse(BaseModel):
     settings_action: str | None = None
     rate_limited: bool = False
     retry_after_s: int | None = None
+    needs_confirmation: bool | None = None
+    understood_text: str | None = None
 
 
 class ErrorDetail(BaseModel):

@@ -30,6 +30,8 @@ from app.agent.recent_turns import recent_turns_block
 from app.agent.schemas import AskDirective, EndDirective, GuideStepDirective, Plan, SpeakDirective
 from app.agent.spoken_language import language_label
 from app.agent.state import SessionState
+from app.agent.symptoms import Interpretation, lookup_symptom_intent
+from app.agent.understanding_policy import decide_understanding
 from app.core.config import get_settings
 from app.integrations.groq_client import call_groq_structured
 from app.safety.policy import is_refused_intent
@@ -96,6 +98,9 @@ class IntentResult(BaseModel):
     chips: list[str] = Field(default_factory=list)
     answer_speech: str | None = None
     answer_caption: str | None = None
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    interpretations: list[Interpretation] = Field(default_factory=list, max_length=3)
+    understood_text: str | None = None
 
 
 def _match_installed_app_label(
@@ -572,31 +577,41 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
     system_prefix = (
         f"{SYSTEM_PROMPT_V1}\n\n"
         "Classify the user utterance and extract app and goal.\n"
+        "- Users are elderly. They speak in fragments, describe a problem instead of a feature, "
+        "repeat themselves, mix languages, and speech-to-text makes mistakes. Infer the practical goal.\n"
+        "- Return a clean English `goal` without filler (e.g. 'increase font size', not raw rambling). "
+        "Keep contact names, search words and message text exactly as spoken.\n"
+        "- Use earlier turns, the current app and installed apps to fill in what is missing.\n"
         "- Respond in the user's selected `User language` (if `en`, keep English; "
         "do NOT reply in Tamil, Hindi, Kannada, Telugu or Malayalam when `User language` "
         "is `en`; for kn, te or ml write in that language's own script).\n"
-        "- Actionable questions phrased like 'how to <do X> in <app>' or "
-        "'how do I <do X> on <app>' are `intent_class='task'` with `app` and `goal`, "
-        "NOT `how_to_question`.\n"
-        "- NEVER classify messaging, chatting, calling, or general app questions as "
-        "`unsupported_sensitive`. Only use `unsupported_sensitive` for sending money, "
-        "UPI PINs, bank transfers, passwords, or OTP sharing.\n"
+        "- A complaint about the phone ('why is there no sound', 'phone is very dark') or "
+        "'how to <do X> in <app>' is `intent_class='task'` with `app` and `goal`, "
+        "NOT `how_to_question`. Keep factual questions ('what is Bluetooth') as `how_to_question`.\n"
+        "- NEVER guess a payment, OTP, deletion or account change. Never invent a contact name. "
+        "Only use `unsupported_sensitive` for sending money, UPI PINs, bank transfers, passwords, or OTP sharing.\n"
         "- Pick `app` matching an installed app on the phone when applicable.\n"
         "- For phone/OS settings (Bluetooth, Wi-Fi, brightness, dark mode, battery, "
         "volume, storage, accessibility, date/time), set intent_class='task', "
         "app='Settings', ambiguous_app=false.\n"
+        "- Populate `confidence` (0.0..1.0), `interpretations` (1-3 entries with `app`, `goal`, "
+        "`label` in `User language`, `confidence`; use >1 only when they lead to different places), "
+        "and `understood_text` (one short reassuring sentence in `User language`).\n"
         "- For `how_to_question`, `explain_screen`, or `chitchat`, populate "
         "`answer_speech` and `answer_caption` in `User language`.\n"
-        "Code-mixed examples:\n"
-        "- 'WhatsApp-la font size perusa maathanum' -> "
-        "task, app='WhatsApp', goal='increase font size'\n"
-        "- 'YouTube video speed kam karna hai' -> "
-        "task, app='YouTube', goal='reduce playback speed'\n"
-        "- 'Phone-la alarm podanum' -> task, app='Clock', goal='set alarm'\n"
-        "- 'how to chat to my friend in instagram' -> "
-        "task, app='Instagram', goal='chat with a friend'\n"
+        "Partial & multilingual examples:\n"
+        "- 'letters are too small' -> task, goal='increase font size', interpretations=[WhatsApp, Whole phone]\n"
+        "- 'whatsapp letters small', 'ezhuthu chinnadha irukku whatsapp-la' -> task, app='WhatsApp', goal='increase font size'\n"
+        "- 'I can't hear anything', 'awaaz nahi aa rahi', 'why is there no sound' -> task, app='Settings', goal='increase volume'\n"
+        "- 'phone is very dark' -> task, app='Settings', goal='increase brightness'\n"
+        "- 'internet not coming' -> task, app='Settings', goal='check Wi-Fi or mobile data'\n"
+        "- 'too loud' -> task, app='Settings', goal='decrease volume'\n"
+        "- 'son, video call' -> task, app='WhatsApp', goal='start a video call'\n"
+        "- 'send photo to my son' -> task, app='WhatsApp', goal='send a photo'\n"
+        "- 'bigger' after a font request -> task, same app, goal='increase font size'\n"
+        "- 'YouTube video speed kam karna hai' -> task, app='YouTube', goal='reduce playback speed'\n"
         "Return JSON with keys: intent_class, app, goal, ambiguous_app, chips, "
-        "answer_speech, answer_caption."
+        "answer_speech, answer_caption, confidence, interpretations, understood_text."
     )
     masked_prior_goal = mask_spoken_pii(prior_goal) if prior_goal else ""
     prior_ctx = f"Prior goal/context: {masked_prior_goal}\n" if masked_prior_goal else ""
@@ -625,6 +640,49 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
     gemini_calls = state.gemini_calls + 1
 
     if raw is None:
+        symptom = lookup_symptom_intent(
+            transcript,
+            language=lang,
+            previous_task=getattr(state, "previous_task", None),
+        )
+        if symptom is not None:
+            decision = decide_understanding(
+                symptom.interpretations,
+                transcript=transcript,
+                goal=symptom.goal,
+                language=lang,
+                clarifications_asked=state.clarifications_asked,
+                installed_apps=state.device_apps,
+                auto_start_confidence=settings.intent_auto_start_confidence,
+                auto_start_margin=settings.intent_auto_start_margin,
+                clarify_min_confidence=settings.intent_clarify_min_confidence,
+            )
+            if decision.action in ("ASK_CHOICE", "SUGGEST_APPS"):
+                return {
+                    "intent_class": "task",
+                    "app": None,
+                    "goal": decision.selected_goal,
+                    "gemini_calls": gemini_calls,
+                    "clarifications_asked": state.clarifications_asked + 1,
+                    "needs_confirmation": decision.needs_confirmation,
+                    "understood_text": decision.prompt_caption,
+                    "intent_confidence": symptom.confidence,
+                    "directive": AskDirective(
+                        speech_text=decision.prompt_speech or "",
+                        caption_text=decision.prompt_caption or "",
+                        chips=decision.chips,
+                    ).model_dump(),
+                }
+            return {
+                "intent_class": "task",
+                "app": decision.selected_app or symptom.app,
+                "goal": decision.selected_goal,
+                "gemini_calls": gemini_calls,
+                "needs_confirmation": decision.needs_confirmation,
+                "understood_text": symptom.understood_text or decision.prompt_caption,
+                "intent_confidence": symptom.confidence,
+                "turns": [*state.turns[-5:], {"role": "user", "text": transcript}],
+            }
         # Check heuristic for J7 / safe fallback (H3/H4)
         heur = _heuristic_intent_fallback(transcript)
         if heur is not None:
@@ -634,6 +692,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                 "app": heur.app,
                 "goal": heur.goal,
                 "gemini_calls": gemini_calls,
+                "clarifications_asked": state.clarifications_asked + 1,
                 "directive": AskDirective(
                     speech_text=msg["speech"],
                     caption_text=msg["caption"],
@@ -720,9 +779,20 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
             "turns": [*state.turns[-5:], {"role": "user", "text": transcript}],
         }
 
-    # "How to X in <app>" is a navigation task, never a text-only answer.
-    if is_question_utterance(transcript) and not _names_an_app_or_setting(
-        transcript, parsed.app, prematched_app
+    # "How to X in <app>" or phone symptom question ("why is there no sound") with a
+    # confident actionable interpretation stays a task; factual questions stay how_to_question.
+    has_confident_task = (
+        parsed.intent_class == "task"
+        and (
+            parsed.confidence >= settings.intent_clarify_min_confidence
+            or bool(parsed.interpretations)
+        )
+        and (parsed.app is not None or bool(parsed.interpretations))
+    )
+    if (
+        is_question_utterance(transcript)
+        and not has_confident_task
+        and not _names_an_app_or_setting(transcript, parsed.app, prematched_app)
     ):
         return {
             "intent_class": "how_to_question",
@@ -738,9 +808,12 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
     intent_class = parsed.intent_class
     goal = parsed.goal
     ambiguous_app = parsed.ambiguous_app
+    has_structured_confidence = parsed.confidence > 0.0 or bool(parsed.interpretations)
 
+    # is_bare_or_unclear_utterance is a fallback only when the model gave no confident answer.
     if (
         intent_class == "task"
+        and not has_structured_confidence
         and is_bare_or_unclear_utterance(transcript)
         and not (parsed.app and parsed.goal and parsed.goal != transcript)
     ):
@@ -750,6 +823,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
             "app": None,
             "goal": goal or transcript,
             "gemini_calls": gemini_calls,
+            "clarifications_asked": state.clarifications_asked + 1,
             "directive": AskDirective(
                 speech_text=msg["speech"],
                 caption_text=msg["caption"],
@@ -802,6 +876,54 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
     if not resolved_app and not ambiguous_app and intent_class == "task":
         resolved_app = inferred_app
 
+    needs_confirmation: bool | None = None
+    understood_text = parsed.understood_text
+    intent_confidence = parsed.confidence
+    if intent_class == "task" and has_structured_confidence:
+        interps = list(parsed.interpretations)
+        if not interps and (resolved_app or goal):
+            interps = [
+                Interpretation(
+                    app=resolved_app,
+                    goal=(goal or transcript).strip(),
+                    label=resolved_app or "Option",
+                    confidence=parsed.confidence,
+                )
+            ]
+        decision = decide_understanding(
+            interps,
+            transcript=transcript,
+            goal=(goal or transcript).strip(),
+            language=lang,
+            clarifications_asked=state.clarifications_asked,
+            installed_apps=state.device_apps,
+            auto_start_confidence=settings.intent_auto_start_confidence,
+            auto_start_margin=settings.intent_auto_start_margin,
+            clarify_min_confidence=settings.intent_clarify_min_confidence,
+        )
+        if decision.action in ("ASK_CHOICE", "SUGGEST_APPS"):
+            return {
+                "intent_class": "task",
+                "app": None,
+                "goal": decision.selected_goal,
+                "gemini_calls": gemini_calls,
+                "clarifications_asked": state.clarifications_asked + 1,
+                "needs_confirmation": decision.needs_confirmation,
+                "understood_text": decision.prompt_caption,
+                "intent_confidence": intent_confidence,
+                "directive": AskDirective(
+                    speech_text=decision.prompt_speech or "",
+                    caption_text=decision.prompt_caption or "",
+                    chips=decision.chips,
+                ).model_dump(),
+            }
+        resolved_app = decision.selected_app or resolved_app or inferred_app
+        goal = decision.selected_goal
+        needs_confirmation = decision.needs_confirmation
+        if decision.action == "ASK_YES_NO" and not understood_text:
+            understood_text = decision.prompt_caption
+        ambiguous_app = False
+
     if ambiguous_app or (intent_class == "task" and not resolved_app):
         # J7: one clarifying question with chips
         msg = get_message("ask_which_app", lang)
@@ -810,6 +932,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
             "app": None,
             "goal": goal,
             "gemini_calls": gemini_calls,
+            "clarifications_asked": state.clarifications_asked + 1,
             "directive": AskDirective(
                 speech_text=msg["speech"],
                 caption_text=msg["caption"],
@@ -824,6 +947,9 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
         "directive": None,
         "answer_speech": parsed.answer_speech,
         "answer_caption": parsed.answer_caption,
+        "needs_confirmation": needs_confirmation,
+        "understood_text": understood_text,
+        "intent_confidence": intent_confidence,
         "plan": None,
         "high_level_plan": [],
         "grounding_source_urls": [],
