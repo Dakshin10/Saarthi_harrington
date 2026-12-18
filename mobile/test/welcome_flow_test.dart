@@ -20,6 +20,7 @@ class FakeVoice implements WelcomeVoice {
   final heardQueue = <HeardName>[];
   int listens = 0;
   int stops = 0;
+  int speechStops = 0;
   bool speakingNow = false;
   bool overlapped = false;
 
@@ -33,6 +34,14 @@ class FakeVoice implements WelcomeVoice {
     final hold = holdSpeech;
     if (hold != null) await hold.future;
     speakingNow = false;
+  }
+
+  @override
+  Future<void> stopSpeaking() async {
+    speechStops++;
+    speakingNow = false;
+    final hold = holdSpeech;
+    if (hold != null && !hold.isCompleted) hold.complete();
   }
 
   @override
@@ -270,6 +279,138 @@ void main() {
     await tester.pump();
     expect(done, 1);
     expect(find.text('Saarthi'), findsOneWidget);
+  });
+
+  testWidgets('"Say it again" opens mic immediately without repeating greeting and advances on speech end', (tester) async {
+    await bigScreen(tester);
+    final voice = FakeVoice()
+      ..heardQueue.addAll([
+        const HeardName(HeardKind.text, 'Wrong'),
+        const HeardName(HeardKind.text, 'Dakshin'),
+      ]);
+    await tester.pumpWidget(host(WelcomeFlow(voice: voice, onFinished: () {})));
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'welcome_continue');
+    expect(voice.said.where((e) => e.$1 == WelcomeCopy.greeting.en).length, 1);
+
+    await tapKey(tester, 'welcome_mic');
+    expect(voice.listens, 1);
+    expect(find.text('Wrong'), findsOneWidget);
+
+    await tapKey(tester, 'welcome_name_again');
+    expect(
+      voice.said.where((e) => e.$1 == WelcomeCopy.greeting.en).length,
+      1,
+      reason: 'Say it again must not repeat the greeting',
+    );
+    expect(voice.listens, 2, reason: 'Say it again must open the mic directly');
+    expect(find.text('Dakshin'), findsOneWidget);
+    expect(find.byKey(const Key('welcome_name_yes')), findsOneWidget);
+  });
+
+  testWidgets('"Say it again" while confirmation speaks stops TTS and opens mic without overlap', (tester) async {
+    await bigScreen(tester);
+    final voice = FakeVoice()..heardQueue.add(const HeardName(HeardKind.text, 'First'));
+    await tester.pumpWidget(host(WelcomeFlow(voice: voice, onFinished: () {})));
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'welcome_continue');
+    voice.holdSpeech = Completer<void>();
+    await tester.tap(find.byKey(const Key('welcome_mic')));
+    await tester.pump();
+
+    // Hold is now active for confirmQuestion; tap Say it again mid-speech.
+    voice.heardQueue.add(const HeardName(HeardKind.text, 'Second'));
+    await tester.tap(find.byKey(const Key('welcome_name_again')));
+    await tester.pumpAndSettle();
+
+    expect(voice.speechStops, greaterThanOrEqualTo(1));
+    expect(voice.overlapped, isFalse);
+    expect(voice.said.where((e) => e.$1 == WelcomeCopy.greeting.en).length, 1);
+    expect(voice.listens, 2);
+    expect(find.text('Second'), findsOneWidget);
+  });
+
+  testWidgets('"Edit my name" does not repeat the greeting', (tester) async {
+    await bigScreen(tester);
+    final voice = FakeVoice()..heardQueue.add(const HeardName(HeardKind.text, 'Mina'));
+    await tester.pumpWidget(host(WelcomeFlow(voice: voice, onFinished: () {})));
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'welcome_continue');
+    await tapKey(tester, 'welcome_mic');
+    await tapKey(tester, 'welcome_name_edit');
+
+    expect(voice.said.where((e) => e.$1 == WelcomeCopy.greeting.en).length, 1);
+    expect(find.byKey(const Key('welcome_name_field')), findsOneWidget);
+  });
+
+  testWidgets('age voice input fills the age field and persists on continue', (tester) async {
+    await bigScreen(tester);
+    final voice = FakeVoice()
+      ..heardQueue.addAll([
+        const HeardName(HeardKind.text, 'Dakshin'),
+        const HeardName(HeardKind.text, 'I am sixty-eight years old'),
+      ]);
+    await tester.pumpWidget(host(WelcomeFlow(voice: voice, onFinished: () {})));
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'welcome_continue');
+    await tapKey(tester, 'welcome_mic');
+    await tapKey(tester, 'welcome_name_yes');
+    expect(find.text(WelcomeCopy.ageQuestion.en), findsOneWidget);
+
+    await tapKey(tester, 'welcome_age_mic');
+    final field = tester.widget<TextField>(find.byKey(const Key('welcome_age_field')));
+    expect(field.controller!.text, '68');
+
+    await tapKey(tester, 'welcome_continue');
+    expect(find.text(WelcomeCopy.voiceQuestion.en), findsOneWidget);
+    final saved = await WelcomeStore.loadProgress();
+    expect(saved!.draft.age, 68);
+  });
+
+  testWidgets('unrecognized age voice input shows error and keeps field usable', (tester) async {
+    await bigScreen(tester);
+    final voice = FakeVoice()
+      ..heardQueue.addAll([
+        const HeardName(HeardKind.text, 'Dakshin'),
+        const HeardName(HeardKind.text, 'hello'),
+      ]);
+    await tester.pumpWidget(host(WelcomeFlow(voice: voice, onFinished: () {})));
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'welcome_continue');
+    await tapKey(tester, 'welcome_mic');
+    await tapKey(tester, 'welcome_name_yes');
+    await tapKey(tester, 'welcome_age_mic');
+
+    expect(find.byKey(const Key('welcome_age_voice_error')), findsOneWidget);
+    expect(find.text(WelcomeCopy.ageNotHeard.en), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('welcome_age_field')), '70');
+    await tapKey(tester, 'welcome_continue');
+    expect(find.text(WelcomeCopy.voiceQuestion.en), findsOneWidget);
+  });
+
+  testWidgets('mic denied on age step shows message without crashing', (tester) async {
+    await bigScreen(tester);
+    final voice = FakeVoice()
+      ..heardQueue.addAll([
+        const HeardName(HeardKind.text, 'Dakshin'),
+        const HeardName(HeardKind.micDenied),
+      ]);
+    await tester.pumpWidget(host(WelcomeFlow(voice: voice, onFinished: () {})));
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, 'welcome_continue');
+    await tapKey(tester, 'welcome_mic');
+    await tapKey(tester, 'welcome_name_yes');
+    await tapKey(tester, 'welcome_age_mic');
+
+    expect(find.byKey(const Key('welcome_age_voice_error')), findsOneWidget);
+    expect(find.text(WelcomeCopy.micDeniedAge.en), findsOneWidget);
+    expect(find.byKey(const Key('welcome_age_field')), findsOneWidget);
   });
 }
 

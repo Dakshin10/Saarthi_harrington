@@ -182,25 +182,6 @@ class SaarthiBridge {
     }
   }
 
-  static Future<void> showPreparingGuide({
-    required String caption,
-    required AppLanguage language,
-  }) async {
-    try {
-      await _channel.invokeMethod<void>('showPreparingGuide', {
-        'caption': caption,
-        'language': language.code,
-      });
-    } catch (_) {}
-  }
-
-  /// Removes the "Preparing your guide" banner when no guide starts right away.
-  static Future<void> hidePreparingGuide() async {
-    try {
-      await _channel.invokeMethod<void>('hidePreparingGuide');
-    } catch (_) {}
-  }
-
   static Future<bool> showFloatingBubble() async {
     try {
       final ok = await _channel.invokeMethod<bool>('showFloatingBubble');
@@ -385,11 +366,12 @@ class SaarthiBridge {
   }
 
   /// Speaks [text] aloud and completes when playback has finished.
-  static Future<void> speakAndWait(String text, String languageCode) async {
+  /// [deviceOnly] as in [speak].
+  static Future<void> speakAndWait(String text, String languageCode, {bool deviceOnly = false}) async {
     try {
       await _channel.invokeMethod<bool>(
         'speakAndWait',
-        {'text': text, 'language': languageCode},
+        {'text': text, 'language': languageCode, if (deviceOnly) 'deviceOnly': true},
       );
     } catch (_) {}
   }
@@ -422,6 +404,12 @@ class SaarthiBridge {
   static Future<void> stopVoiceInput() async {
     try {
       await _channel.invokeMethod<bool>('stopVoiceInput');
+    } catch (_) {}
+  }
+
+  static Future<void> stopSpeaking() async {
+    try {
+      await _channel.invokeMethod<bool>('stopSpeaking');
     } catch (_) {}
   }
 

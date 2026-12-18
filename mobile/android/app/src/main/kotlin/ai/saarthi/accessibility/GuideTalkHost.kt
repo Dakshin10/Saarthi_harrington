@@ -70,8 +70,8 @@ internal object GuideTalkHost {
                 if (client != null && oldSession != null) {
                     io.launch { runCatching { client.endSession(oldSession) } }
                 }
-                PendingAppRequest.set(request)
-                stopGuide() // restores the bubble and opens the main screen
+                stopGuide()
+                openApp(request)
             }
 
             override fun openApp(request: String) {

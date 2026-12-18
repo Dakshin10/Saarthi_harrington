@@ -7,10 +7,11 @@ import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/saarthi_fonts.dart';
 import 'package:saarthi/core/user_profile.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
-import 'package:saarthi/features/listening/listening_view.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/voice_screens.dart';
 
 /// U18b: reference images of the key screens, every AppLanguage (EN / TA / HI / KN / TE / ML),
 /// light and dark, with the bundled fonts.
@@ -34,15 +35,8 @@ final _screens = <String, Widget Function(AppLanguage lang)>{
         now: () => DateTime(2026, 1, 1, 9),
       ),
   'settings': (_) => PreferencesScreen(onSmartSightConsent: (_) async {}),
-  'listening': (lang) => Scaffold(
-        body: ListeningView(
-          lang: lang,
-          level: ValueNotifier(0.4),
-          transcribing: false,
-          onCancel: () {},
-          onDone: () {},
-        ),
-      ),
+  'voice_listening': voiceListening,
+  'voice_confirming': voiceConfirming,
 };
 
 void main() {

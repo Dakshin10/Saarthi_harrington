@@ -497,7 +497,8 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
             "gemini_calls": state.gemini_calls,
         }
 
-    # Layer 1b: Curated local recipe before crawled app map (zero LLM calls).
+    # A curated local recipe outranks the crawled app map, but the verified Nav KB and task
+    # memory (Layer 2) still go first: they know the OEM, app version and current screen.
     keywords = query_candidates + (state.transcript or "").split() + ([state.goal] if state.goal else [])
     recipe = find_recipe(keywords, app_package=app_pkg) if app_pkg is not None else None
     if recipe is not None and not is_candidate_compatible(
@@ -508,24 +509,9 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
         recipe_id=str(recipe.get("recipe_id") or ""),
     ):
         recipe = None
-    if recipe is not None:
-        recipe_plan = _plan_from_recipe(recipe, goal_text)
-        if recipe_plan is not None and not _plan_ends_with_nav_chrome(recipe_plan):
-            recipe_plan = _enrich_plan_why_text(recipe_plan, state.prefs.language)
-            return {
-                "plan": recipe_plan.model_dump(),
-                "plan_version": recipe_plan.plan_version,
-                "plan_ahead": True,
-                "plan_confidence": 1.0,
-                "plan_layer": "recipe",
-                "live_agent_active": False,
-                "high_level_plan": [],
-                "current_step": 0,
-                "gemini_calls": state.gemini_calls,
-            }
 
     # Layer 1.5: Crawled app map (real controls of the real app; route computed, not guessed)
-    if app_pkg is not None and goal_text and has_app_map(app_pkg):
+    if recipe is None and app_pkg is not None and goal_text and has_app_map(app_pkg):
         map_result = await plan_from_app_map(
             package=app_pkg,
             goal=goal_text,
@@ -661,16 +647,34 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
                 "gemini_calls": state.gemini_calls,
             }
 
-    keywords = (state.transcript or "").split() + ([state.goal] if state.goal else [])
-    recipe = find_recipe(keywords, app_package=app_pkg)
-    if recipe is not None and not is_candidate_compatible(
-        transcript=raw_transcript,
-        goal=raw_goal,
-        candidate_goal=str(recipe.get("goal") or recipe.get("recipe_id") or ""),
-        candidate_package=str(recipe.get("app_package") or ""),
-        recipe_id=str(recipe.get("recipe_id") or ""),
-    ):
-        recipe = None
+    # Layer 2b: the curated recipe itself, so the same goal always gives the same plan.
+    if recipe is not None:
+        recipe_plan = _plan_from_recipe(recipe, goal_text)
+        if recipe_plan is not None and not _plan_ends_with_nav_chrome(recipe_plan):
+            recipe_plan = _enrich_plan_why_text(recipe_plan, state.prefs.language)
+            return {
+                "plan": recipe_plan.model_dump(),
+                "plan_version": recipe_plan.plan_version,
+                "plan_ahead": True,
+                "plan_confidence": 1.0,
+                "plan_layer": "recipe",
+                "live_agent_active": False,
+                "high_level_plan": [],
+                "current_step": 0,
+                "gemini_calls": state.gemini_calls,
+            }
+
+    if app_pkg is None:
+        keywords = (state.transcript or "").split() + ([state.goal] if state.goal else [])
+        recipe = find_recipe(keywords, app_package=app_pkg)
+        if recipe is not None and not is_candidate_compatible(
+            transcript=raw_transcript,
+            goal=raw_goal,
+            candidate_goal=str(recipe.get("goal") or recipe.get("recipe_id") or ""),
+            candidate_package=str(recipe.get("app_package") or ""),
+            recipe_id=str(recipe.get("recipe_id") or ""),
+        ):
+            recipe = None
 
     # Layer 3 + Intent Planner:
     # Read the compact app graph summary and non-binding seed route once, then run

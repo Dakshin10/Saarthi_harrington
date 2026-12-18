@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -16,17 +15,14 @@ import 'package:saarthi/features/main/main_screen.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const hostChannel = MethodChannel('ai.saarthi/host');
-  MethodCall? capturedCall;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     appLanguage.value = AppLanguage.en;
     conversationLanguage.value = AppLanguage.en;
     ConversationController.shared.reset();
-    capturedCall = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, (call) async {
-      capturedCall = call;
       if (call.method == 'getTaskOutcomes') return <dynamic>[];
       return true;
     });
@@ -35,23 +31,6 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(hostChannel, null);
-  });
-
-  testWidgets('MainScreen lets user type a message and shows Plan & Start Guidance', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: MainScreen(accessibilityEnabled: true, familyPolling: false)),
-    );
-
-    expect(find.text('Saarthi'), findsOneWidget);
-    expect(find.text('Talk to Saarthi'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'WhatsApp font size');
-    await tester.tap(find.byIcon(Icons.send));
-    await tester.pumpAndSettle();
-
-    expect(find.text('WhatsApp font size'), findsOneWidget);
-    expect(find.text("I'll show you each step:"), findsOneWidget);
-    expect(find.text('Start Guidance'), findsOneWidget);
   });
 
   testWidgets('Start Guidance sends single-language payload over MethodChannel', (tester) async {
@@ -70,11 +49,6 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'WhatsApp font size');
     await tester.tap(find.byIcon(Icons.send));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('गाइड शुरू करें'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('गाइड शुरू करें'));
     await tester.pumpAndSettle();
 
     final startCall = calls.lastWhere((c) => c.method == 'startGuidance');
@@ -160,14 +134,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();
 
-    expect(find.text('Open Instagram'), findsOneWidget);
-    expect(find.text('Tap Profile'), findsOneWidget);
-    expect(find.text('Tap Settings and privacy'), findsOneWidget);
+    expect(find.text('Instagram settings திறக்கலாமா?'), findsOneWidget);
+    expect(find.text('Tap Profile'), findsNothing, reason: 'steps are never listed');
 
-    final startBtn = find.text('வழிகாட்டுதலைத் தொடங்கு');
-    await tester.ensureVisible(startBtn);
+    final yes = find.byKey(const Key('voice_session_choice_0'));
+    await tester.ensureVisible(yes);
     await tester.pumpAndSettle();
-    await tester.tap(startBtn);
+    await tester.tap(yes);
     await tester.pumpAndSettle();
 
     final startCall = calls.lastWhere((c) => c.method == 'startGuidance');
@@ -210,45 +183,12 @@ void main() {
     );
     expect(find.byKey(const Key('offline_plan_card_4')), findsOneWidget);
 
-    // Scroll back and tap first offline card to load its plan with Start Guidance
+    // The first quick guide starts at once.
     await tester.ensureVisible(find.byKey(const Key('offline_plan_card_0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('offline_plan_card_0')));
     await tester.pumpAndSettle();
-    expect(find.text('Start Guidance'), findsOneWidget);
-  });
-
-  testWidgets('Online listening shows visible Done tap target and stops voice input', (tester) async {
-    appLanguage.value = AppLanguage.en;
-    conversationLanguage.value = AppLanguage.en;
-    final recording = Completer<Uint8List?>();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(hostChannel, (call) async {
-      if (call.method == 'recordVoiceClip') return recording.future;
-      if (call.method == 'getTaskOutcomes') return <dynamic>[];
-      capturedCall = call;
-      if (call.method == 'stopVoiceInput' && !recording.isCompleted) recording.complete(null);
-      return true;
-    });
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MainScreen(
-          accessibilityEnabled: true,
-          familyPolling: false,
-          startListening: true,
-          connectivityChecker: () async => true,
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-
-    final doneBtn = find.byKey(const Key('voice_done_button'));
-    expect(doneBtn, findsOneWidget);
-    await tester.tap(doneBtn);
-    await tester.pumpAndSettle();
-
-    expect(capturedCall?.method, 'stopVoiceInput');
-    expect(doneBtn, findsNothing);
+    expect(calls.any((c) => c.method == 'startGuidance' || c.method == 'launchPackage'), isTrue);
   });
 
   test('SaarthiBackendApi.parseEventResponse parses grounded high_level_plan without exposing URLs', () {
@@ -277,36 +217,6 @@ void main() {
     expect(parsed.steps.length, 3);
     expect(parsed.steps[0].caption, 'Open Chrome');
     expect(parsed.steps[2].caption, 'Tap Accessibility');
-  });
-
-  testWidgets('Plan & Confirm card supports Cancel button', (tester) async {
-    appLanguage.value = AppLanguage.en;
-    conversationLanguage.value = AppLanguage.en;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MainScreen(
-          accessibilityEnabled: true,
-          familyPolling: false,
-          connectivityChecker: () async => true,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField), 'Increase WhatsApp font size');
-    await tester.tap(find.byIcon(Icons.send));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Start Guidance'), findsOneWidget);
-    expect(find.text('Cancel'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Start Guidance'), findsNothing);
-    expect(find.textContaining('cancelled'), findsOneWidget);
   });
 
   test('SaarthiBackendApi.inferAppPackage maps common apps to Android packages', () {
@@ -468,7 +378,6 @@ void main() {
     expect(cmd.length, 1);
     expect((cmd.single.arguments as Map)['text'], 'show me again');
     expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
-    expect(calls.where((c) => c.method == 'showPreparingGuide'), isEmpty);
   });
 
   testWidgets('Long requests are never offered as control commands', (tester) async {

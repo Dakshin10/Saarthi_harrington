@@ -22,6 +22,7 @@ from app.agent.nodes.plan import _resolve_installed_package
 from app.agent.nodes.recover import recover_node
 from app.agent.nodes.verify import verify_node
 from app.agent.prompts.messages import get_message
+from app.agent.request_context import make_previous_task, seed_turns
 from app.agent.schemas import (
     AskDirective,
     ConfirmIntentDirective,
@@ -98,6 +99,10 @@ class CreateSessionRequest(BaseModel):
     oem_family: str | None = None
     os_skin: str | None = None
     os_build: str | None = None
+    # Her last requests in this conversation (never medicine ones) and the task they led to.
+    recent_requests: list[str] = Field(default_factory=list, max_length=5)
+    previous_goal: str | None = Field(default=None, max_length=300)
+    previous_app: str | None = Field(default=None, max_length=120)
 
 
 def caption_script_for(language: str) -> str:
@@ -533,6 +538,11 @@ async def create_session(
                 os_skin=body.os_skin if body else None,
                 os_build=body.os_build if body else None,
                 ui_locale=init_locale,
+                turns=seed_turns(body.recent_requests if body else None),
+                previous_task=make_previous_task(
+                    body.previous_app if body else None,
+                    body.previous_goal if body else None,
+                ),
             ),
         )
     log.info("session_created", session_id=session_id, install_id=install_id)

@@ -6,13 +6,13 @@ import 'package:saarthi/companion/med/medicines_screen.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/saarthi_fonts.dart';
-import 'package:saarthi/features/confirm/confirm_card.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
-import 'package:saarthi/features/listening/listening_view.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/onboarding/onboarding_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/voice_screens.dart';
 
 /// U19: TalkBack readiness. Every consolidated screen, in all 6 languages, light and dark,
 /// meets Flutter's Android accessibility guidelines: 48 dp tap targets, a spoken label on
@@ -30,23 +30,11 @@ Future<void> _loadFonts() async {
 final _screens = <String, Widget Function(AppLanguage lang)>{
   'main_ready': (_) => const MainScreen(accessibilityEnabled: true, familyPolling: false),
   'main_setup_needed': (_) => const MainScreen(accessibilityEnabled: false, familyPolling: false),
-  'inline_confirm': (lang) => Scaffold(
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: ConfirmCard(
-            lang: lang,
-            taskText: 'Send a WhatsApp message',
-            onYes: () {},
-            onNo: () {},
-            listenForAnswer: () async => null,
-          ),
-        ),
-      ),
   'medicines': (_) => MedicinesScreen(load: () async => const []),
   'settings': (_) => PreferencesScreen(onSmartSightConsent: (_) async {}),
-  'listening': (lang) => Scaffold(
-        body: ListeningView(lang: lang, level: ValueNotifier(0.4), transcribing: false, onCancel: () {}, onDone: () {}),
-      ),
+  'voice_listening': voiceListening,
+  'voice_confirming': voiceConfirming,
+  'voice_offline': voiceOfflineScreen,
   'onboarding': (_) => const OnboardingScreen(),
   'onboarding_consent': (_) => const OnboardingScreen(initialStep: 6),
 };

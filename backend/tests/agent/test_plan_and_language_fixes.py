@@ -121,7 +121,11 @@ async def test_two_whatsapp_font_phrasings_produce_same_recipe_plan() -> None:
             app="WhatsApp",
             goal="increase font size",
         )
-        with patch("app.agent.nodes.plan.plan_from_app_map", new=AsyncMock()) as mock_map:
+        with (
+            patch("app.agent.nodes.plan.search_task_memory", new=AsyncMock(return_value=[])),
+            patch("app.agent.nodes.plan.plan_from_nav_kb", new=AsyncMock(return_value=None)),
+            patch("app.agent.nodes.plan.plan_from_app_map", new=AsyncMock()) as mock_map,
+        ):
             out = await plan_node(state)
             mock_map.assert_not_awaited()
         assert out["plan_layer"] == "recipe"

@@ -14,20 +14,20 @@ import '../../core/design_tokens.dart';
 import '../../core/saarthi_bridge.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/settings_store.dart';
+import '../../core/speech_to_text.dart';
 import '../../core/starter_curriculum.dart';
 import '../../core/user_profile.dart';
 import '../confirm/confirm_policy.dart';
 import '../conversation/conversation_controller.dart';
-import '../conversation/conversation_view.dart';
 import '../conversation/voice_screen_router.dart';
 import '../language/language_picker.dart';
-import '../listening/listening_view.dart';
 import '../preferences/preferences_screen.dart';
+import '../voice_session/voice_session_screen.dart';
 import 'main_header_widgets.dart';
 
 /// Main (Talk) screen — the single primary screen for the elder.
-/// Combines voice/text input, persistent conversation, inline confirmation,
-/// and direct cards for Medicines and Family plus Settings in the AppBar.
+/// Holds the mic, the text field and cards for Medicines and Family, plus Settings in the AppBar.
+/// Every request, spoken or typed, is handled on the full-screen [VoiceSessionScreen].
 class MainScreen extends StatefulWidget {
   const MainScreen({
     super.key,
@@ -45,7 +45,7 @@ class MainScreen extends StatefulWidget {
     this.medIntercept = true,
     this.familyPolling = true,
     this.familyConnected,
-    this.listenForConfirmOverride,
+    this.speechToText,
   });
 
   final bool? accessibilityEnabled;
@@ -62,7 +62,7 @@ class MainScreen extends StatefulWidget {
   final bool medIntercept;
   final bool familyPolling;
   final bool? familyConnected;
-  final Future<String?> Function()? listenForConfirmOverride;
+  final SpeechToText? speechToText;
 
   @override
   State<MainScreen> createState() => MainScreenState();
@@ -83,7 +83,6 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initController();
-    _controller.addListener(_onControllerChanged);
     _controller.prewarm();
     _familyHost = FamilySessionHost(
       contextProvider: _currentContext,
@@ -108,7 +107,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         confirmPolicy: widget.confirmPolicy,
         memoryIntercept: widget.memoryIntercept,
         medIntercept: widget.medIntercept,
-        listenForConfirmOverride: widget.listenForConfirmOverride,
+        speechToText: widget.speechToText,
       );
       _ownsController = true;
     } else {
@@ -127,13 +126,9 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       widget.confirmPolicy != const ConfirmPolicy() ||
       !widget.memoryIntercept ||
       !widget.medIntercept ||
-      widget.listenForConfirmOverride != null;
+      widget.speechToText != null;
 
   BuildContext? _currentContext() => mounted ? context : null;
-
-  void _onControllerChanged() {
-    if (mounted) setState(() {});
-  }
 
   @override
   void didChangeDependencies() {
@@ -143,7 +138,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     final args = ModalRoute.of(context)?.settings.arguments;
     if (args is String && args.trim().isNotEmpty && (widget.initialPrompt?.trim().isEmpty ?? true)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _controller.sendMessage(args);
+        if (mounted) unawaited(_openVoice(text: args));
       });
     }
   }
@@ -155,17 +150,14 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (widget.initialPrompt != null && widget.initialPrompt!.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          _controller.sendMessage(
-            widget.initialPrompt!,
-            taskId: widget.curriculumTaskId,
-            taskTitle: widget.curriculumTaskTitle,
-          );
+          _controller.setTask(taskId: widget.curriculumTaskId, taskTitle: widget.curriculumTaskTitle);
+          unawaited(_openVoice(text: widget.initialPrompt, keepTask: true));
         }
       });
     }
     if (widget.startListening) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _controller.startVoiceOrOffline();
+        if (mounted) unawaited(_openVoice());
       });
     }
   }
@@ -178,14 +170,13 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Future<void> _runFamilyLesson(CurriculumTask task) async {
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
-    final lang = conversationLanguage.value;
-    await _controller.sendMessage(task.promptFor(lang), curriculumTask: task);
+    _controller.setTask(task: task);
+    unawaited(_openVoice(text: task.promptFor(conversationLanguage.value), keepTask: true));
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _controller.removeListener(_onControllerChanged);
     _controller.detachHost(_currentContext);
     if (_ownsController) _controller.dispose();
     _familyHost?.dispose();
@@ -207,7 +198,21 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Future<void> _startPendingRequest() async {
     final request = await SaarthiBridge.takePendingRequest();
     if (!mounted || request == null || request.trim().isEmpty) return;
-    await _controller.sendMessage(request, fromVoice: true);
+    unawaited(_openVoice(text: request, fromVoice: true));
+  }
+
+  /// The one way into the voice screen. Without [text] it listens at once; with [text] it answers
+  /// that request. An open voice screen takes the request instead of a second copy opening.
+  Future<void> _openVoice({String? text, bool fromVoice = false, bool keepTask = false}) async {
+    if (!keepTask) _controller.setTask();
+    final voice = _controller.voice;
+    final request = text?.trim() ?? '';
+    final alreadyOpen = voice.isOpen;
+    if (!alreadyOpen) voice.open(listen: request.isEmpty, typed: request.isNotEmpty && !fromVoice);
+    if (request.isNotEmpty) voice.submit(request, fromVoice: fromVoice);
+    if (alreadyOpen) return;
+    await Navigator.of(context).push(voiceSessionRoute(_controller));
+    if (mounted) voice.takeAfterClose()?.call();
   }
 
   Future<void> _refreshPermissions() async {
@@ -275,7 +280,8 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     final text = raw.trim();
     if (text.isEmpty) return;
     _textController.clear();
-    _controller.sendMessage(text);
+    FocusScope.of(context).unfocus();
+    unawaited(_openVoice(text: text));
   }
 
   @override
@@ -283,20 +289,6 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: appLanguage,
       builder: (context, lang, _) {
-        final state = _controller.state;
-        if (state.listening) {
-          return Scaffold(
-            body: ListeningView(
-              lang: lang,
-              level: SaarthiBridge.voiceLevel,
-              partial: SaarthiBridge.voicePartial,
-              transcribing: state.transcribing,
-              onDone: _controller.stopListening,
-              onCancel: _controller.cancelListening,
-            ),
-          );
-        }
-
         final p = SaarthiPalette.of(context);
         final needsSetup = !_a11yEnabled || !_overlayEnabled;
         final hour = (widget.now ?? DateTime.now)().hour;
@@ -383,7 +375,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                               kn: 'ಒತ್ತಿ ಮಾತನಾಡಿ',
                               te: 'నొక్కి మాట్లాడండి',
                               ml: 'ടാപ്പ് ചെയ്ത് സംസാരിക്കൂ'),
-                          onTap: _controller.startVoiceOrOffline,
+                          onTap: () => unawaited(_openVoice()),
                         ),
                         const SizedBox(height: SaarthiSpace.md),
                         Row(
@@ -425,9 +417,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                             ),
                           ],
                         ),
-                        const SizedBox(height: SaarthiSpace.md),
-                        ConversationView(controller: _controller, lang: lang),
-                        const SizedBox(height: SaarthiSpace.sm),
+                        const SizedBox(height: SaarthiSpace.md + SaarthiSpace.sm),
                         ValueListenableBuilder<bool>(
                           valueListenable: CompanionBridge.familyConnected,
                           builder: (context, connected, _) => MainDestinationCards(

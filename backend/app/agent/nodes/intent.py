@@ -27,6 +27,11 @@ from app.agent.prompts.scam_guard import assess_scam_text_with_llm
 from app.agent.prompts.system_v1 import SYSTEM_PROMPT_V1
 from app.agent.prompts.transcript_redact import mask_spoken_pii
 from app.agent.recent_turns import recent_turns_block
+from app.agent.request_context import (
+    match_pending_choice,
+    previous_task_block,
+    settle_request,
+)
 from app.agent.schemas import AskDirective, EndDirective, GuideStepDirective, Plan, SpeakDirective
 from app.agent.spoken_language import language_label
 from app.agent.state import SessionState
@@ -357,6 +362,35 @@ _CLEARED_PLAN: dict[str, Any] = {
 
 
 async def intent_node(state: SessionState) -> dict[str, Any]:
+    """Classify the utterance and carry the request context over to the next one."""
+    choice = match_pending_choice(state)
+    update = _start_choice(state, choice) if choice else await _classify_intent(state)
+    return settle_request(state, update)
+
+
+def _start_choice(state: SessionState, choice: dict[str, str]) -> dict[str, Any]:
+    """She picked one of the offered buttons: start exactly that, without another question."""
+    return {
+        "intent_class": "task",
+        "app": choice.get("app") or None,
+        "goal": choice.get("goal") or state.goal,
+        "directive": None,
+        "needs_confirmation": False,
+        "understood_text": None,
+        "plan": None,
+        "high_level_plan": [],
+        "grounding_source_urls": [],
+        "live_agent_active": False,
+        "nav_destination_id": None,
+        "plan_ahead": False,
+        "current_step": 0,
+        "failures_this_step": 0,
+        "steps_done": [],
+        "turns": [*state.turns[-5:], {"role": "user", "text": state.transcript or ""}],
+    }
+
+
+async def _classify_intent(state: SessionState) -> dict[str, Any]:
     """
     Classify user utterance into one of the 6 intent classes.
 
@@ -620,6 +654,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
     prompt = (
         f"{apps_block}"
         f"{prior_ctx}"
+        f"{previous_task_block(state.previous_task)}"
         f"{recent_turns_block(state.turns)}"
         f"User language: {language_label(state.prefs.language)}\n"
         f"Utterance: {masked_transcript}\n"
@@ -643,7 +678,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
         symptom = lookup_symptom_intent(
             transcript,
             language=lang,
-            previous_task=getattr(state, "previous_task", None),
+            previous_task=state.previous_task,
         )
         if symptom is not None:
             decision = decide_understanding(
@@ -667,6 +702,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                     "needs_confirmation": decision.needs_confirmation,
                     "understood_text": decision.prompt_caption,
                     "intent_confidence": symptom.confidence,
+                    "pending_choices": decision.choices,
                     "directive": AskDirective(
                         speech_text=decision.prompt_speech or "",
                         caption_text=decision.prompt_caption or "",
@@ -911,6 +947,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                 "needs_confirmation": decision.needs_confirmation,
                 "understood_text": decision.prompt_caption,
                 "intent_confidence": intent_confidence,
+                "pending_choices": decision.choices,
                 "directive": AskDirective(
                     speech_text=decision.prompt_speech or "",
                     caption_text=decision.prompt_caption or "",

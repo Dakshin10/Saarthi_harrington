@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../companion/family/family_link_api.dart';
 import 'app_language.dart';
+import 'conversation_context.dart';
 import 'conversation_language.dart';
 import 'saarthi_bridge.dart';
 
@@ -306,6 +307,16 @@ class SaarthiBackendApi {
     } catch (_) {
       // Best-effort warmup; offline handler resolves installed apps cleanly.
     }
+  }
+
+  /// The user's last requests and the task they led to, so "bigger" works in the next session too.
+  ConversationContext _context = const ConversationContext();
+
+  /// The conversation is over: the next request starts with no history.
+  void clearConversationContext() {
+    if (_context.isEmpty) return;
+    _context = const ConversationContext();
+    _sessionHasTask = true;
   }
 
   void clearCooldown() {
@@ -636,6 +647,7 @@ class SaarthiBackendApi {
             if (parsed.steps.isNotEmpty || parsed.isLiveAgent) {
               _sessionHasTask = true;
             }
+            _context = _context.after(message, plan: parsed, now: DateTime.now());
             final pkg = parsed.appPackage;
             if (pkg != null && pkg.isNotEmpty) {
               unawaited(SaarthiBridge.syncMemoryPack(pkg));
@@ -1544,6 +1556,7 @@ class SaarthiBackendApi {
                 'oem_family': oemFamily,
               if (osSkin != null && osSkin.isNotEmpty) 'os_skin': osSkin,
               if (osBuild != null && osBuild.isNotEmpty) 'os_build': osBuild,
+              ..._context.toJson(DateTime.now()),
             }),
           )
           .timeout(timeout);
@@ -1626,6 +1639,7 @@ class SaarthiBackendApi {
                   'oem_family': oemFamily,
                 if (osSkin != null && osSkin.isNotEmpty) 'os_skin': osSkin,
                 if (osBuild != null && osBuild.isNotEmpty) 'os_build': osBuild,
+                ..._context.toJson(DateTime.now()),
               }),
             )
             .timeout(_probeTimeout);

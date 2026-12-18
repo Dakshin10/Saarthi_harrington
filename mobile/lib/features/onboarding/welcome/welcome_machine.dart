@@ -225,13 +225,150 @@ class WelcomeMachine {
       s.copyWith(draft: change(s.draft));
 }
 
-/// Tidies a heard or typed name: drops "my name is", punctuation and extra spaces.
+/// Tidies a heard or typed name: keeps what follows the last intro cue ("call me", "my name is"),
+/// drops greetings, polite fillers, punctuation and extra spaces, and collapses duplicated phrases.
 String cleanName(String raw) {
   var t = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
-  t = t.replaceFirst(RegExp(r"^(my name is|my name's|i am|i'm|call me|this is|it's|it is)\s+", caseSensitive: false), '');
-  t = t.replaceAll(RegExp(r'[.,!?;:"“”।॥]+'), '').trim();
+  final cue = RegExp(
+    r"(?:^|[\s,.;:!?]+)(?:(?:you\s+can\s+|please\s+|just\s+|people\s+|everyone\s+)?call\s+me|my\s+name\s+is|my\s+name's|i\s+am|i'm|this\s+is|it's|it\s+is)\s+",
+    caseSensitive: false,
+  );
+  final matches = cue.allMatches(t).toList();
+  if (matches.isNotEmpty) {
+    final tail = t.substring(matches.last.end).trim();
+    if (tail.isNotEmpty) t = tail;
+  }
+  t = t.replaceAll(RegExp(r'[.,!?;:"“”।॥]+'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final noGreeting = t.replaceFirst(RegExp(r'^(?:hello|hi|hey)(?:\s+saarthi)?\s+', caseSensitive: false), '').trim();
+  if (noGreeting.isNotEmpty) t = noGreeting;
+  final noFiller = t.replaceFirst(RegExp(r'\s+(?:please|thank\s+you|thanks)$', caseSensitive: false), '').trim();
+  if (noFiller.isNotEmpty) t = noFiller;
+  final words = t.isEmpty ? const <String>[] : t.split(' ');
+  if (words.length >= 2 && words.length.isEven) {
+    final half = words.length ~/ 2;
+    var same = true;
+    for (var i = 0; i < half; i++) {
+      if (words[i].toLowerCase() != words[i + half].toLowerCase()) {
+        same = false;
+        break;
+      }
+    }
+    if (same) t = words.sublist(0, half).join(' ');
+  }
   if (t.length > kMaxNameLength) t = t.substring(0, kMaxNameLength).trim();
   return t;
+}
+
+/// Parses a spoken age from digits (including Indic Unicode digits) or English number words.
+/// Returns the last valid age in [UserProfile.minAge]..[UserProfile.maxAge], or null if none.
+int? parseSpokenAge(String raw) {
+  final normalized = _normalizeIndicDigits(raw);
+  int? lastValid;
+  for (final m in RegExp(r'\d+').allMatches(normalized)) {
+    final parsed = UserProfileStore.parseAge(m.group(0)!);
+    if (parsed != null) lastValid = parsed;
+  }
+  if (lastValid != null) return lastValid;
+
+  final tokens = normalized
+      .toLowerCase()
+      .replaceAll('-', ' ')
+      .replaceAll(RegExp(r'[^a-z\s]'), ' ')
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .toList();
+
+  const units = <String, int>{
+    'one': 1,
+    'two': 2,
+    'three': 3,
+    'four': 4,
+    'five': 5,
+    'six': 6,
+    'seven': 7,
+    'eight': 8,
+    'nine': 9,
+    'ten': 10,
+    'eleven': 11,
+    'twelve': 12,
+    'thirteen': 13,
+    'fourteen': 14,
+    'fifteen': 15,
+    'sixteen': 16,
+    'seventeen': 17,
+    'eighteen': 18,
+    'nineteen': 19,
+  };
+  const tens = <String, int>{
+    'twenty': 20,
+    'thirty': 30,
+    'forty': 40,
+    'fifty': 50,
+    'sixty': 60,
+    'seventy': 70,
+    'eighty': 80,
+    'ninety': 90,
+  };
+
+  int? current;
+  void flush() {
+    if (current != null && current! >= UserProfile.minAge && current! <= UserProfile.maxAge) {
+      lastValid = current;
+    }
+    current = null;
+  }
+
+  for (var i = 0; i < tokens.length; i++) {
+    final w = tokens[i];
+    if (w == 'a' && i + 1 < tokens.length && tokens[i + 1] == 'hundred') {
+      flush();
+      current = 1;
+      continue;
+    }
+    final u = units[w];
+    if (u != null) {
+      current = (current ?? 0) + u;
+      continue;
+    }
+    final tVal = tens[w];
+    if (tVal != null) {
+      current = (current ?? 0) + tVal;
+      continue;
+    }
+    if (w == 'hundred') {
+      current = (current == null || current == 0) ? 100 : current! * 100;
+      continue;
+    }
+    if (w == 'and' && current != null) {
+      continue;
+    }
+    flush();
+  }
+  flush();
+  return lastValid;
+}
+
+String _normalizeIndicDigits(String input) {
+  const zeroCodePoints = [
+    0x0966, // Devanagari
+    0x0BE6, // Tamil
+    0x0C66, // Telugu
+    0x0CE6, // Kannada
+    0x0D66, // Malayalam
+  ];
+  final sb = StringBuffer();
+  for (final r in input.runes) {
+    var mapped = r;
+    for (final zero in zeroCodePoints) {
+      if (r >= zero && r <= zero + 9) {
+        mapped = 0x30 + (r - zero);
+        break;
+      }
+    }
+    sb.writeCharCode(mapped);
+  }
+  return sb.toString();
 }
 
 /// SharedPreferences keys for the welcome flow.

@@ -23,6 +23,9 @@ abstract class WelcomeVoice {
   /// Speaks [text] and completes when playback has finished (never throws).
   Future<void> say(String text, AppLanguage lang);
 
+  /// Stops any active or pending speech playback.
+  Future<void> stopSpeaking();
+
   /// Asks for the microphone only now, then records one utterance and transcribes it.
   Future<HeardName> listenForName(AppLanguage lang);
 
@@ -36,6 +39,7 @@ class LiveWelcomeVoice implements WelcomeVoice {
   const LiveWelcomeVoice();
 
   static const _voicePrepTimeout = Duration(seconds: 3);
+  static int _speakGen = 0;
 
   Future<void> _prepare(AppLanguage lang) async {
     try {
@@ -47,12 +51,22 @@ class LiveWelcomeVoice implements WelcomeVoice {
 
   @override
   Future<void> say(String text, AppLanguage lang) async {
+    final gen = ++_speakGen;
     await _prepare(lang);
+    if (gen != _speakGen) return;
     await SaarthiBridge.speakAndWait(text, lang.code);
   }
 
   @override
+  Future<void> stopSpeaking() {
+    _speakGen++;
+    return SaarthiBridge.stopSpeaking();
+  }
+
+  @override
   Future<HeardName> listenForName(AppLanguage lang) async {
+    _speakGen++;
+    await SaarthiBridge.stopSpeaking();
     try {
       if (!(await Permission.microphone.request()).isGranted) return const HeardName(HeardKind.micDenied);
     } catch (_) {

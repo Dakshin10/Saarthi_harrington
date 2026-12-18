@@ -215,21 +215,6 @@ class SaarthiHostApiImpl(
                         }
                     }
                 }
-                "showPreparingGuide" -> {
-                    val caption = call.argument<String>("caption") ?: "Preparing guide..."
-                    val language = call.argument<String>("language") ?: "en"
-                    val svc = SaarthiAccessibilityService.instance
-                    if (svc != null) {
-                        svc.showPreparingBanner(caption = caption, lang = language)
-                        result.success(true)
-                    } else {
-                        result.success(false)
-                    }
-                }
-                "hidePreparingGuide" -> {
-                    SaarthiAccessibilityService.instance?.hidePreparingBanner()
-                    result.success(true)
-                }
                 "stopGuidance" -> {
                     // B-04: end the guide explicitly; stopping the service alone no longer does.
                     SaarthiAccessibilityService.instance?.stopGuidance()
@@ -582,6 +567,10 @@ class SaarthiHostApiImpl(
                     val audio = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
                     result.success(audio.isMusicActive)
                 }
+                "stopSpeaking" -> {
+                    ttsSpeaker.stop()
+                    result.success(true)
+                }
                 "stopVoiceInput" -> {
                     activeRecorder?.requestStop()
                     deviceStt.cancel()
@@ -641,6 +630,12 @@ class SaarthiHostApiImpl(
                     SaarthiAccessibilityService.instance?.setVoiceUiState(AssistantUiState.LISTENING)
                     Thread {
                         val wav = runCatching { recorder.recordUtterance() }.getOrNull()
+                        // Recording has ended: clear mic state immediately before waiting on network finalization.
+                        mainHandler.post {
+                            if (activeRecorder === recorder) activeRecorder = null
+                            channel?.invokeMethod("onVoiceLevel", 0.0)
+                            SaarthiAccessibilityService.instance?.setVoiceUiState(AssistantUiState.COLLAPSED)
+                        }
                         val out: Map<String, Any?>? = if (wav == null) {
                             streamer?.cancel()
                             null
@@ -653,10 +648,7 @@ class SaarthiHostApiImpl(
                             }
                         }
                         mainHandler.post {
-                            if (activeRecorder === recorder) activeRecorder = null
-                            channel?.invokeMethod("onVoiceLevel", 0.0)
                             channel?.invokeMethod("onVoicePartial", "")
-                            SaarthiAccessibilityService.instance?.setVoiceUiState(AssistantUiState.COLLAPSED)
                             result.success(out)
                         }
                     }.apply { name = "saarthi-voice-listen" }.start()
@@ -676,7 +668,8 @@ class SaarthiHostApiImpl(
                             "ml" -> Locale("ml", "IN")
                             else -> Locale("en", "IN")
                         }
-                        ttsSpeaker.speak(text, loc)
+                        if (call.argument<Boolean>("deviceOnly") == true) ttsSpeaker.speakOnDevice(text, loc)
+                        else ttsSpeaker.speak(text, loc)
                         val startedAt = android.os.SystemClock.uptimeMillis()
                         val poll = object : Runnable {
                             override fun run() {

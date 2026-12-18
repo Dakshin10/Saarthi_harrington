@@ -43,6 +43,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
 
   bool _typing = false;
   String? _nameError;
+  String? _ageError;
   bool _ageInvalid = false;
   bool _previewPlayed = false;
   final TextEditingController _nameCtrl = TextEditingController();
@@ -60,6 +61,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _epoch++;
     if (_activity == VoiceActivity.listening) unawaited(widget.voice.stopListening());
+    if (_activity == VoiceActivity.speaking) unawaited(widget.voice.stopSpeaking());
     _nameCtrl.dispose();
     _ageCtrl.dispose();
     super.dispose();
@@ -74,8 +76,10 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
   void _interrupt() {
     if (_activity == VoiceActivity.idle) return;
     final wasListening = _activity == VoiceActivity.listening;
+    final wasSpeaking = _activity == VoiceActivity.speaking;
     _epoch++;
     if (wasListening) unawaited(widget.voice.stopListening());
+    if (wasSpeaking) unawaited(widget.voice.stopSpeaking());
     if (mounted) setState(() => _activity = VoiceActivity.idle);
   }
 
@@ -111,7 +115,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
 
   // --- Transitions ---
 
-  void _go(WelcomeState next, {bool typing = false, String? prefill}) {
+  void _go(WelcomeState next, {bool typing = false, String? prefill, bool speak = true}) {
     if (identical(next, _s)) return;
     _interrupt();
     _epoch++;
@@ -120,13 +124,14 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
       _s = next;
       _typing = typing;
       _nameError = null;
+      _ageError = null;
       _ageInvalid = false;
       if (prefill != null) _nameCtrl.text = prefill;
     });
     unawaited(WelcomeStore.saveProgress(next));
     if (stageChanged) {
       _prepareStage();
-      _speakPrompt();
+      if (speak) _speakPrompt();
     }
   }
 
@@ -167,7 +172,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
 
   Future<void> _onMic() async {
     if (_activity == VoiceActivity.listening) {
-      _interrupt();
+      unawaited(widget.voice.stopListening());
       return;
     }
     if (_activity == VoiceActivity.speaking) return;
@@ -214,11 +219,12 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
 
   void _editHeard() {
     final heard = _s.draft.heardName ?? _s.draft.name;
-    _go(WelcomeMachine.back(_s), typing: true, prefill: heard);
+    _go(WelcomeMachine.back(_s), typing: true, prefill: heard, speak: false);
   }
 
   void _sayAgain() {
-    _go(WelcomeMachine.back(_s));
+    _go(WelcomeMachine.back(_s), speak: false);
+    unawaited(_onMic());
   }
 
   void _confirmName() {
@@ -248,6 +254,54 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
     await WelcomeStore.applyVoice(voice: _s.draft.voice, pace: pace);
     _previewPlayed = true;
     unawaited(_say(WelcomeCopy.speedSample.of(_spoken)));
+  }
+
+  Future<void> _onAgeMic() async {
+    if (_activity == VoiceActivity.listening) {
+      unawaited(widget.voice.stopListening());
+      return;
+    }
+    if (_activity == VoiceActivity.speaking) return;
+    final epoch = ++_epoch;
+    setState(() {
+      _activity = VoiceActivity.listening;
+      _ageError = null;
+      _ageInvalid = false;
+    });
+    HeardName heard;
+    try {
+      heard = await widget.voice.listenForName(_spoken);
+    } catch (_) {
+      heard = const HeardName(HeardKind.nothing);
+    }
+    if (!mounted || epoch != _epoch) return;
+    setState(() => _activity = VoiceActivity.idle);
+    switch (heard.kind) {
+      case HeardKind.micDenied:
+        setState(() => _ageError = WelcomeCopy.micDeniedAge.of(_display));
+      case HeardKind.nothing:
+        setState(() => _ageError = WelcomeCopy.ageNotHeard.of(_display));
+        unawaited(_say(WelcomeCopy.ageNotHeard.of(_spoken)));
+      case HeardKind.text:
+        final age = parseSpokenAge(heard.text);
+        if (age != null) {
+          final text = '$age';
+          _ageCtrl.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          final updated = WelcomeMachine.update(_s, (d) => d.copyWith(age: age));
+          setState(() {
+            _s = updated;
+            _ageInvalid = false;
+            _ageError = null;
+          });
+          unawaited(WelcomeStore.saveProgress(updated));
+        } else {
+          setState(() => _ageError = WelcomeCopy.ageNotHeard.of(_display));
+          unawaited(_say(WelcomeCopy.ageNotHeard.of(_spoken)));
+        }
+    }
   }
 
   void _submitAge() {
@@ -436,7 +490,16 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
           onEdit: _editHeard,
           onAgain: _sayAgain,
         ),
-      WelcomeStage.age => AgeStep(lang: lang, controller: _ageCtrl, invalid: _ageInvalid, onSubmit: _submitAge),
+      WelcomeStage.age => AgeStep(
+          lang: lang,
+          controller: _ageCtrl,
+          invalid: _ageInvalid,
+          onSubmit: _submitAge,
+          listening: _activity == VoiceActivity.listening,
+          speaking: _activity == VoiceActivity.speaking,
+          voiceError: _ageError,
+          onMic: _onAgeMic,
+        ),
       WelcomeStage.voice => VoiceStep(lang: lang, voice: d.voice, onPick: _pickVoice),
       WelcomeStage.speed => SpeedStep(lang: lang, pace: d.pace, onPick: _pickPace),
       WelcomeStage.uiLanguage => UiLanguageStep(

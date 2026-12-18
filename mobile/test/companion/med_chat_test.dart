@@ -71,7 +71,8 @@ void main() {
         }),
       );
 
-  Future<void> say(WidgetTester tester, String text) async {
+  /// [settle] is false when a dialog opens over the voice screen: its orb keeps pulsing.
+  Future<void> say(WidgetTester tester, String text, {bool settle = true}) async {
     await tester.pumpWidget(
       MaterialApp(
         home: MainScreen(
@@ -87,7 +88,13 @@ void main() {
     sentFrom = backendBodies.length;
     await tester.enterText(find.byType(TextField), text);
     await tester.tap(find.byIcon(Icons.send));
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+      return;
+    }
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
   }
 
   testWidgets('red flag: confirmation first, dial only on tap, nothing sent to the backend', (tester) async {
@@ -140,7 +147,7 @@ void main() {
 
   testWidgets('medical question is declined with a family call offer', (tester) async {
     route = {'kind': 'decline', 'text': "I can't answer medical questions. Shall I call Karthik?", 'offerFamily': true, 'family': 'Karthik'};
-    await say(tester, 'Can I take two tablets?');
+    await say(tester, 'Can I take two tablets?', settle: false);
     expect(find.byKey(const Key('med_decline_dialog')), findsOneWidget);
     await tester.tap(find.byKey(const Key('med_decline_no')));
     await tester.pumpAndSettle();

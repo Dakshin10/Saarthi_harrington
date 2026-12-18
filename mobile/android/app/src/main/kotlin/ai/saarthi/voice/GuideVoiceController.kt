@@ -14,11 +14,16 @@ import kotlinx.coroutines.launch
  * The Talk button during a guide (SPEECH_CONVERSATION_PROMPT, step 2): record one utterance,
  * route it ([UtteranceRouter]), answer by voice, then say the current step again.
  * Guide-only: nothing here taps or acts for the user. Medicine questions are answered on the
- * phone. The mic opens only on a tap, or for 5 s after Saarthi asked something.
+ * phone. The mic opens only on a tap, or for 5 s after Saarthi asked or answered something.
+ * After a finished guide it asks once "Anything else?" ([onGuideCompleted]).
  * All public calls and callbacks run on the main thread.
  */
 class GuideVoiceController(
     private val host: GuideHost,
+    private val mic: GuideMic = RecorderGuideMic(),
+    private val later: (delayMs: Long, run: () -> Unit) -> Unit = onMainThread(),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+    private val speechStartGraceMs: Long = SPEAK_START_GRACE_MS,
     private val medRoute: (text: String, lang: String) -> Map<*, *>?,
 ) {
     /** What the accessibility service provides. Kept small so the service does not grow. */
@@ -49,20 +54,28 @@ class GuideVoiceController(
 
     data class AskReply(val text: String, val resume: Boolean)
 
-    private val main = Handler(Looper.getMainLooper())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var recorder: VoiceClipRecorder? = null
     private var pendingSwitch: String? = null
     private var medFollowUpOpen = false
     private var lastMed: Map<*, *>? = null
 
+    /** The open answer window follows an answer: say the step again if nothing more is asked. */
+    private var repeatStepAfterWindow = false
+
+    /** The goal was verified: there is no step to go back to. */
+    private var guideDone = false
+
+    /** Raised by [reset], so words recorded for an ended guide are dropped. */
+    private var micTurn = 0
+
+    /** Raised per spoken line, so only the latest one is waited for. */
+    private var speechTurn = 0
+
     private val engine = ConversationTurnEngine(
         effects = object : ConversationTurnEngine.Effects {
             override fun startListening(noSpeechTimeoutMs: Long) = record(noSpeechTimeoutMs)
-            override fun stopListening() { recorder?.requestStop() }
+            override fun stopListening() = mic.stop()
             override fun stopSpeaking() = host.stopSpeaking()
             override fun sayNotUnderstood() = reply(GuideVoiceLines.notUnderstood(host.language), expectsAnswer = false, resumeStep = true)
-
         },
         mediaPlaying = host::isMediaPlaying,
         keepListeningAfterQuestion = host::keepListeningAfterQuestion,
@@ -78,9 +91,45 @@ class GuideVoiceController(
 
     fun onTalkTapped() = engine.onTap()
 
-    /** Guide ended or was paused: close the mic and forget any open question. */
+    /** Talking with the user after the guide: the celebration must not close yet. */
+    val busyAfterGuide: Boolean
+        get() = guideDone && engine.state.value != ConversationTurnEngine.State.IDLE
+
+    /**
+     * The goal was verified and the celebration line is being spoken: ask once "Anything else?".
+     * Not for an unverified end or a sensitive screen (the caller checks), nor while media plays
+     * or with "Keep the conversation going" off.
+     */
+    fun onGuideCompleted() {
+        guideDone = true
+        repeatStepAfterWindow = false
+        when (engine.state.value) {
+            // The user is already talking: their words are handled as usual.
+            ConversationTurnEngine.State.LISTENING,
+            ConversationTurnEngine.State.ANSWER_WINDOW,
+            ConversationTurnEngine.State.THINKING,
+            -> return
+            ConversationTurnEngine.State.IDLE, ConversationTurnEngine.State.SPEAKING -> Unit
+        }
+        pendingSwitch = null
+        medFollowUpOpen = false
+        engine.onReplyStarted()
+        whenQuiet {
+            if (host.keepListeningAfterQuestion() && !host.isMediaPlaying()) {
+                reply(GuideVoiceLines.anythingElse(host.language), expectsAnswer = true, resumeStep = false)
+            } else {
+                engine.onReplyFinished(expectsAnswer = false)
+            }
+        }
+    }
+
+    /** Guide ended, restarted or was paused: close the mic and forget any open question. */
     fun reset() {
         engine.reset()
+        micTurn++
+        speechTurn++
+        repeatStepAfterWindow = false
+        guideDone = false
         pendingSwitch = null
         medFollowUpOpen = false
         host.setListening(false)
@@ -93,51 +142,46 @@ class GuideVoiceController(
 
     private fun record(noSpeechTimeoutMs: Long) {
         val lang = host.language
-        host.stopSpeaking()
-        if (medFollowUpOpen) {
-            // Medicine speech never goes to cloud speech-to-text.
-            host.setListening(true)
-            host.recognizeOnDevice(lang) { text ->
-                main.post {
+        val turn = ++micTurn
+        val done: (String?) -> Unit = { text ->
+            later(0) {
+                if (turn == micTurn) {
                     host.setListening(false)
                     onTranscript(text)
                 }
             }
-            return
         }
-        val streamer = StreamingTranscriber.open(lang, onPartial = {})
-        val rec = VoiceClipRecorder(onPcm = { streamer?.send(it) }, noSpeechTimeoutMs = noSpeechTimeoutMs.toInt())
-        recorder = rec
+        host.stopSpeaking()
         host.setListening(true)
-        Thread {
-            val wav = runCatching { rec.recordUtterance() }.getOrNull()
-            val text = if (wav == null) {
-                streamer?.cancel()
-                null
-            } else {
-                streamer?.finish()?.text.orEmpty()
-            }
-            main.post {
-                if (recorder === rec) recorder = null
-                host.setListening(false)
-                onTranscript(text)
-            }
-        }.apply { name = "saarthi-guide-talk" }.start()
+        // Medicine speech never goes to cloud speech-to-text.
+        if (medFollowUpOpen) host.recognizeOnDevice(lang, done) else mic.listen(lang, noSpeechTimeoutMs, done)
     }
 
     /** null: nothing was said; blank: speech that could not be read. */
     private fun onTranscript(text: String?) {
+        val repeatStep = repeatStepAfterWindow
+        repeatStepAfterWindow = false
         when {
             text == null -> {
                 medFollowUpOpen = false
                 engine.onNothingHeard()
+                if (repeatStep) repeatStepIfIdle()
             }
-            text.isBlank() -> engine.onNotUnderstood()
+            text.isBlank() -> {
+                engine.onNotUnderstood()
+                if (repeatStep) repeatStepIfIdle()
+            }
             else -> {
                 engine.onHeard()
                 handle(text)
             }
         }
+    }
+
+    private fun stepToRepeat() = host.guideActive() && !guideDone
+
+    private fun repeatStepIfIdle() {
+        if (stepToRepeat() && engine.state.value == ConversationTurnEngine.State.IDLE) host.repeatStep()
     }
 
     private fun handle(text: String) {
@@ -164,7 +208,7 @@ class GuideVoiceController(
             lastMed = runCatching { medRoute(text, lang) }.getOrNull()
             if (lastMed?.get("kind")?.let { it != "none" } == true) return answerMedicine(text)
         }
-        when (router.route(text, host.guideActive())) {
+        when (router.route(text, guideActive = stepToRepeat())) {
             UtteranceRouter.Route.Empty -> engine.onNotUnderstood()
             UtteranceRouter.Route.Safety -> {
                 engine.onUnderstood()
@@ -186,10 +230,23 @@ class GuideVoiceController(
             UtteranceRouter.Route.AskDuringGuide -> ask(text)
             UtteranceRouter.Route.NewRequest -> {
                 engine.onUnderstood()
-                engine.reset()
-                host.openApp(text)
+                if (guideDone) answerAfterGuide(text) else openAppWith(text)
             }
         }
+    }
+
+    private fun answerAfterGuide(text: String) {
+        when (AfterGuideAnswer.of(text)) {
+            AfterGuideAnswer.END -> engine.reset()
+            AfterGuideAnswer.YES -> reply(GuideVoiceLines.whatNext(host.language), expectsAnswer = true, resumeStep = false)
+            AfterGuideAnswer.REQUEST -> openAppWith(text)
+        }
+    }
+
+    /** After a finished guide the celebration has to go first, or it would cover the app. */
+    private fun openAppWith(text: String) {
+        engine.reset()
+        if (guideDone) host.switchTask(text) else host.openApp(text)
     }
 
     private fun answerMedicine(text: String) {
@@ -197,8 +254,7 @@ class GuideVoiceController(
         engine.onUnderstood()
         if (med["kind"] == "red_flag") {
             // The red-flag question needs its Call buttons: the app shows them (Flutter med intercept).
-            engine.reset()
-            host.openApp(text)
+            openAppWith(text)
             return
         }
         val expects = med["expectsAnswer"] == true
@@ -220,7 +276,8 @@ class GuideVoiceController(
             if (answer == null) {
                 reply(GuideVoiceLines.askFallback(lang), expectsAnswer = false, resumeStep = true)
             } else {
-                reply(answer.text, expectsAnswer = false, resumeStep = answer.resume)
+                // One short window for a follow-up question, then the step again.
+                reply(answer.text, expectsAnswer = answer.resume, resumeStep = answer.resume)
             }
         }
     }
@@ -233,26 +290,42 @@ class GuideVoiceController(
             return
         }
         host.speak(text, deviceOnly)
-        val startedAt = System.currentTimeMillis()
-        val poll = object : Runnable {
-            override fun run() {
-                val elapsed = System.currentTimeMillis() - startedAt
-                if (engine.state.value != ConversationTurnEngine.State.SPEAKING) return
-                if ((elapsed < SPEAK_START_GRACE_MS || host.isSpeaking()) && elapsed < SPEAK_MAX_MS) {
-                    main.postDelayed(this, SPEAK_POLL_MS)
-                    return
-                }
-                if (resumeStep && !expectsAnswer && host.guideActive()) host.repeatStep()
-                engine.onReplyFinished(expectsAnswer)
+        whenQuiet {
+            engine.onReplyFinished(expectsAnswer)
+            if (!resumeStep) return@whenQuiet
+            if (engine.state.value == ConversationTurnEngine.State.ANSWER_WINDOW) {
+                repeatStepAfterWindow = true
+            } else {
+                repeatStepIfIdle()
             }
         }
-        main.postDelayed(poll, SPEAK_POLL_MS)
+    }
+
+    /** Runs [then] once Saarthi's voice has ended, unless the user interrupted it. */
+    private fun whenQuiet(then: () -> Unit) {
+        val turn = ++speechTurn
+        val startedAt = System.currentTimeMillis()
+        fun poll() {
+            if (turn != speechTurn || engine.state.value != ConversationTurnEngine.State.SPEAKING) return
+            val elapsed = System.currentTimeMillis() - startedAt
+            if ((elapsed < speechStartGraceMs || host.isSpeaking()) && elapsed < SPEAK_MAX_MS) {
+                later(SPEAK_POLL_MS, ::poll)
+            } else {
+                then()
+            }
+        }
+        later(SPEAK_POLL_MS, ::poll)
     }
 
     private companion object {
         const val SPEAK_POLL_MS = 150L
         const val SPEAK_START_GRACE_MS = 400L
         const val SPEAK_MAX_MS = 30_000L
+
+        fun onMainThread(): (Long, () -> Unit) -> Unit {
+            val main = Handler(Looper.getMainLooper())
+            return { delayMs, run -> main.postDelayed(run, delayMs) }
+        }
     }
 }
 
@@ -295,6 +368,15 @@ internal object GuideVoiceLines {
     )
 
     fun continuing(lang: String) = t(lang, "Okay, let's continue.", "சரி, தொடர்வோம்.", "ठीक है, आगे बढ़ते हैं।", "ಸರಿ, ಮುಂದುವರಿಯೋಣ.", "సరే, కొనసాగిద్దాం.", "ശരി, നമുക്ക് തുടരാം.")
+
+    /** After a finished guide. */
+    fun anythingElse(lang: String) = t(
+        lang, "Anything else?", "வேறு ஏதாவது வேண்டுமா?", "और कुछ चाहिए?", "ಇನ್ನೇನಾದರೂ ಬೇಕೇ?", "ఇంకేమైనా కావాలా?", "വേറെ എന്തെങ്കിലും വേണോ?",
+    )
+
+    fun whatNext(lang: String) = t(
+        lang, "What would you like to do?", "என்ன செய்ய வேண்டும்?", "आप क्या करना चाहते हैं?", "ಏನು ಮಾಡಬೇಕು?", "ఏమి చేయాలి?", "എന്ത് ചെയ്യണം?",
+    )
 
     fun secretWarning(lang: String) = t(
         lang,

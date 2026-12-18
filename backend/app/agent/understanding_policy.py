@@ -6,7 +6,7 @@ to pick between 2-3 close interpretations, or offer 3 installed-app suggestions.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from app.agent.prompts.messages import get_message
@@ -34,6 +34,8 @@ class UnderstandingDecision:
     chips: list[str]
     prompt_speech: str | None = None
     prompt_caption: str | None = None
+    # What each button stands for, so a tap in any language maps back to an app and goal.
+    choices: list[dict[str, str]] = field(default_factory=list)
 
 
 def is_risky_action_text(text: str | None) -> bool:
@@ -56,8 +58,31 @@ def _default_suggestions(installed_apps: list[dict[str, str]]) -> list[str]:
     return labels[:3]
 
 
+def _neutral_question(language: str, app: str) -> str:
+    """"Shall I help you do this [in WhatsApp]?" in the user's own script."""
+    with_app = {
+        "ta": "{app}-ல் இதைச் செய்ய உதவட்டுமா?",
+        "hi": "क्या {app} में यह करने में मदद करूँ?",
+        "kn": "{app} ನಲ್ಲಿ ಇದನ್ನು ಮಾಡಲು ಸಹಾಯ ಮಾಡಲೇ?",  # NEEDS NATIVE REVIEW
+        "te": "{app} లో ఇది చేయడానికి సహాయం చేయనా?",  # NEEDS NATIVE REVIEW
+        "ml": "{app}-ൽ ഇത് ചെയ്യാൻ സഹായിക്കട്ടെ?",  # NEEDS NATIVE REVIEW
+    }
+    without_app = {
+        "ta": "இதைச் செய்ய உதவட்டுமா?",
+        "hi": "क्या यह करने में मदद करूँ?",
+        "kn": "ಇದನ್ನು ಮಾಡಲು ಸಹಾಯ ಮಾಡಲೇ?",  # NEEDS NATIVE REVIEW
+        "te": "ఇది చేయడానికి సహాయం చేయనా?",  # NEEDS NATIVE REVIEW
+        "ml": "ഇത് ചെയ്യാൻ സഹായിക്കട്ടെ?",  # NEEDS NATIVE REVIEW
+    }
+    table = with_app if app else without_app
+    return table.get(language, "Shall I help you with this?").format(app=app)
+
+
 def _yes_no_question(language: str, goal: str, app: str | None) -> str:
     target = app or ""
+    if language not in ("en", "ta_mixed") and goal.isascii():
+        # The goal is kept in English; inside an Indian-language sentence it is unreadable.
+        return _neutral_question(language, target)
     if language == "ta":
         return f"{target}-ல் {goal} செய்யவா?" if target else f"{goal} செய்யவா?"
     if language == "hi":
@@ -147,6 +172,10 @@ def decide_understanding(
         ]
         if len(close) >= 2:
             chips = [item.label.strip() or (item.app or "Option") for item in close[:3]]
+            choices = [
+                {"label": chip, "app": item.app or "", "goal": item.goal}
+                for chip, item in zip(chips, close[:3], strict=True)
+            ]
             msg = get_message("ask_which_app", language)
             return UnderstandingDecision(
                 action="ASK_CHOICE",
@@ -154,6 +183,7 @@ def decide_understanding(
                 selected_app=None,
                 selected_goal=selected_goal,
                 chips=chips,
+                choices=choices,
                 prompt_speech=msg["speech"],
                 prompt_caption=msg["caption"],
             )

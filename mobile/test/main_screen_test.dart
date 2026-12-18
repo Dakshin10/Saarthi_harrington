@@ -22,7 +22,7 @@ import 'package:saarthi/core/user_profile.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
 import 'package:saarthi/features/main/main_header_widgets.dart';
 import 'package:saarthi/features/main/main_screen.dart';
-import 'package:saarthi/features/preferences/preferences_screen.dart';
+import 'package:saarthi/features/voice_session/voice_session_screen.dart';
 import 'package:saarthi/main.dart';
 
 void main() {
@@ -142,7 +142,8 @@ void main() {
     expect(find.text('சாரதியிடம் பேசுங்கள்'), findsOneWidget);
   });
 
-  testWidgets('Conversation survives going to Settings and back', (tester) async {
+  testWidgets('A typed request opens the voice screen, and the main screen is clean after the guide starts',
+      (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: SaarthiTheme.light,
@@ -153,18 +154,15 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('main_type_field')), 'WhatsApp font size');
     await tester.tap(find.byKey(const Key('main_send_btn')));
+    await tester.pump();
+    expect(find.byType(VoiceSessionScreen, skipOffstage: false), findsOneWidget);
     await tester.pumpAndSettle();
 
-    expect(find.text('WhatsApp font size'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('main_settings_btn')));
-    await tester.pumpAndSettle();
-    expect(find.byType(PreferencesScreen), findsOneWidget);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
+    expect(find.byType(VoiceSessionScreen), findsNothing);
     expect(find.byType(MainScreen), findsOneWidget);
-    expect(find.text('WhatsApp font size'), findsOneWidget);
+    expect(find.text('WhatsApp font size'), findsNothing);
+    expect(find.text('Start Guidance'), findsNothing);
   });
 
   testWidgets('Medicines and Family each have exactly one UI entry; Settings has neither',
@@ -243,7 +241,7 @@ void main() {
     await future;
 
     expect(seen, contains('Make my phone text bigger'));
-    expect(find.text('Make my phone text bigger'), findsOneWidget);
+    expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
   });
 
   testWidgets('/chat route alias opens MainScreen with passed argument', (tester) async {
@@ -256,7 +254,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MainScreen), findsWidgets);
-    expect(find.text('WhatsApp font size'), findsOneWidget);
+    expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
   });
 
   testWidgets('Top greeting includes user name when saved and LandscapeFooter is flush at bottom with spacing',

@@ -5,7 +5,6 @@ import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/core/settings_store.dart';
-import 'package:saarthi/features/confirm/confirm_card.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 
 GuidancePlan plan({
@@ -40,81 +39,7 @@ class _FakeApi extends SaarthiBackendApi {
 }
 
 void main() {
-  group('ConfirmCard', () {
-    Widget app(Widget child) => MaterialApp(
-          theme: SaarthiTheme.light,
-          home: Scaffold(body: SingleChildScrollView(child: child)),
-        );
-
-    testWidgets('shows the understood task inline with Yes and No', (tester) async {
-      var yesCount = 0;
-      var noCount = 0;
-      await tester.pumpWidget(
-        app(
-          ConfirmCard(
-            lang: AppLanguage.en,
-            taskText: 'Send a WhatsApp message',
-            onYes: () => yesCount++,
-            onNo: () => noCount++,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('I understood this:'), findsOneWidget);
-      expect(find.text('Send a WhatsApp message'), findsOneWidget);
-      expect(find.text('Shall I guide you?'), findsOneWidget);
-      expect(find.byKey(const Key('confirm_yes')), findsOneWidget);
-      expect(find.byKey(const Key('confirm_no')), findsOneWidget);
-      expect(tester.getSize(find.byKey(const Key('confirm_yes'))).height, greaterThanOrEqualTo(56));
-      expect(tester.getSize(find.byKey(const Key('confirm_no'))).height, greaterThanOrEqualTo(48));
-
-      await tester.tap(find.byKey(const Key('confirm_yes')));
-      await tester.pumpAndSettle();
-      expect(yesCount, 1);
-      expect(noCount, 0);
-    });
-
-    testWidgets('voice "no" (Tamil) triggers onNo', (tester) async {
-      var yesCount = 0;
-      var noCount = 0;
-      await tester.pumpWidget(
-        app(
-          ConfirmCard(
-            lang: AppLanguage.ta,
-            taskText: 'WhatsApp செய்தி அனுப்பு',
-            onYes: () => yesCount++,
-            onNo: () => noCount++,
-            listenForAnswer: () async => 'இல்லை',
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(yesCount, 0);
-      expect(noCount, 1);
-    });
-
-    testWidgets('voice "yes" triggers onYes', (tester) async {
-      var yesCount = 0;
-      var noCount = 0;
-      await tester.pumpWidget(
-        app(
-          ConfirmCard(
-            lang: AppLanguage.en,
-            taskText: 'Send a WhatsApp message',
-            onYes: () => yesCount++,
-            onNo: () => noCount++,
-            listenForAnswer: () async => 'yes',
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(yesCount, 1);
-      expect(noCount, 0);
-    });
-  });
-
-  group('Inline confirm gate on MainScreen', () {
+  group('Confirm gate on the voice screen', () {
     const host = MethodChannel('ai.saarthi/host');
     final calls = <String>[];
     setUp(() {
@@ -128,7 +53,7 @@ void main() {
       });
     });
 
-    testWidgets('ambiguous plan shows inline ConfirmCard; Yes starts guidance', (tester) async {
+    testWidgets('ambiguous plan asks Yes / No; Yes starts guidance', (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: SaarthiTheme.light,
         home: MainScreen(
@@ -141,18 +66,18 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('inline_confirm_card')), findsOneWidget);
+      expect(find.byKey(const Key('voice_session_choice_1')), findsOneWidget);
       expect(calls, isNot(contains('startGuidance')));
 
-      await tester.ensureVisible(find.byKey(const Key('confirm_yes')));
+      await tester.ensureVisible(find.byKey(const Key('voice_session_choice_0')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('confirm_yes')));
+      await tester.tap(find.byKey(const Key('voice_session_choice_0')));
       await tester.pumpAndSettle();
       expect(calls, contains('startGuidance'));
-      expect(find.byKey(const Key('inline_confirm_card')), findsNothing);
+      expect(find.byKey(const Key('voice_session_choice_1')), findsNothing);
     });
 
-    testWidgets('No dismisses inline ConfirmCard without starting guidance', (tester) async {
+    testWidgets('No asks what else, without starting guidance', (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: SaarthiTheme.light,
         home: MainScreen(
@@ -165,33 +90,17 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('inline_confirm_card')), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('confirm_no')));
+      expect(find.byKey(const Key('voice_session_choice_1')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('voice_session_choice_1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('confirm_no')));
+      await tester.tap(find.byKey(const Key('voice_session_choice_1')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('inline_confirm_card')), findsNothing);
+      expect(find.byKey(const Key('voice_session_choice_1')), findsNothing);
       expect(calls, isNot(contains('startGuidance')));
     });
 
-    testWidgets('Confirm removes the "Preparing" banner so Yes / No are not covered (device J1)', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: SaarthiTheme.light,
-        home: MainScreen(
-          accessibilityEnabled: true,
-          familyPolling: false,
-          backendApi: _FakeApi(plan(app: null, goal: 'Open the app')),
-        ),
-      ));
-      await tester.enterText(find.byKey(const Key('main_type_field')), 'open it');
-      await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('inline_confirm_card')), findsOneWidget);
-      expect(calls, contains('hidePreparingGuide'));
-    });
-
-    testWidgets('grounded low-risk plan skips inline ConfirmCard', (tester) async {
+    testWidgets('grounded low-risk plan starts without asking', (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: SaarthiTheme.light,
         home: MainScreen(
@@ -203,7 +112,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('main_type_field')), 'send a whatsapp message');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('inline_confirm_card')), findsNothing);
+      expect(find.byKey(const Key('voice_session_choice_1')), findsNothing);
       expect(calls, contains('startGuidance'));
     });
 
@@ -221,25 +130,8 @@ void main() {
       await tester.enterText(find.byKey(const Key('main_type_field')), 'send a whatsapp message');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('inline_confirm_card')), findsOneWidget);
+      expect(find.byKey(const Key('voice_session_choice_1')), findsOneWidget);
       expect(calls, isNot(contains('startGuidance')));
-    });
-
-    testWidgets('voice answer on inline ConfirmCard starts guidance when yes is spoken', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: SaarthiTheme.light,
-        home: MainScreen(
-          accessibilityEnabled: true,
-          familyPolling: false,
-          backendApi: _FakeApi(plan(app: null, goal: 'Open the app')),
-          listenForConfirmOverride: () async => 'yes',
-        ),
-      ));
-      await tester.enterText(find.byKey(const Key('main_type_field')), 'open it');
-      await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pumpAndSettle();
-
-      expect(calls, contains('startGuidance'));
     });
   });
 }

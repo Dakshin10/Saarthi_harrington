@@ -200,7 +200,7 @@ void main() {
     expect(packPlan.isLiveAgent, isFalse);
   });
 
-  testWidgets('ChatScreen pops up preparing bar when slow backend exceeds 120ms and starts guidance once',
+  testWidgets('A slow backend keeps the voice screen open, then guidance starts once',
       (tester) async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const hostChannel = MethodChannel('ai.saarthi/host');
@@ -262,8 +262,10 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Turn on captions in YouTube');
     await tester.tap(find.byIcon(Icons.send));
     await tester.pump(const Duration(milliseconds: 140));
+    await tester.pump(); // a new route is offstage for its first frame
 
-    expect(calls.where((c) => c.method == 'showPreparingGuide').length, equals(1));
+    expect(find.byKey(const Key('voice_session_orb')), findsOneWidget);
+    expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
     expect(calls.where((c) => c.method == 'setBackendBaseUrl').isNotEmpty, isTrue);
 
     await tester.pump(const Duration(milliseconds: 120));

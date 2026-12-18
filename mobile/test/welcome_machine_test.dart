@@ -244,10 +244,40 @@ void main() {
       expect(cleanName("I'm  Meena Kumari!"), 'Meena Kumari');
       expect(cleanName('call me Appa.'), 'Appa');
       expect(cleanName('சாரதா।'), 'சாரதா');
+      expect(cleanName('Dakshin Call me Dakshin'), 'Dakshin');
+      expect(cleanName('Dakshin. Call me Dakshin.'), 'Dakshin');
+      expect(cleanName('My name is Dakshin, you can call me Dakshin'), 'Dakshin');
+      expect(cleanName('Hi Saarthi, my name is Meena Kumari!'), 'Meena Kumari');
+      expect(cleanName('Call me Dakshin please'), 'Dakshin');
+      expect(cleanName('Dakshin Dakshin'), 'Dakshin');
+      expect(cleanName('Dakshin Raj Dakshin Raj'), 'Dakshin Raj');
     });
 
     test('caps the length', () {
       expect(cleanName('a' * 60).length, kMaxNameLength);
+    });
+  });
+
+  group('parseSpokenAge', () {
+    test('parses bare digits, sentences, self-corrections, and Indic digits', () {
+      expect(parseSpokenAge('68'), 68);
+      expect(parseSpokenAge('I am 72 years old'), 72);
+      expect(parseSpokenAge('65 no 68'), 68);
+      expect(parseSpokenAge('मेरी उम्र ७० साल है'), 70);
+      expect(parseSpokenAge('என் வயது ௬௫'), 65);
+    });
+
+    test('parses English number words', () {
+      expect(parseSpokenAge('twenty one'), 21);
+      expect(parseSpokenAge('I am sixty-eight years old'), 68);
+      expect(parseSpokenAge('one hundred and five'), 105);
+      expect(parseSpokenAge('eighteen'), 18);
+    });
+
+    test('rejects out-of-range and non-age utterances', () {
+      expect(parseSpokenAge('250'), isNull);
+      expect(parseSpokenAge('0'), isNull);
+      expect(parseSpokenAge('hello'), isNull);
     });
   });
 

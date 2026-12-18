@@ -15,8 +15,9 @@ MemoryIntercept liveMemoryIntercept(BuildContext context, {void Function(String 
   Future<void> say(String key, Map<String, String> vars) async {
     final text = await line(key, vars);
     if (text.isEmpty) return;
-    show?.call(text);
-    await SaarthiBridge.speak(text, conversationLanguage.value.code);
+    if (show == null) return SaarthiBridge.speak(text, conversationLanguage.value.code);
+    show(text);
+    await SaarthiBridge.speakAndWait(text, conversationLanguage.value.code);
   }
 
   return MemoryIntercept(
