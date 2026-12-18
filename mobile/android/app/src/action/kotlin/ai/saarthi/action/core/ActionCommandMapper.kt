@@ -1,0 +1,139 @@
+package ai.saarthi.action.core
+
+/**
+ * Turns one server step into a concrete input on the current screen, or rejects it.
+ *
+ * Tree rung: the server names an element id. The phone looks the id up in the snapshot it
+ * captured itself and taps the centre of that element's bounds. The model never supplies pixels.
+ * Vision rung: a normalized point from /vision/ground is accepted only after the checks in
+ * [resolveVisionPoint].
+ *
+ * Pure Kotlin (no Android types), so it is unit-tested directly. Rejections carry a reason code,
+ * never screen text.
+ */
+object ActionCommandMapper {
+    /** System bars and gesture zones: never tapped or swiped through. */
+    const val EDGE_TOP = 0.04f
+    const val EDGE_BOTTOM = 0.04f
+    const val EDGE_SIDE = 0.03f
+    private const val MIN_SIDE_PX = 4f
+
+    sealed class Target {
+        data class Tap(val x: Float, val y: Float, val elementId: String?) : Target()
+        data class LongPress(val x: Float, val y: Float, val elementId: String?) : Target()
+        /** Focus the field at (x, y) first, then type. */
+        data class TypeInto(val x: Float, val y: Float, val elementId: String, val text: String) : Target()
+        data class Swipe(val x1: Float, val y1: Float, val x2: Float, val y2: Float) : Target()
+        data object Back : Target()
+        data object Home : Target()
+        data class OpenApp(val packageName: String) : Target()
+        data class OpenIntent(val spec: Map<String, Any?>) : Target()
+        data class Wait(val millis: Long) : Target()
+        /** Vision rung: the point is resolved later by [resolveVisionPoint]. */
+        data class NeedsGrounding(val description: String) : Target()
+        data class Reject(val reason: String) : Target()
+    }
+
+    fun resolve(step: ActStep, view: SnapshotView): Target {
+        val w = view.screenWidth.toFloat()
+        val h = view.screenHeight.toFloat()
+        if (w <= 0f || h <= 0f) return Target.Reject("no_screen_size")
+        return when (step.action) {
+            StepAction.TAP, StepAction.LONG_PRESS -> {
+                val el = tappable(step.elementId, view) ?: return Target.Reject("unknown_or_untappable_element")
+                val (x, y) = centre(el, w, h) ?: return Target.Reject("bad_bounds")
+                if (step.action == StepAction.TAP) Target.Tap(x, y, el.id) else Target.LongPress(x, y, el.id)
+            }
+            StepAction.TYPE_TEXT -> {
+                val el = view.element(step.elementId) ?: return Target.Reject("unknown_element")
+                if (!el.isEditable || !el.visible) return Target.Reject("not_a_text_field")
+                val text = step.text ?: return Target.Reject("no_text")
+                if (text.isEmpty() || text.length > MAX_TEXT) return Target.Reject("bad_text")
+                val (x, y) = centre(el, w, h) ?: return Target.Reject("bad_bounds")
+                Target.TypeInto(x, y, el.id, text)
+            }
+            StepAction.SCROLL_DOWN -> scroll(w, h, down = true)
+            StepAction.SCROLL_UP -> scroll(w, h, down = false)
+            StepAction.BACK -> Target.Back
+            StepAction.HOME -> Target.Home
+            StepAction.OPEN_APP -> {
+                val pkg = step.packageName ?: return Target.Reject("no_package")
+                if (!PACKAGE.matches(pkg)) return Target.Reject("bad_package")
+                if (LocalActionSafety.isDeniedPackage(pkg)) return Target.Reject("deny_package")
+                Target.OpenApp(pkg)
+            }
+            StepAction.OPEN_INTENT -> {
+                val spec = step.intent ?: return Target.Reject("no_intent")
+                val map = spec.keys().asSequence().associateWith { spec.opt(it) }
+                if (map["kind"] !in INTENT_KINDS) return Target.Reject("intent_not_allowed")
+                Target.OpenIntent(map)
+            }
+            StepAction.WAIT -> Target.Wait(WAIT_MS)
+            StepAction.VISION_TAP -> {
+                val desc = step.label?.takeIf { it.isNotBlank() } ?: return Target.Reject("no_target_description")
+                Target.NeedsGrounding(desc)
+            }
+        }
+    }
+
+    /**
+     * Validates a vision-rung point against the screen it was grounded on. Fails closed:
+     * sensitive screen, denied app, outside the safe area, or on top of a secret field.
+     */
+    fun resolveVisionPoint(xNorm: Float, yNorm: Float, view: SnapshotView, longPress: Boolean = false): Target {
+        if (view.sensitive) return Target.Reject("sensitive_screen")
+        if (LocalActionSafety.isDeniedPackage(view.packageName)) return Target.Reject("deny_package")
+        if (xNorm.isNaN() || yNorm.isNaN()) return Target.Reject("bad_point")
+        if (xNorm !in EDGE_SIDE..(1f - EDGE_SIDE) || yNorm !in EDGE_TOP..(1f - EDGE_BOTTOM)) {
+            return Target.Reject("point_outside_safe_area")
+        }
+        for (el in view.elements) {
+            if (!el.visible || !contains(el.boundsNorm, xNorm, yNorm)) continue
+            if (el.isEditable && LocalActionSafety.isSecretField(el.label)) return Target.Reject("secret_field")
+            if (LocalActionSafety.labelBanned(el.label) != null) return Target.Reject("banned_label")
+            if (LocalActionSafety.isCallLabel(el.label)) return Target.Reject("call_button")
+        }
+        val x = xNorm * view.screenWidth
+        val y = yNorm * view.screenHeight
+        return if (longPress) Target.LongPress(x, y, null) else Target.Tap(x, y, null)
+    }
+
+    /** The element itself if clickable, else its clickable ancestor. */
+    fun tappable(id: String?, view: SnapshotView): ViewElement? {
+        val el = view.element(id) ?: return null
+        if (!el.visible) return null
+        if (el.clickable) return el
+        val anc = view.element(el.clickableAncestorId) ?: return null
+        return anc.takeIf { it.clickable && it.visible }
+    }
+
+    fun centre(el: ViewElement, w: Float, h: Float): Pair<Float, Float>? {
+        val b = el.boundsNorm
+        if (b.size != 4 || b.any { it.isNaN() || it < 0f || it > 1f }) return null
+        val (l, t, r, btm) = b
+        if (r <= l || btm <= t) return null
+        if ((r - l) * w < MIN_SIDE_PX || (btm - t) * h < MIN_SIDE_PX) return null
+        val cx = (l + r) / 2f
+        val cy = (t + btm) / 2f
+        // A target whose centre sits in a system bar is not tapped (it would hit the bar).
+        if (cy < EDGE_TOP / 2 || cy > 1f - EDGE_BOTTOM / 2) return null
+        return cx * w to cy * h
+    }
+
+    /** Edge-safe scroll: a vertical swipe in the middle column, clear of system gesture zones. */
+    fun scroll(w: Float, h: Float, down: Boolean): Target.Swipe {
+        val x = w * 0.5f
+        val low = h * 0.70f
+        val high = h * 0.30f
+        // "Scroll down" shows content further down: the finger moves up.
+        return if (down) Target.Swipe(x, low, x, high) else Target.Swipe(x, high, x, low)
+    }
+
+    private fun contains(b: List<Float>, x: Float, y: Float): Boolean =
+        b.size == 4 && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
+
+    private val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+    private val INTENT_KINDS = setOf("OPEN_CALENDAR_EVENT", "SET_TIMER", "OPEN_SETTINGS")
+    const val MAX_TEXT = 300
+    const val WAIT_MS = 1_200L
+}

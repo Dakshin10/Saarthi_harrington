@@ -110,7 +110,7 @@ Plan: `docs/ACTION_MODE_PLAN.md`. Branch: `feat/action-mode`, cut from `feat/spe
 
 **Gate evidence (run and seen)**
 
-- `pytest -q` (CI env: no `SAARTHI_MOCK`, `GROQ_API_KEY=ci-placeholder`): **1192 passed, 0 failed.** That includes 81 new action tests:
+- `pytest -q` (CI env: no `SAARTHI_MOCK`, `GROQ_API_KEY=ci-placeholder`): **1192 passed, 0 failed.** That includes 78 new action tests:
   - date parsing, the calendar intent builder and the zero-LLM Wi-Fi recipe (asserts 0 model calls);
   - chunk truncation and revalidation, and the stale command id;
   - veto, confirm, call button, coordinates, loop, budget and Stop in 7 languages;
@@ -138,3 +138,50 @@ Plan: `docs/ACTION_MODE_PLAN.md`. Branch: `feat/action-mode`, cut from `feat/spe
 Totals: commands by rung intent 5 / recipe 6 / tree 4. 8 of the 10 runs made no model call.
 
 Caveat: under the stub, tree-rung choices are token overlap, not model judgement. `--live` runs the configured model. It was **not run** here: no key is used in this session.
+
+## Phase 2: phone executor and run core (done)
+
+**What changed** (all in `src/action` and `src/testAction`; nothing in `src/main`)
+
+- `core/` (pure Kotlin, no Android types, unit-tested):
+  - `ActionExecutor` (`tap`, `longPress`, `swipe`, `typeText`, `key`, `globalBack`, `globalHome`, `releaseAll`; outcomes DONE/REFUSED/INVALID/UNKNOWN).
+  - `ActionWire`:
+    - parses `action_step`/`confirm_action`;
+    - rejects `x`/`y`/`bounds`/coordinate keys and chunks over 3;
+    - accepts a normalized point only on `vision_tap`.
+  - `ActionCommandMapper`:
+    - element id to the centre of the element's `bounds_norm` × screen size, with clickable-ancestor substitution;
+    - rejects unknown ids, bad bounds and targets in the system bars;
+    - edge-safe scrolls;
+    - intent allow-list: calendar, timer, settings (no call or payment intents);
+    - vision points must be inside the safe area and not on a secret field, banned label or call button; sensitive screens and denied apps are refused.
+  - `SnapshotFreshness`: 5 s max age; re-identifies the planned element on a fresh capture by id + label + role, else by unique label + role.
+  - `LocalActionSafety`: the second, independent veto, mirroring the backend.
+  - `ActionRunCore`, the run state machine:
+    - run-once command ids;
+    - stale-snapshot rejection;
+    - per-step re-capture and re-validation, so a chunk stops at the first changed target;
+    - confirm that fails closed (no, timeout or a card that cannot be shown);
+    - UNKNOWN after 6 s with no executor answer;
+    - Stop from any state (release, ignore late callbacks, speak "Stopped" locally in 7 language codes);
+    - steering, teach-back, and a 30 s server timeout.
+- `exec/AccessibilityActionExecutor` (default):
+  - `dispatchGesture`, one complete stroke per input so the finger always lifts;
+  - turn counter for Stop;
+  - `canControl` is false on a locked phone or a denied app;
+  - swipes clamped clear of the system bars.
+- `exec/ActionTypist`: `commitText` through the service's IME connection on API 33+, with an `ACTION_SET_TEXT` fallback. Refuses password fields.
+- `control/` (Shizuku, optional), ported from freefall with the MIT header (see `THIRD_PARTY_NOTICES.md`):
+  - AIDL, user service, primitives, a small host and `ShizukuActionExecutor`;
+  - Shizuku provider in `src/action/AndroidManifest.xml` only.
+
+**Gate evidence (run and seen)**
+
+- `:app:testActionDebugUnitTest`: 1015 tests, 0 failures, 1 skipped. That is 974 shared tests plus 41 new action tests:
+  - run core: chunk, run-once, stale snapshot, chunk revalidation, re-identify, confirm deny/timeout/throw, local veto, call button, denied app, UNKNOWN, Stop, intents, vision, teach-back, server timeout;
+  - mapper, veto, freshness, wire and protocol.
+- `:app:testGuideDebugUnitTest`: 974 tests, 0 failures, 1 skipped (unchanged).
+- `check_action_isolation.sh --require-merged`: OK. `check_guide_only.sh`: OK.
+- `ShizukuProvider` appears only in `actionDebug` merged manifests.
+
+**Not tested here:** the two Android executors and the Shizuku helper need a device. There is no Robolectric and no device in this session. Their logic that can be pure (paths, failure classes, outcome mapping) is tested.

@@ -84,3 +84,54 @@ bundling in an app; the fonts are not sold on their own.
 `mobile/android/app/src/main/res/drawable/ic_ctrl_*.xml` use path data from Google's Material Design icons
 (pause, play_arrow, replay, hourglass_empty, help_outline, close, volume_up), licensed under the Apache License 2.0
 (<https://www.apache.org/licenses/LICENSE-2.0>). Source: <https://github.com/google/material-design-icons>.
+
+## freefall (action flavor only)
+
+Saarthi's optional Shizuku executor in the `action` flavor is adapted from **freefall** (`https://github.com/colonelpanic8/freefall`), under the MIT License below. None of these files are compiled into the default `guide` build.
+
+Each adapted file starts with `Adapted from freefall (MIT), Copyright (c) 2026 Ivan Malison`:
+
+| Saarthi file (`mobile/android/app/src/action/`) | freefall source | What changed |
+|---|---|---|
+| `aidl/ai/saarthi/action/control/IDeviceControl.aidl` | `control/IDeviceControl.aidl` | Trimmed to `command` and `destroy` (no screen capture, no virtual display). |
+| `kotlin/ai/saarthi/action/control/ActionPrimitives.kt` | `control/ShizukuPrimitives.kt` | No pinch. Only the BACK/HOME globals and three keys. Password fields refused. org.json. |
+| `kotlin/ai/saarthi/action/control/ShizukuControlUserService.kt` | `control/ShizukuControlUserService.kt` | Input only. org.json. No screen-text logging. |
+| `kotlin/ai/saarthi/action/control/ControlProtocol.kt` | Failure classification and gesture timing from the two files above | Pure and unit-tested. |
+| `kotlin/ai/saarthi/action/control/ShizukuControlHost.kt` | `control/ShizukuControlHost.kt` | Rewritten small: availability, bind on demand, one blocking call. |
+
+```text
+MIT License
+
+Copyright (c) 2026 Ivan Malison
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## mobilerun-portal (ideas only, no code)
+
+The action executor contract re-implements patterns from **mobilerun-portal** (AGPL-3.0) in Saarthi's own code:
+
+- a turn counter so late gestures after Stop are refused;
+- `canControl`;
+- edge-safe swipes;
+- strokes that always lift;
+- IME typing with an `ACTION_SET_TEXT` fallback and a password refusal;
+- snapshot freshness.
+
+**No file, code fragment or resource from mobilerun-portal is copied.** No AGPL code is in this repository.

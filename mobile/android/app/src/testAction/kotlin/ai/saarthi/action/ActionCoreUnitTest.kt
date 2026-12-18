@@ -1,0 +1,257 @@
+package ai.saarthi.action
+
+import ai.saarthi.action.control.ControlProtocol
+import ai.saarthi.action.core.ActStep
+import ai.saarthi.action.core.ActionCommandMapper
+import ai.saarthi.action.core.ActionCommandMapper.Target
+import ai.saarthi.action.core.ActionWire
+import ai.saarthi.action.core.LocalActionSafety
+import ai.saarthi.action.core.LocalActionSafety.Verdict
+import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.SnapshotFreshness
+import ai.saarthi.action.core.StepAction
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ActionCommandMapperTest {
+    private val v = view(
+        "s1", "com.android.settings",
+        el("e0", "Display", role = "text", row = 0, clickable = false, ancestor = "e1"),
+        el("e1", null, role = "link_or_row", row = 0),
+        el("e2", "Search", role = "edit_text", row = 2),
+        el("e3", "Password", role = "edit_text", row = 3),
+    )
+
+    @Test
+    fun tapsTheCentreOfTheElementsNormalizedBounds() {
+        val t = ActionCommandMapper.resolve(ActStep(StepAction.TAP, elementId = "e1"), v)
+        assertEquals(Target.Tap(540f, 576f, "e1"), t)
+    }
+
+    @Test
+    fun nonClickableTargetUsesItsClickableAncestor() {
+        val t = ActionCommandMapper.resolve(ActStep(StepAction.TAP, elementId = "e0"), v) as Target.Tap
+        assertEquals("e1", t.elementId)
+    }
+
+    @Test
+    fun unknownIdsAndBadBoundsAreRejected() {
+        assertTrue(ActionCommandMapper.resolve(ActStep(StepAction.TAP, elementId = "e9"), v) is Target.Reject)
+        val bad = view("s2", "com.x", el("e0", "A").copy(boundsNorm = listOf(0.5f, 0.5f, 0.4f, 0.6f)))
+        assertEquals(Target.Reject("bad_bounds"), ActionCommandMapper.resolve(ActStep(StepAction.TAP, elementId = "e0"), bad))
+        val inBar = view("s3", "com.x", el("e0", "A").copy(boundsNorm = listOf(0.1f, 0.985f, 0.9f, 1f)))
+        assertEquals(Target.Reject("bad_bounds"), ActionCommandMapper.resolve(ActStep(StepAction.TAP, elementId = "e0"), inBar))
+    }
+
+    @Test
+    fun typingNeedsAnEditableField() {
+        assertEquals(
+            Target.Reject("not_a_text_field"),
+            ActionCommandMapper.resolve(ActStep(StepAction.TYPE_TEXT, elementId = "e1", text = "hi"), v),
+        )
+        val t = ActionCommandMapper.resolve(ActStep(StepAction.TYPE_TEXT, elementId = "e2", text = "wifi"), v)
+        assertTrue(t is Target.TypeInto)
+    }
+
+    @Test
+    fun scrollIsAnEdgeSafeVerticalSwipe() {
+        val t = ActionCommandMapper.resolve(ActStep(StepAction.SCROLL_DOWN), v) as Target.Swipe
+        assertEquals(540f, t.x1)
+        assertTrue(t.y1 > t.y2 && t.y2 >= 2400 * ActionCommandMapper.EDGE_TOP && t.y1 <= 2400 * (1 - ActionCommandMapper.EDGE_BOTTOM))
+    }
+
+    @Test
+    fun onlyAllowListedIntentsAndPackages() {
+        val bad = ActStep(StepAction.OPEN_INTENT, intent = JSONObject().put("kind", "UPI_PAY"))
+        assertEquals(Target.Reject("intent_not_allowed"), ActionCommandMapper.resolve(bad, v))
+        val call = ActStep(StepAction.OPEN_INTENT, intent = JSONObject().put("kind", "CALL"))
+        assertEquals(Target.Reject("intent_not_allowed"), ActionCommandMapper.resolve(call, v))
+        assertEquals(Target.Reject("deny_package"), ActionCommandMapper.resolve(ActStep(StepAction.OPEN_APP, packageName = "net.one97.paytm"), v))
+        assertEquals(Target.OpenApp("com.whatsapp"), ActionCommandMapper.resolve(ActStep(StepAction.OPEN_APP, packageName = "com.whatsapp"), v))
+    }
+
+    @Test
+    fun visionPointsAreValidatedOnThePhone() {
+        assertEquals(Target.Tap(540f, 576f, null), ActionCommandMapper.resolveVisionPoint(0.5f, 0.24f, v))
+        assertEquals(Target.Reject("secret_field"), ActionCommandMapper.resolveVisionPoint(0.5f, 0.54f, v))
+        assertEquals(Target.Reject("point_outside_safe_area"), ActionCommandMapper.resolveVisionPoint(0.5f, 0.01f, v))
+        assertEquals(Target.Reject("point_outside_safe_area"), ActionCommandMapper.resolveVisionPoint(1.2f, 0.5f, v))
+        assertEquals(Target.Reject("bad_point"), ActionCommandMapper.resolveVisionPoint(Float.NaN, 0.5f, v))
+        val sens = view("s4", "com.x", el("e0", "A"), sensitive = true)
+        assertEquals(Target.Reject("sensitive_screen"), ActionCommandMapper.resolveVisionPoint(0.5f, 0.24f, sens))
+        val pay = view("s5", "com.phonepe.app", el("e0", "A"))
+        assertEquals(Target.Reject("deny_package"), ActionCommandMapper.resolveVisionPoint(0.5f, 0.24f, pay))
+    }
+}
+
+class LocalActionSafetyTest {
+    private val v = view(
+        "s", "com.whatsapp",
+        el("e0", "Send", row = 0),
+        el("e1", "Voice call", row = 1),
+        el("e2", "Password", role = "edit_text", row = 2),
+        el("e3", "Pay now", row = 3),
+        el("e4", "Chats", row = 4),
+    )
+
+    private fun check(action: StepAction, id: String?, text: String? = null, risk: String = "none") =
+        LocalActionSafety.check(ActStep(action, elementId = id, text = text, risk = risk), v)
+
+    @Test
+    fun verdicts() {
+        assertTrue(check(StepAction.TAP, "e0") is Verdict.Confirm)
+        assertEquals(Verdict.Refuse("call_button"), check(StepAction.TAP, "e1"))
+        assertEquals(Verdict.Refuse("secret_field"), check(StepAction.TYPE_TEXT, "e2", "1234"))
+        assertEquals(Verdict.Refuse("banned_label"), check(StepAction.TAP, "e3"))
+        assertEquals(Verdict.Allow, check(StepAction.TAP, "e4"))
+        assertEquals(Verdict.Confirm("risk_high"), check(StepAction.TAP, "e4", risk = "high"))
+        assertEquals(Verdict.Refuse("type_target_not_a_field"), check(StepAction.TYPE_TEXT, "e4", "hi"))
+    }
+
+    @Test
+    fun sensitiveScreensAndDeniedAppsAreRefused() {
+        val sens = view("s", "com.x", el("e0", "OK"), sensitive = true)
+        assertTrue(LocalActionSafety.check(ActStep(StepAction.BACK), sens) is Verdict.Refuse)
+        val own = view("s", "ai.saarthi.action", el("e0", "OK"))
+        assertEquals(Verdict.Refuse("deny_package"), LocalActionSafety.check(ActStep(StepAction.TAP, elementId = "e0"), own))
+        // Navigation away from a denied app stays allowed (it is how the run leaves it).
+        assertEquals(Verdict.Allow, LocalActionSafety.check(ActStep(StepAction.HOME), own))
+    }
+
+    @Test
+    fun indianLanguageLabels() {
+        val ta = view("s", "com.whatsapp", el("e0", "அனுப்பு"), el("e1", "அழை", row = 1))
+        assertTrue(LocalActionSafety.check(ActStep(StepAction.TAP, elementId = "e0"), ta) is Verdict.Confirm)
+        assertEquals(Verdict.Refuse("call_button"), LocalActionSafety.check(ActStep(StepAction.TAP, elementId = "e1"), ta))
+        val hi = view("s", "com.x", el("e0", "पैसे भेजें"))
+        assertEquals(Verdict.Refuse("banned_label"), LocalActionSafety.check(ActStep(StepAction.TAP, elementId = "e0"), hi))
+    }
+}
+
+class SnapshotFreshnessTest {
+    private val planned = el("e2", "Attach", role = "image_button", row = 2)
+
+    @Test
+    fun sameIdSameLabel() {
+        val fresh = view("f", "p", el("e0", "A"), el("e1", "B", row = 1), planned)
+        assertEquals("e2", SnapshotFreshness.reidentify(planned, fresh)?.id)
+    }
+
+    @Test
+    fun shiftedIdIsFoundByLabelAndRole() {
+        val fresh = view("f", "p", el("e0", "Banner"), el("e1", "A", row = 1), el("e2", "B", row = 2), el("e3", "Attach", role = "image_button", row = 3))
+        assertEquals("e3", SnapshotFreshness.reidentify(planned, fresh)?.id)
+    }
+
+    @Test
+    fun goneOrAmbiguousIsNull() {
+        assertNull(SnapshotFreshness.reidentify(planned, view("f", "p", el("e2", "Camera", role = "image_button"))))
+        val twice = view("f", "p", el("e0", "Attach", role = "image_button"), el("e1", "Attach", role = "image_button", row = 1))
+        assertNull(SnapshotFreshness.reidentify(planned, twice))
+        val unlabeled = el("e0", null, role = "switch")
+        assertNull(SnapshotFreshness.reidentify(unlabeled, view("f", "p", el("e1", null, role = "switch"))))
+    }
+
+    @Test
+    fun staleness() {
+        val s = view("f", "p", at = 1_000)
+        assertFalse(SnapshotFreshness.isStale(s, 5_000))
+        assertTrue(SnapshotFreshness.isStale(s, 6_001))
+        assertTrue(SnapshotFreshness.isStale(s, 999)) // a clock that went backwards is not trusted
+    }
+}
+
+class ActionWireTest {
+    private fun cmd(vararg steps: JSONObject, type: String = "action_step") = JSONObject()
+        .put("type", type).put("run_id", "r").put("command_id", "r.c1").put("snapshot_id", "s")
+        .put("rung", "tree").put("steps", JSONArray(steps.toList()))
+
+    @Test
+    fun parsesAChunk() {
+        val c = ActionWire.parseCommand(
+            cmd(JSONObject().put("action", "tap").put("element_id", "e1").put("label", "Wi-Fi"), JSONObject().put("action", "back")),
+        )
+        assertNotNull(c)
+        assertEquals(2, c!!.steps.size)
+        assertFalse(c.requiresConfirm)
+        assertTrue(ActionWire.parseCommand(cmd(JSONObject().put("action", "tap").put("element_id", "e1"), type = "confirm_action"))!!.requiresConfirm)
+    }
+
+    @Test
+    fun rejectsCoordinatesUnknownActionsAndLongChunks() {
+        assertNull(ActionWire.parseCommand(cmd(JSONObject().put("action", "tap").put("x", 1).put("y", 2))))
+        assertNull(ActionWire.parseCommand(cmd(JSONObject().put("action", "tap").put("bounds", JSONArray()))))
+        assertNull(ActionWire.parseCommand(cmd(JSONObject().put("action", "pay"))))
+        val four = Array(4) { JSONObject().put("action", "back") }
+        assertNull(ActionWire.parseCommand(cmd(*four)))
+        // A normalized point is only accepted on the vision rung.
+        assertNull(ActionWire.parseCommand(cmd(JSONObject().put("action", "tap").put("point_norm", JSONArray(listOf(0.5, 0.5))))))
+        assertNotNull(ActionWire.parseCommand(cmd(JSONObject().put("action", "vision_tap").put("point_norm", JSONArray(listOf(0.5, 0.5))))))
+    }
+
+    @Test
+    fun snapshotJsonHasNoPixelBounds() {
+        val json = ActionWire.snapshotJson(view("s", "com.x", el("e0", "A")))
+        val e = json.getJSONArray("elements").getJSONObject(0)
+        assertEquals(4, e.getJSONArray("bounds_norm").length())
+        assertFalse(e.has("bounds"))
+        assertEquals("top_center", e.getString("region"))
+    }
+}
+
+class ControlProtocolTest {
+    @Test
+    fun validatesTheFixedCommandSet() {
+        assertNull(ControlProtocol.validate(ControlProtocol.TAP, JSONObject().put("x", 10).put("y", 20)))
+        assertEquals("bad_params", ControlProtocol.validate(ControlProtocol.TAP, JSONObject().put("x", -1).put("y", 20)))
+        assertEquals("global_not_allowed", ControlProtocol.validate(ControlProtocol.GLOBAL, JSONObject().put("action", 4)))
+        assertNull(ControlProtocol.validate(ControlProtocol.GLOBAL, JSONObject().put("action", 1)))
+        assertEquals("key_not_allowed", ControlProtocol.validate(ControlProtocol.KEY, JSONObject().put("key_code", 26)))
+        assertEquals("bad_duration", ControlProtocol.validate(
+            ControlProtocol.SWIPE,
+            JSONObject().put("startX", 1).put("startY", 1).put("endX", 2).put("endY", 2).put("duration", 0),
+        ))
+        assertEquals("unsupported_command", ControlProtocol.validate("shell", JSONObject().put("cmd", "rm -rf /")))
+        assertEquals("bad_text", ControlProtocol.validate(ControlProtocol.INPUT, JSONObject().put("text", "")))
+    }
+
+    @Test
+    fun strokePathEndsAtTheEndPointAndLifts() {
+        val path = ControlProtocol.strokePath(0, 1000, 0, 200, 320)
+        assertEquals(20, path.size)
+        assertEquals(Triple(320L, 0f, 200f), path.last())
+        assertTrue(path.zipWithNext().all { (a, b) -> b.first > a.first && b.third < a.third })
+        assertEquals(1, ControlProtocol.strokePath(5, 5, 5, 5, 10).size)
+    }
+
+    @Test
+    fun failureClassification() {
+        val partial = ControlProtocol.Failure("partly", dispatched = true, recoverable = true)
+        val refused = ControlProtocol.Failure("no", dispatched = false, recoverable = true)
+        val fatal = ControlProtocol.Failure("pw", dispatched = false, recoverable = false)
+        assertFalse(ControlProtocol.canRetryAfterReconnect(partial)) // never repeat input that may have landed
+        assertTrue(ControlProtocol.canRetryAfterReconnect(refused))
+        assertFalse(ControlProtocol.canRetryAfterReconnect(fatal))
+        assertFalse(ControlProtocol.canRetryAfterReconnect(JSONException("bad")))
+        assertFalse(ControlProtocol.shouldReleaseAutomation(IllegalArgumentException()))
+        assertTrue(ControlProtocol.shouldReleaseAutomation(IllegalStateException()))
+    }
+
+    @Test
+    fun repliesMapToOutcomes() {
+        assertEquals(Outcome.DONE, ControlProtocol.outcomeOf(JSONObject().put("ok", true)))
+        assertEquals(Outcome.UNKNOWN, ControlProtocol.outcomeOf(null))
+        assertEquals(Outcome.UNKNOWN, ControlProtocol.outcomeOf(ControlProtocol.encodeFailure(ControlProtocol.Failure("x", dispatched = true))))
+        assertEquals(Outcome.INVALID, ControlProtocol.outcomeOf(ControlProtocol.encodeFailure(IllegalArgumentException("unsupported"))))
+        assertEquals(Outcome.REFUSED, ControlProtocol.outcomeOf(ControlProtocol.encodeFailure(ControlProtocol.Failure("pw", recoverable = false))))
+        val long = ControlProtocol.encodeFailure(IllegalStateException("x".repeat(500)))
+        assertEquals(300, long.getString("detail").length)
+    }
+}
