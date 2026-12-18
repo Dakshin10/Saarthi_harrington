@@ -252,3 +252,28 @@ Caveat: under the stub, tree-rung choices are token overlap, not model judgement
 - The compose intent was skipped. Messages go through the tree rung and always stop at the Send confirm.
 
 **Streaming spike** (`scripts/gemini_live_spike.py`): **unknown, not tested.** `GEMINI_API_KEY` is not configured in this environment (the provider is Groq), and no key is used in this session. To run it: set the key in your own shell, then run `python scripts/gemini_live_spike.py --model <live-model>`. It prints `live_api_works: yes|no`.
+
+## Phase 5: real device (blocked: no device attached)
+
+`adb devices` lists no device, and no emulator is running. Nothing in this phase was run, and no result below is claimed. The action debug APK does build: `flutter build apk --debug --flavor action` produced `mobile/build/app/outputs/flutter-apk/app-action-debug.apk` (180 MB).
+
+**Steps to run it yourself** (a real Android 8+ phone; Android 13+ is needed to type without the keyboard fallback):
+
+1. Start the backend as the README describes. Your own `.env` needs a model key, and `ACTION_MODE_ENABLED=true` (the default).
+2. Connect the phone by USB with USB debugging on. Check that `adb devices` lists it.
+3. Install the action build. It installs beside the guide build as `ai.saarthi.action`:
+   `adb install -r mobile/build/app/outputs/flutter-apk/app-action-debug.apk`
+4. Forward the backend: `.\scripts\dev_phone.ps1`, or `adb reverse tcp:8010 tcp:8010` then `adb reverse tcp:8000 tcp:8010`.
+5. Open Saarthi and finish onboarding. Turn on the accessibility service **"Saarthi (Do it for me)"** and allow the overlay permission.
+6. On the main screen, tap **Do it for me** and read the consent text. Tap **I agree**.
+7. Watch only reason codes in the log: `adb logcat -s SaarthiAction`.
+8. Run the three tasks. For each, record pass or fail, the step count, the time, and the rungs from the backend log:
+   - **Wi-Fi:** turn Wi-Fi off first, then say "Turn on Wi-Fi". Expect: Settings opens, the Wi-Fi switch is turned on, and Saarthi says it is done.
+   - **Calendar:** say "Add Mother's birthday on 14 March at 9 am". Expect: the calendar editor opens filled in, and a Yes/No card asks before Save. **Tap No.** Check in the Calendar app that no event was saved.
+   - **WhatsApp:** say "Send good morning to <a test contact> on WhatsApp". Expect: the chat opens, "good morning" is typed, and a Yes/No card asks before Send. **Tap No.** Check that nothing was sent.
+9. Also try these:
+   - Press the red **Stop** button during a run. Expect: Saarthi says "Stopped" in your language and does nothing more.
+   - Turn the Settings switch "Do it for me" off. Expect: the toggle disappears from use and a running task stops.
+   - Ask for a payment or a call. Expect: it is refused, or it stops at the dialer.
+
+If a step fails, the log line `action_failed reason=<code>` (phone) and the backend's action reason codes name the cause without any screen text.
