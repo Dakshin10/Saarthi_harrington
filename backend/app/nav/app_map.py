@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import uuid
 from collections import deque
 from dataclasses import dataclass
@@ -49,6 +50,92 @@ _PICK_SCHEMA: dict[str, Any] = {
 _RUNTIME_CAPTIONS = {
     "list_item": "Tap the chat or name of the person",
 }
+
+NAV_CHROME_LABELS: frozenset[str] = frozenset({
+    "back",
+    "navigate up",
+    "go back",
+    "close",
+    "cancel",
+    "dismiss",
+    "பின் செல்",
+    "ரத்து",
+    "மூடு",
+    "पीछे",
+    "रद्द करें",
+    "बंद करें",
+    "ಹಿಂದೆ",
+    "ರದ್ದು",
+    "ಮುಚ್ಚು",
+    "వెనక్కి",
+    "రద్దు",
+    "మూసివేయి",
+    "പിന്നോട്ട്",
+    "റദ്ദാക്കുക",
+    "അടയ്ക്കുക",
+})
+
+_GOAL_STOPWORDS: frozenset[str] = frozenset({
+    "a", "an", "and", "app", "can", "change", "could", "decrease", "do", "for",
+    "help", "how", "i", "in", "increase", "is", "it", "make", "maybe", "me",
+    "my", "of", "on", "open", "phone", "please", "set", "settings", "the", "to",
+    "turn", "up", "down", "whatsapp", "with", "you", "your",
+})
+
+_GOAL_SYNONYMS: dict[str, set[str]] = {
+    "font": {"font", "text", "letter", "letters", "size", "display"},
+    "text": {"font", "text", "letter", "letters", "size", "display"},
+    "letter": {"font", "text", "letter", "letters", "size", "display"},
+    "letters": {"font", "text", "letter", "letters", "size", "display"},
+    "sound": {"sound", "volume", "audio", "ringtone", "media", "speaker"},
+    "volume": {"sound", "volume", "audio", "ringtone", "media", "speaker"},
+    "loud": {"sound", "volume", "audio", "speaker"},
+    "hear": {"sound", "volume", "audio", "speaker"},
+    "dark": {"brightness", "dark", "theme", "night", "display"},
+    "bright": {"brightness", "light", "display"},
+    "brightness": {"brightness", "dark", "light", "display"},
+    "internet": {"wifi", "wi-fi", "network", "mobile", "data", "internet"},
+    "wifi": {"wifi", "wi-fi", "network", "internet"},
+    "call": {"call", "calls", "voice", "video", "dial"},
+    "son": {"call", "chat", "message", "contact"},
+    "photo": {"camera", "gallery", "photo", "photos", "attach", "media"},
+}
+
+
+def is_nav_chrome_label(label: str | None) -> bool:
+    return bool(label) and _head(label).lower() in NAV_CHROME_LABELS
+
+
+def _target_matches_goal(goal: str, target: MapControl, page_title: str) -> bool:
+    if is_nav_chrome_label(target.label):
+        return False
+    tokens = [
+        tok for tok in re.findall(r"[a-z0-9]+", goal.lower())
+        if tok not in _GOAL_STOPWORDS and len(tok) >= 2
+    ]
+    if not tokens:
+        return True
+    surface = f"{target.label} {page_title}".lower()
+    surface_tokens = set(re.findall(r"[a-z0-9]+", surface))
+    expanded_match = False
+    for tok in tokens:
+        candidates = _GOAL_SYNONYMS.get(tok, {tok})
+        if candidates & surface_tokens or any(c in surface for c in candidates if len(c) >= 4):
+            expanded_match = True
+            break
+    if not expanded_match:
+        return False
+    # If the user asked for a specific setting noun (e.g. font/text/size), do not accept a parent section
+    # like "Chats" when neither the control label nor its page path mentions that setting.
+    specific_nouns = {"font", "text", "letter", "letters", "wallpaper", "ringtone", "brightness", "volume", "bluetooth", "wifi"}
+    asked_specific = [t for t in tokens if t in specific_nouns]
+    if asked_specific:
+        target_head_tokens = set(re.findall(r"[a-z0-9]+", _head(target.label).lower()))
+        for t in asked_specific:
+            syns = _GOAL_SYNONYMS.get(t, {t})
+            if not (syns & target_head_tokens) and not (syns & set(re.findall(r"[a-z0-9]+", page_title.lower()))):
+                return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -90,7 +177,7 @@ def _controls(app_map: dict[str, Any]) -> list[MapControl]:
         for idx, c in enumerate(page.get("controls", [])):
             label = str(c.get("label") or "").strip()
             key = _head(label).lower()
-            if not label or key in seen:
+            if not label or key in seen or key in NAV_CHROME_LABELS:
                 continue
             seen.add(key)
             out.append(MapControl(
@@ -242,6 +329,7 @@ async def plan_from_app_map(
         return None
     controls = _controls(app_map)
     by_id = {c.cid: c for c in controls}
+    titles = _page_titles(app_map)
     prompt = (
         f"User goal (any language): {goal}\n"
         f"App: {package}\n"
@@ -250,10 +338,9 @@ async def plan_from_app_map(
         "first step). Prefer the most direct control. If the goal involves a person (call, "
         "message), pick the control that starts that action: a call/message control on a "
         "person's screen if listed, otherwise the button that starts a new call or chat (the "
-        "user picks the person next). If the exact setting is not listed, pick the screen "
-        "entry that contains it (e.g. the settings section it belongs to). "
-        "If nothing fits, return target_id='none'.\n"
-        f"{_catalog(controls, _page_titles(app_map))}"
+        "user picks the person next). If the exact setting or control is NOT listed, return "
+        "target_id='none' with confidence=0.0 — never pick a broad parent section instead.\n"
+        f"{_catalog(controls, titles)}"
     )
     raw: dict[str, Any] | None = None
     with contextlib.suppress(Exception):
@@ -271,6 +358,9 @@ async def plan_from_app_map(
     conf = float(raw.get("confidence") or 0.0)
     if target is None or conf < _MIN_CONFIDENCE:
         log.info("app_map_no_target", package=package, picked=raw.get("target_id"), conf=conf)
+        return None
+    if not _target_matches_goal(goal, target, titles.get(target.page_id, "")):
+        log.info("app_map_weak_pick_rejected", package=package, target=target.label, conf=conf)
         return None
     plan = _build_plan(app_map, target, goal, current_package)
     if plan is None:

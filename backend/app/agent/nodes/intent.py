@@ -372,12 +372,14 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
     Ignores detected_language (A11) — routes strictly on text + snapshot.
     """
     transcript = (state.transcript or "").strip()
+    lang = state.prefs.language
     if not transcript:
+        msg = get_message("ask_what_to_do", lang)
         return {
             "intent_class": "chitchat",
             "directive": AskDirective(
-                speech_text="Enna udhavi venum? Thirumba sollunga.",
-                caption_text="What help do you need? Please say again.",
+                speech_text=msg["speech"],
+                caption_text=msg["caption"],
                 chips=_default_app_chips(state.device_apps),
             ).model_dump(),
         }
@@ -439,16 +441,19 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                 ).model_dump(),
             }
         if quick_cmd == "NO":
-            msg = get_message("no_ack", lang)
+            msg = get_message("ask_instead", lang)
             return {
                 "intent_class": "clarify",
                 "control_command": "NO",
                 "phase": "idle",
                 "plan": None,
+                "high_level_plan": [],
+                "live_agent_active": False,
+                "current_step": 0,
                 "directive": AskDirective(
                     speech_text=msg["speech"],
                     caption_text=msg["caption"],
-                    chips=["WhatsApp Font", "Phone Settings"],
+                    chips=[],
                 ).model_dump(),
             }
 
@@ -479,8 +484,9 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
         if _mentions_secret_code(transcript):
             speech, caption = _secret_code_warning(state.prefs.language)
         else:
-            speech = "Mannikkavum, panam anuppuvadhu alladhu OTP pagirvadhu naan seiya maatten."
-            caption = "Sorry, I cannot help with payments, OTPs, or deleting accounts."
+            msg = get_message("refuse_sensitive", lang)
+            speech = msg["speech"]
+            caption = msg["caption"]
         return {
             "intent_class": "unsupported_sensitive",
             "goal": transcript,
@@ -549,6 +555,7 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                 "turns": [*state.turns[-5:], {"role": "user", "text": transcript}],
             }
         if len(cat_apps) >= 2:
+            msg = get_message("ask_which_app", lang)
             return {
                 "intent_class": "task",
                 "app": None,
@@ -557,8 +564,8 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                 "high_level_plan": [],
                 "live_agent_active": False,
                 "directive": AskDirective(
-                    speech_text="Endha app-la idha pannanum?",
-                    caption_text="Which app would you like to use?",
+                    speech_text=msg["speech"],
+                    caption_text=msg["caption"],
                     chips=cat_apps[:3],
                 ).model_dump(),
             }
@@ -621,14 +628,15 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
         # Check heuristic for J7 / safe fallback (H3/H4)
         heur = _heuristic_intent_fallback(transcript)
         if heur is not None:
+            msg = get_message("ask_font_where", lang)
             return {
                 "intent_class": heur.intent_class,
                 "app": heur.app,
                 "goal": heur.goal,
                 "gemini_calls": gemini_calls,
                 "directive": AskDirective(
-                    speech_text="Endha app-la ezhuthu perusa pannanum?",
-                    caption_text="Which app should I make text bigger in?",
+                    speech_text=msg["speech"],
+                    caption_text=msg["caption"],
                     chips=heur.chips or ["WhatsApp", "Phone Settings"],
                 ).model_dump()
                 if heur.ambiguous_app
@@ -653,14 +661,15 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                 "turns": [*state.turns[-5:], {"role": "user", "text": transcript}],
             }
         if is_bare_or_unclear_utterance(transcript):
+            msg = get_message("ask_clarify_task", lang)
             return {
                 "intent_class": "task",
                 "app": None,
                 "goal": transcript,
                 "gemini_calls": gemini_calls,
                 "directive": AskDirective(
-                    speech_text="Idhula enna pannanum? Konjam theliva sollunga.",
-                    caption_text="What exactly would you like me to help with?",
+                    speech_text=msg["speech"],
+                    caption_text=msg["caption"],
                     chips=_default_app_chips(state.device_apps),
                 ).model_dump(),
             }
@@ -674,12 +683,13 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
                 "turns": [*state.turns[-5:], {"role": "user", "text": transcript}],
             }
         # Timeout / invalid JSON fallback (H3 / H4) — preserve state, return safe ASK/SPEAK
+        msg = get_message("ask_clarify_task", lang)
         return {
             "intent_class": "clarify",
             "gemini_calls": gemini_calls,
             "directive": AskDirective(
-                speech_text="Mannikkavum, konjam neram kalichu thirumba sollunga.",
-                caption_text="Sorry, please say that again.",
+                speech_text=msg["speech"],
+                caption_text=msg["caption"],
                 chips=_default_app_chips(state.device_apps),
             ).model_dump(),
         }
@@ -687,12 +697,13 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
     try:
         parsed = IntentResult.model_validate(raw)
     except Exception:
+        msg = get_message("ask_which_app", lang)
         return {
             "intent_class": "clarify",
             "gemini_calls": gemini_calls,
             "directive": AskDirective(
-                speech_text="Endha app-la udhavi venum?",
-                caption_text="Which app do you need help with?",
+                speech_text=msg["speech"],
+                caption_text=msg["caption"],
                 chips=_default_app_chips(state.device_apps),
             ).model_dump(),
         }
@@ -733,14 +744,15 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
         and is_bare_or_unclear_utterance(transcript)
         and not (parsed.app and parsed.goal and parsed.goal != transcript)
     ):
+        msg = get_message("ask_clarify_task", lang)
         return {
             "intent_class": "task",
             "app": None,
             "goal": goal or transcript,
             "gemini_calls": gemini_calls,
             "directive": AskDirective(
-                speech_text="Idhula enna pannanum? Konjam theliva sollunga.",
-                caption_text="What exactly would you like me to help with?",
+                speech_text=msg["speech"],
+                caption_text=msg["caption"],
                 chips=parsed.chips or _default_app_chips(state.device_apps),
             ).model_dump(),
         }
@@ -792,14 +804,15 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
 
     if ambiguous_app or (intent_class == "task" and not resolved_app):
         # J7: one clarifying question with chips
+        msg = get_message("ask_which_app", lang)
         return {
             "intent_class": "task",
             "app": None,
             "goal": goal,
             "gemini_calls": gemini_calls,
             "directive": AskDirective(
-                speech_text="Endha app-la idha pannanum?",
-                caption_text="Which app should I help you with?",
+                speech_text=msg["speech"],
+                caption_text=msg["caption"],
                 chips=parsed.chips or _default_app_chips(state.device_apps),
             ).model_dump(),
         }
@@ -828,10 +841,11 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
 async def clarify_node(state: SessionState) -> dict[str, Any]:
     if state.directive is not None:
         return {}
+    msg = get_message("ask_which_app", state.prefs.language)
     return {
         "directive": AskDirective(
-            speech_text="Endha app-la udhavi venum?",
-            caption_text="Which app do you need help with?",
+            speech_text=msg["speech"],
+            caption_text=msg["caption"],
             chips=_default_app_chips(state.device_apps),
         ).model_dump()
     }
@@ -840,22 +854,24 @@ async def clarify_node(state: SessionState) -> dict[str, Any]:
 async def answer_node(state: SessionState) -> dict[str, Any]:
     if state.directive is not None:
         return {}
+    lang = state.prefs.language
     if state.intent_class == "unsupported_sensitive":
+        msg = get_message("refuse_sensitive", lang)
         return {
             "directive": SpeakDirective(
-                speech_text="Idhu sensitive vishayam. Naan idhukku udhava maatten.",
-                caption_text="I cannot assist with payments or OTPs.",
+                speech_text=msg["speech"],
+                caption_text=msg["caption"],
             ).model_dump()
         }
     if state.intent_class == "out_of_scope":
         return {
             "directive": build_out_of_scope_directive(
                 state.goal or state.transcript or "",
-                language=state.prefs.language,
+                language=lang,
             )
         }
     if state.intent_class == "chitchat" and not (state.answer_caption or state.answer_speech):
-        return {"directive": build_identity_directive(state.prefs.language)}
+        return {"directive": build_identity_directive(lang)}
     if state.answer_caption or state.answer_speech:
         cap = (state.answer_caption or state.answer_speech or "").strip()
         sp = (state.answer_speech or state.answer_caption or "").strip()
@@ -865,9 +881,10 @@ async def answer_node(state: SessionState) -> dict[str, Any]:
                 caption_text=cap or sp,
             ).model_dump()
         }
+    msg = get_message("ask_what_to_do", lang)
     return {
         "directive": SpeakDirective(
-            speech_text="Idhu ungal screen. Enna udhavi venum sollunga.",
-            caption_text="This is your current screen. Tell me what you'd like to do.",
+            speech_text=msg["speech"],
+            caption_text=msg["caption"],
         ).model_dump()
     }

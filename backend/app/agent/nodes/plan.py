@@ -38,7 +38,7 @@ from app.agent.state import SessionState
 from app.core.config import get_settings
 from app.db.database import get_session_factory
 from app.integrations.groq_client import GroqRateLimitedError, call_groq_structured
-from app.nav.app_map import has_app_map, plan_from_app_map
+from app.nav.app_map import has_app_map, is_nav_chrome_label, plan_from_app_map
 from app.nav.fallbacks import (
     get_quick_settings_tile_hints,
     get_seed_hints_for_live_agent,
@@ -415,6 +415,23 @@ def _enrich_plan_why_text(plan: Plan, language: str) -> Plan:
     return plan.model_copy(update={"steps": new_steps}) if changed else plan
 
 
+def _plan_ends_with_nav_chrome(plan: Plan | None) -> bool:
+    if plan is None or not plan.steps:
+        return False
+    last = plan.steps[-1]
+    candidates = [
+        last.caption_text,
+        *last.target_spec.labels,
+        *last.target_spec.text_any,
+        *(last.target_spec.desc_any or []),
+    ]
+    for raw in candidates:
+        cleaned = re.sub(r"^(?:tap|press|click|select|choose|open)\s+", "", raw.strip(), flags=re.IGNORECASE)
+        if is_nav_chrome_label(cleaned) or is_nav_chrome_label(raw):
+            return True
+    return False
+
+
 async def plan_node(state: SessionState) -> dict[str, Any]:
     """
     Generate a validated Plan via 5-layer cascade:
@@ -430,8 +447,8 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
     snap = state.snapshot or {}
     raw_transcript = strip_leading_correction((state.transcript or "").strip())
     raw_goal = state.goal.replace("_", " ").strip() if state.goal else ""
-    query_candidates = [q for q in dict.fromkeys([raw_transcript, raw_goal]) if q]
-    goal_text = (raw_transcript or raw_goal or "Task").strip()
+    query_candidates = [q for q in dict.fromkeys([raw_goal, raw_transcript]) if q]
+    goal_text = (raw_goal or raw_transcript or "Task").strip()
 
     # Layer 1a: a state change ("turn on Wi-Fi") with a matching local recipe uses that recipe
     # (zero LLM calls). Its stored steps stay hints: the phone grounds each one on the live screen.
@@ -449,7 +466,7 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
             recipe_id=str(local_recipe.get("recipe_id") or ""),
         ):
             recipe_plan = _plan_from_recipe(local_recipe, goal_text)
-            if recipe_plan is not None:
+            if recipe_plan is not None and not _plan_ends_with_nav_chrome(recipe_plan):
                 recipe_plan = _enrich_plan_why_text(recipe_plan, state.prefs.language)
                 return {
                     "plan": recipe_plan.model_dump(),
@@ -465,7 +482,7 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
 
     # Layer 1: Device shortcuts (zero LLM calls)
     shortcut_plan = _resolve_device_shortcut(query_candidates, app_pkg, goal_text)
-    if shortcut_plan is not None:
+    if shortcut_plan is not None and not _plan_ends_with_nav_chrome(shortcut_plan):
         shortcut_plan = _enrich_plan_why_text(shortcut_plan, state.prefs.language)
         return {
             "plan": shortcut_plan.model_dump(),
@@ -479,6 +496,33 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
             "gemini_calls": state.gemini_calls,
         }
 
+    # Layer 1b: Curated local recipe before crawled app map (zero LLM calls).
+    keywords = query_candidates + (state.transcript or "").split() + ([state.goal] if state.goal else [])
+    recipe = find_recipe(keywords, app_package=app_pkg) if app_pkg is not None else None
+    if recipe is not None and not is_candidate_compatible(
+        transcript=raw_transcript,
+        goal=raw_goal,
+        candidate_goal=str(recipe.get("goal") or recipe.get("recipe_id") or ""),
+        candidate_package=str(recipe.get("app_package") or ""),
+        recipe_id=str(recipe.get("recipe_id") or ""),
+    ):
+        recipe = None
+    if recipe is not None:
+        recipe_plan = _plan_from_recipe(recipe, goal_text)
+        if recipe_plan is not None and not _plan_ends_with_nav_chrome(recipe_plan):
+            recipe_plan = _enrich_plan_why_text(recipe_plan, state.prefs.language)
+            return {
+                "plan": recipe_plan.model_dump(),
+                "plan_version": recipe_plan.plan_version,
+                "plan_ahead": True,
+                "plan_confidence": 1.0,
+                "plan_layer": "recipe",
+                "live_agent_active": False,
+                "high_level_plan": [],
+                "current_step": 0,
+                "gemini_calls": state.gemini_calls,
+            }
+
     # Layer 1.5: Crawled app map (real controls of the real app; route computed, not guessed)
     if app_pkg is not None and goal_text and has_app_map(app_pkg):
         map_result = await plan_from_app_map(
@@ -488,19 +532,20 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
         )
         if map_result is not None:
             map_plan, map_conf = map_result
-            map_plan = _enrich_plan_why_text(map_plan, state.prefs.language)
-            return {
-                "plan": map_plan.model_dump(),
-                "plan_version": map_plan.plan_version,
-                "plan_ahead": True,
-                "plan_confidence": map_conf,
-                "plan_layer": "app_map",
-                "live_agent_active": False,
-                "high_level_plan": [],
-                "current_step": 0,
-                "nav_destination_id": map_plan.recipe_id,
-                "gemini_calls": state.gemini_calls + 1,
-            }
+            if not _plan_ends_with_nav_chrome(map_plan):
+                map_plan = _enrich_plan_why_text(map_plan, state.prefs.language)
+                return {
+                    "plan": map_plan.model_dump(),
+                    "plan_version": map_plan.plan_version,
+                    "plan_ahead": True,
+                    "plan_confidence": map_conf,
+                    "plan_layer": "app_map",
+                    "live_agent_active": False,
+                    "high_level_plan": [],
+                    "current_step": 0,
+                    "nav_destination_id": map_plan.recipe_id,
+                    "gemini_calls": state.gemini_calls + 1,
+                }
 
     # Layer 2: Task Memory + Nav KB (calibrated thresholds)
     kb_result = None
@@ -580,40 +625,40 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
         kb_result = None
 
     if mem_hit is not None and (kb_result is None or mem_hit.score >= kb_score):
-        mem_plan = _enrich_plan_why_text(
-            task_memory_to_plan(mem_hit, current_package=snap.get("package")),
-            state.prefs.language,
-        )
-        return {
-            "plan": mem_plan.model_dump(),
-            "plan_version": mem_plan.plan_version,
-            "plan_ahead": True,
-            "plan_confidence": mem_hit.score,
-            "plan_layer": "task_memory",
-            "live_agent_active": False,
-            "high_level_plan": [],
-            "current_step": 0,
-            "nav_destination_id": mem_hit.task.task_id,
-            "gemini_calls": state.gemini_calls,
-        }
+        candidate_mem_plan = task_memory_to_plan(mem_hit, current_package=snap.get("package"))
+        if not _plan_ends_with_nav_chrome(candidate_mem_plan):
+            mem_plan = _enrich_plan_why_text(candidate_mem_plan, state.prefs.language)
+            return {
+                "plan": mem_plan.model_dump(),
+                "plan_version": mem_plan.plan_version,
+                "plan_ahead": True,
+                "plan_confidence": mem_hit.score,
+                "plan_layer": "task_memory",
+                "live_agent_active": False,
+                "high_level_plan": [],
+                "current_step": 0,
+                "nav_destination_id": mem_hit.task.task_id,
+                "gemini_calls": state.gemini_calls,
+            }
 
     if kb_result is not None:
         kb_plan, kb_dest = kb_result
-        kb_plan = _enrich_plan_why_text(kb_plan, state.prefs.language)
-        return {
-            "plan": kb_plan.model_dump(),
-            "plan_version": kb_plan.plan_version,
-            "plan_ahead": True,
-            "plan_confidence": kb_score,
-            "plan_layer": "nav_kb_auto"
-            if kb_score >= settings.auto_plan_threshold
-            else "nav_kb_confirm",
-            "live_agent_active": False,
-            "high_level_plan": [],
-            "current_step": 0,
-            "nav_destination_id": kb_dest.id,
-            "gemini_calls": state.gemini_calls,
-        }
+        if not _plan_ends_with_nav_chrome(kb_plan):
+            kb_plan = _enrich_plan_why_text(kb_plan, state.prefs.language)
+            return {
+                "plan": kb_plan.model_dump(),
+                "plan_version": kb_plan.plan_version,
+                "plan_ahead": True,
+                "plan_confidence": kb_score,
+                "plan_layer": "nav_kb_auto"
+                if kb_score >= settings.auto_plan_threshold
+                else "nav_kb_confirm",
+                "live_agent_active": False,
+                "high_level_plan": [],
+                "current_step": 0,
+                "nav_destination_id": kb_dest.id,
+                "gemini_calls": state.gemini_calls,
+            }
 
     keywords = (state.transcript or "").split() + ([state.goal] if state.goal else [])
     recipe = find_recipe(keywords, app_package=app_pkg)
@@ -703,12 +748,16 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
         intent_outcome = intent_res if isinstance(intent_res, IntentPlanOutcome) else None
         extra_calls = (1 if run_subtask else 0) + (1 if intent_outcome is not None else 0)
 
-        if sg_outcome.plan is not None and is_candidate_compatible(
-            transcript=raw_transcript,
-            goal=raw_goal,
-            candidate_goal=sg_outcome.plan.goal,
-            candidate_package=sg_outcome.plan.app_package,
-            recipe_id=sg_outcome.plan.recipe_id,
+        if (
+            sg_outcome.plan is not None
+            and not _plan_ends_with_nav_chrome(sg_outcome.plan)
+            and is_candidate_compatible(
+                transcript=raw_transcript,
+                goal=raw_goal,
+                candidate_goal=sg_outcome.plan.goal,
+                candidate_package=sg_outcome.plan.app_package,
+                recipe_id=sg_outcome.plan.recipe_id,
+            )
         ):
             sg_plan = _enrich_plan_why_text(sg_outcome.plan, state.prefs.language)
             return {
@@ -724,7 +773,7 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
                 "gemini_calls": state.gemini_calls + max(1, extra_calls),
             }
 
-        if intent_outcome is not None:
+        if intent_outcome is not None and not _plan_ends_with_nav_chrome(intent_outcome.plan):
             intent_plan = _enrich_plan_why_text(intent_outcome.plan, state.prefs.language)
             return {
                 "plan": intent_plan.model_dump(),
@@ -912,6 +961,8 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
         plan = Plan.model_validate(raw)
         if not plan.plan_id:
             plan.plan_id = f"plan_{uuid.uuid4().hex[:12]}"
+        if _plan_ends_with_nav_chrome(plan):
+            raise ValueError("plan_ends_with_nav_chrome")
     except Exception:
         if recipe is not None:
             fallback_plan = _plan_from_recipe(recipe, goal_text)
