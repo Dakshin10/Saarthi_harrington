@@ -7,6 +7,7 @@ import '../../companion/family/family_link_api.dart';
 import '../../companion/family/family_pair_screen.dart';
 import '../../companion/family/family_session_host.dart';
 import '../../companion/med/medicines_screen.dart';
+import '../../core/action_mode.dart';
 import '../../core/app_language.dart';
 import '../../core/backend_api.dart';
 import '../../core/conversation_language.dart';
@@ -23,6 +24,7 @@ import '../conversation/voice_screen_router.dart';
 import '../language/language_picker.dart';
 import '../preferences/preferences_screen.dart';
 import '../voice_session/voice_session_screen.dart';
+import 'action_mode_widgets.dart';
 import 'main_header_widgets.dart';
 
 /// Main (Talk) screen — the single primary screen for the elder.
@@ -90,6 +92,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       startPolling: widget.familyPolling,
     );
     _refreshPermissions();
+    unawaited(ActionMode.refresh());
     if (widget.familyConnected == null) {
       unawaited(CompanionBridge.refreshLocalFamilyConnected());
     }
@@ -361,6 +364,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: SaarthiSpace.md),
                         MainGreetingHeader(lang: lang, hour: hour),
+                        ActionModeToggle(lang: lang),
                         if (needsSetup) ...[
                           const SizedBox(height: SaarthiSpace.md),
                           MainSetupCard(lang: lang, a11yOff: !_a11yEnabled, overlayOff: !_overlayEnabled),

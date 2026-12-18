@@ -12,6 +12,7 @@ import '../../core/ocr_models_copy.dart';
 import '../../core/saarthi_bridge.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/settings_store.dart';
+import '../main/action_mode_widgets.dart';
 import 'preferences_more_section.dart';
 
 /// Tells the server about the Smart sight consent (defaults to the live backend).
@@ -350,6 +351,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                   ),
                 ),
               ),
+              ActionModeSettingsTile(lang: lang),
               const Divider(height: SaarthiSpace.xl),
               PreferencesMoreSection(
                 lang: lang,

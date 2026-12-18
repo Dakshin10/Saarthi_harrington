@@ -1,6 +1,7 @@
 package ai.saarthi.mode
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import ai.saarthi.screen.RedactedSnapshot
 
 /**
@@ -29,6 +30,9 @@ interface ModeHooks {
      * (method names start with "action"). Returns null when the method is not handled.
      */
     fun handleBridgeCall(method: String, args: Map<String, Any?>): Any? = null
+
+    /** The application context, given before each bridge call (consent can change before the service runs). */
+    fun attachAppContext(context: Context) {}
 }
 
 /** What the accessibility service offers a flavor. Read-only screen access plus speech. */

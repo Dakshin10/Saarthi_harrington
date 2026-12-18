@@ -185,3 +185,70 @@ Caveat: under the stub, tree-rung choices are token overlap, not model judgement
 - `ShizukuProvider` appears only in `actionDebug` merged manifests.
 
 **Not tested here:** the two Android executors and the Shizuku helper need a device. There is no Robolectric and no device in this session. Their logic that can be pure (paths, failure classes, outcome mapping) is tested.
+
+## Phase 3b (phone side) and Phase 4: session, overlay, Flutter toggle (done)
+
+**What changed**
+
+- Phone side of the intent rung (`src/action`):
+  - `core/IntentPlans`: a pure builder for the three allow-listed intents.
+    - Calendar: `ACTION_INSERT` on `content://com.android.calendar/events` with begin/end time, all-day and title. Past dates and malformed input are refused.
+    - Timer: `SET_TIMER` with `SKIP_UI=false`, 1 to 86400 s.
+    - Settings: an allow-list of screens, with no security screens.
+  - `exec/AndroidIntentLauncher` resolves each intent before it starts and refuses denied packages. `SET_ALARM` (normal permission) is added in the action manifest only.
+- `ActionBackendLink`: each run opens its own backend session (`entry_point: "action"`), so its `seq` never collides with guide events. It posts to `POST /v1/sessions/{id}/action` on one background thread and never logs bodies.
+- `ActionOverlay`, using accessibility-overlay windows:
+  - a top banner with the step caption;
+  - a tap ripple;
+  - a large red Stop button, at least 72 dp, on the left edge of the screen;
+  - a Yes/No confirm card.
+  - The overlay's text follows the user's Saarthi language, not the phone's. It comes from `core/OverlayText`, a table in code for all 6 languages. It is not kept in resources because Play language splits could drop a language the phone's locale does not use (lint `AppBundleLocaleChanges`).
+  - If the card cannot be shown, the answer is "no".
+- `AvoidOverlayExecutor`: if a tap would land on Saarthi's own Stop button, the button moves to the other edge first.
+- `ActionSessionController`: wires the run core to the screen, the overlay, speech, intents, the backend and teach-back.
+  - The screen comes from the guide's redacted capture.
+  - Teach-back is handed to ordinary guide mode: the user taps every step and nothing is automated.
+  - Logs carry reason codes only.
+  - After a Stop, the link closes 3 s later, so the STOP message is still sent.
+  - After the run finishes, the link stays open for 2 minutes, so "show me how" still works.
+- `ActionModeHooks`: bridge methods `actionModeStatus`, `actionSetConsent`, `actionStart`, `actionStop`, `actionSteer` and `actionTeachBack`.
+  - Consent is stored natively and is off by default (`ActionConsent`).
+  - Revoking consent stops any run and clears the stored state.
+- One neutral seam was added in `src/main`: `ModeHooks.attachAppContext(context)`. It is a no-op in the guide build. The bridge calls it before routing an `action*` call, so consent can be set before the accessibility service connects. No input API was added to main; both check scripts still pass.
+- Flutter:
+  - `lib/core/action_mode.dart`:
+    - availability comes from native status, so it is false in the guide build;
+    - consent mirrors the native value;
+    - the disclosure text is written in all 6 languages.
+  - `lib/features/main/action_mode_widgets.dart`:
+    - the Guide | Action toggle (`SegmentedButton`) on the main screen;
+    - the consent dialog;
+    - a Settings switch, where turning it off withdraws consent.
+    - All three are hidden unless the build reports action mode.
+  - `startFloatingGuidance`: in action mode with consent, it hands the user's own words to `actionStart`. If the run cannot start, Saarthi guides as before.
+  - **Decision:** the mode starts as "Guide me" on every app start, even after consent. Doing things for the user is chosen each session, never left on by surprise.
+
+**Gate evidence (run and seen)**
+
+- `:app:testActionDebugUnitTest`: 1025 tests, 0 failures, 1 skipped. 51 of them are action tests, and these are new:
+  - `OverlayTextTest`: every overlay string is written in all 6 languages; `ta_mixed` and unknown codes fall back to English.
+  - `IntentPlansTest`: the platform constants; Mother's birthday on 14 March at 9:00 IST; the all-day span; past and malformed input; the timer and settings allow-lists.
+  - `ActionIntegrationTest`: a fake device (screens change when the right element is tapped) and a scripted backend that checks `seq` order. It drives `ActionRunCore` end to end.
+    - WhatsApp "good morning": the backend sends type + Send in one chunk. The phone cuts the chunk before Send. At the confirm the user says no, so Send is never tapped and the chat is never sent.
+    - Stop mid-run: a tap is in flight, then the user presses Stop. The phone speaks "रोक दिया।" in Hindi, releases input and sends STOP. The late tap callback is ignored and no further step runs.
+    - Calendar: the intent opens the editor. Save gets a confirm, the user says no, and Save is never tapped.
+- `:app:testGuideDebugUnitTest`: 974 tests, 0 failures (unchanged).
+- `:app:lintActionDebug`: 0 errors. One warning remains in `src/action`: `canTakeScreenshot` is API 30+ (`UnusedAttribute`). Main's guide config has the same warning, and older phones ignore the attribute.
+- `check_action_isolation.sh --require-merged`, `check_guide_only.sh` and `check_secrets.sh`: all OK.
+- `flutter analyze`: no issues.
+- `flutter test`: 838 tests ran, 802 passed. The 11 new tests in `test/action_mode_test.dart` all pass.
+  - The 36 failures are all main-screen golden images. They differ only in sub-pixel anti-aliasing on card borders.
+  - With this phase's Flutter changes stashed, the same 36 fail on this Windows machine. CI renders goldens on Linux.
+
+**Not tested here:**
+
+- `ActionOverlay`, `ActionBackendLink`, `AndroidIntentLauncher` and `ActionSessionController` need a device.
+- The phone does not wire the vision grounder yet: a `vision_tap` fails closed (the run reports UNKNOWN and stops).
+- The compose intent was skipped. Messages go through the tree rung and always stop at the Send confirm.
+
+**Streaming spike** (`scripts/gemini_live_spike.py`): **unknown, not tested.** `GEMINI_API_KEY` is not configured in this environment (the provider is Groq), and no key is used in this session. To run it: set the key in your own shell, then run `python scripts/gemini_live_spike.py --model <live-model>`. It prints `live_api_works: yes|no`.

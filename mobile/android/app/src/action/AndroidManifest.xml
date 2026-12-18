@@ -5,6 +5,9 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Intent rung: AlarmClock.ACTION_SET_TIMER needs this normal permission. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
     <application>
         <!-- Optional Shizuku executor: lets Shizuku hand this app its binder. -->
         <provider

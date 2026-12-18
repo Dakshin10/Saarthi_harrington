@@ -1,5 +1,7 @@
 package ai.saarthi.action.core
 
+import org.json.JSONObject
+
 /**
  * Turns one server step into a concrete input on the current screen, or rejects it.
  *
@@ -64,7 +66,7 @@ object ActionCommandMapper {
             }
             StepAction.OPEN_INTENT -> {
                 val spec = step.intent ?: return Target.Reject("no_intent")
-                val map = spec.keys().asSequence().associateWith { spec.opt(it) }
+                val map = spec.keys().asSequence().associateWith { k -> spec.opt(k).takeUnless { it == JSONObject.NULL } }
                 if (map["kind"] !in INTENT_KINDS) return Target.Reject("intent_not_allowed")
                 Target.OpenIntent(map)
             }

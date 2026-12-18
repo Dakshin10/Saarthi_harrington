@@ -1,8 +1,85 @@
 package ai.saarthi.action
 
+import ai.saarthi.action.control.ShizukuControlHost
+import ai.saarthi.action.exec.AccessibilityActionExecutor
+import ai.saarthi.action.exec.ActionTypist
 import ai.saarthi.mode.ModeHooks
+import ai.saarthi.mode.ModeHost
+import android.content.Context
+import android.os.Build
 
-/** Action flavor entry point. Phase 1 placeholder: available, but no run can start yet. */
+/**
+ * Action flavor entry point, reached from the accessibility service and the Flutter bridge.
+ *
+ * Bridge methods (channel `ai.saarthi/host`):
+ * - `actionModeStatus` → {available, consent, running, shizuku}
+ * - `actionSetConsent` {granted} → revoking stops any run and clears action state
+ * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent} → Boolean
+ * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
+ */
 class ActionModeHooks : ModeHooks {
     override val actionModeAvailable: Boolean get() = true
+
+    private var host: ModeHost? = null
+    private var appContext: Context? = null
+    private var typist: ActionTypist? = null
+    private var controller: ActionSessionController? = null
+
+    override fun attachAppContext(context: Context) {
+        appContext = context
+    }
+
+    override fun onServiceConnected(host: ModeHost) {
+        this.host = host
+        if (appContext == null) appContext = host.service.applicationContext
+        val t = ActionTypist(host.service)
+        typist = t
+        controller = ActionSessionController(host, AccessibilityActionExecutor(host.service, t))
+    }
+
+    override fun onServiceDestroyed() {
+        controller?.stop()
+        controller = null
+        host = null
+        typist = null
+    }
+
+    override fun createInputMethod(): Any? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return typist?.createInputMethod()
+    }
+
+    override fun handleBridgeCall(method: String, args: Map<String, Any?>): Any? {
+        val ctx = appContext ?: host?.service
+        return when (method) {
+            "actionModeStatus" -> mapOf(
+                "available" to true,
+                "serviceConnected" to (host != null),
+                "consent" to (ctx?.let { ActionConsent.granted(it) } ?: false),
+                "running" to (controller?.running ?: false),
+                "shizuku" to (ctx?.let { ShizukuControlHost(it).availability().name } ?: "UNKNOWN"),
+            )
+            "actionSetConsent" -> {
+                val c = ctx ?: return false
+                val granted = args["granted"] == true
+                if (!granted) controller?.stop()
+                ActionConsent.set(c, granted)
+                true
+            }
+            "actionStart" -> controller?.start(args) ?: false
+            "actionStop" -> {
+                controller?.stop()
+                true
+            }
+            "actionSteer" -> {
+                (args["text"] as? String)?.let { controller?.steer(it) }
+                true
+            }
+            "actionTeachBack" -> {
+                controller?.teachBack()
+                true
+            }
+            else -> null
+        }
+    }
 }

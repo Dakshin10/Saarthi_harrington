@@ -15,6 +15,8 @@ data class ViewElement(
     val boundsNorm: List<Float>,
     val clickableAncestorId: String? = null,
     val scrollable: Boolean = false,
+    /** Switch / checkbox state, when the element has one (the recipe rung reads it). */
+    val checked: Boolean? = null,
 ) {
     val label: String get() = (text ?: desc).orEmpty().trim()
     val isEditable: Boolean get() = role == "edit_text"
@@ -34,6 +36,9 @@ data class SnapshotView(
     val capturedAtMs: Long,
     val sensitive: Boolean = false,
     val sensitiveReason: String? = null,
+    /** Structural screen signature (loop detection on the server). */
+    val signature: String? = null,
+    val imeVisible: Boolean = false,
 ) {
     private val byId: Map<String, ViewElement> = elements.associateBy { it.id }
 
@@ -174,6 +179,7 @@ object ActionWire {
                     .put("clickable_ancestor_id", e.clickableAncestorId ?: JSONObject.NULL)
                     .put("visible", e.visible)
                     .put("region", region(e.boundsNorm))
+                    .put("checked", e.checked ?: JSONObject.NULL)
                     .put("bounds_norm", JSONArray(e.boundsNorm.map { it.toDouble() })),
             )
         }
@@ -181,6 +187,8 @@ object ActionWire {
             .put("snapshot_id", view.snapshotId)
             .put("package", view.packageName)
             .put("sensitive", view.sensitive)
+            .put("screen_signature", view.signature ?: JSONObject.NULL)
+            .put("keyboard_visible", view.imeVisible)
             .put("elements", els)
     }
 

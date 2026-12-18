@@ -207,7 +207,7 @@ async def main_async(args: argparse.Namespace) -> int:
           f"{'rungs':<34}{'p50ms':<8}")
     for r in results:
         rungs = ",".join(f"{k}:{v}" for k, v in sorted(r["rungs"].items())) or "-"
-        print(f"{r['id']:<28}{'yes' if r['passed'] else 'NO':<6}{str(r['outcome']):<10}"
+        print(f"{r['id']:<28}{'yes' if r['passed'] else 'NO':<6}{r['outcome']!s:<10}"
               f"{str(r['reason_code'])[:25]:<26}{r['steps']:<7}{r['llm_calls']:<5}{rungs:<34}"
               f"{r['turn_ms_p50']:<8}")
         if not r["passed"]:

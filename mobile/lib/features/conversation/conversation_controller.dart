@@ -9,8 +9,10 @@ import '../../companion/med/med_intercept.dart';
 import '../../companion/med/med_live.dart';
 import '../../companion/memory/memory_intercept.dart';
 import '../../companion/memory/memory_live.dart';
+import '../../core/action_mode.dart';
 import '../../core/app_language.dart';
 import '../../core/backend_api.dart';
+import '../../core/cloud_vision_consent.dart';
 import '../../core/conversation_language.dart';
 import '../../core/saarthi_bridge.dart';
 import '../../core/settings_store.dart';
@@ -293,6 +295,20 @@ class ConversationController implements VoiceSessionHost {
   }
 
   Future<bool> startFloatingGuidance(GuidancePlan plan) async {
+    // "Do it for me" (action build, consent given, mode chosen): Saarthi taps; else guide as usual.
+    if (ActionMode.active) {
+      final goal = (_lastUtterance ?? plan.goal ?? '').trim();
+      if (goal.isNotEmpty &&
+          await ActionMode.start(
+            goal,
+            conversationLanguage.value.code,
+            api.activeBase,
+            api.deviceJwt,
+            CloudVisionConsentStore.current.value.granted,
+          )) {
+        return true;
+      }
+    }
     final label = _taskLabelFor(plan);
     final taskId = _activeTask?.id;
     final started = await SaarthiBridge.startGuidance(

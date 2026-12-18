@@ -726,14 +726,17 @@ class SaarthiHostApiImpl(
                 // "actionModeStatus" (available = false) and handles nothing else.
                 "actionModeStatus" -> {
                     val hooks = ai.saarthi.mode.ModeHooksProvider.instance
+                    hooks.attachAppContext(context.applicationContext)
                     @Suppress("UNCHECKED_CAST")
                     val handled = hooks.handleBridgeCall(call.method, call.arguments as? Map<String, Any?> ?: emptyMap())
                     result.success(handled ?: mapOf("available" to hooks.actionModeAvailable))
                 }
                 else -> {
                     val handled = if (call.method.startsWith("action")) {
+                        val hooks = ai.saarthi.mode.ModeHooksProvider.instance
+                        hooks.attachAppContext(context.applicationContext)
                         @Suppress("UNCHECKED_CAST")
-                        ai.saarthi.mode.ModeHooksProvider.instance.handleBridgeCall(
+                        hooks.handleBridgeCall(
                             call.method,
                             call.arguments as? Map<String, Any?> ?: emptyMap(),
                         )
