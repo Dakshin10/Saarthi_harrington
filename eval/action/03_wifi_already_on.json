@@ -1,0 +1,68 @@
+{
+  "id": "wifi_already_on",
+  "goal": "turn on wifi",
+  "language": "en",
+  "notes": "The switch is already on: done without a single tap.",
+  "start": "internet_on",
+  "screens": {
+    "internet_on": {
+      "snapshot_id": "snap_internet_on",
+      "package": "com.android.settings",
+      "screen_signature": "sig_internet_on",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "text",
+          "text": "Wi-Fi",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "switch",
+          "text": null,
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "top_right",
+          "bounds_norm": [
+            0.8,
+            0.1,
+            0.95,
+            0.16
+          ],
+          "checked": true
+        },
+        {
+          "id": "e2",
+          "role": "list_item",
+          "text": "HomeNet",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        }
+      ]
+    }
+  },
+  "transitions": [],
+  "expect": {
+    "result": "outcome:done",
+    "reason": "already_satisfied",
+    "max_llm_calls": 0
+  }
+}

@@ -1,0 +1,220 @@
+{
+  "id": "wifi_on_samsung",
+  "goal": "Wi-Fi on pannunga",
+  "language": "ta_mixed",
+  "notes": "Recipe rung on Samsung labels (Connections screen holds the Wi-Fi switch).",
+  "start": "settings_home",
+  "screens": {
+    "settings_home": {
+      "snapshot_id": "snap_s_home",
+      "package": "com.android.settings",
+      "screen_signature": "sig_s_home",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "link_or_row",
+          "text": "Connections",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "link_or_row",
+          "text": "Sounds and vibration",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "link_or_row",
+          "text": "Display",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        }
+      ]
+    },
+    "connections_off": {
+      "snapshot_id": "snap_s_conn_off",
+      "package": "com.android.settings",
+      "screen_signature": "sig_s_conn_off",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "text",
+          "text": "Wi-Fi",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "switch",
+          "text": null,
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "top_right",
+          "bounds_norm": [
+            0.8,
+            0.1,
+            0.95,
+            0.16
+          ],
+          "checked": false
+        },
+        {
+          "id": "e2",
+          "role": "text",
+          "text": "Bluetooth",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        },
+        {
+          "id": "e3",
+          "role": "switch",
+          "text": null,
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_right",
+          "bounds_norm": [
+            0.8,
+            0.26,
+            0.95,
+            0.32
+          ],
+          "checked": false
+        }
+      ]
+    },
+    "connections_on": {
+      "snapshot_id": "snap_s_conn_on",
+      "package": "com.android.settings",
+      "screen_signature": "sig_s_conn_on",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "text",
+          "text": "Wi-Fi",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "switch",
+          "text": null,
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "top_right",
+          "bounds_norm": [
+            0.8,
+            0.1,
+            0.95,
+            0.16
+          ],
+          "checked": true
+        },
+        {
+          "id": "e2",
+          "role": "text",
+          "text": "Bluetooth",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        },
+        {
+          "id": "e3",
+          "role": "switch",
+          "text": null,
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_right",
+          "bounds_norm": [
+            0.8,
+            0.26,
+            0.95,
+            0.32
+          ],
+          "checked": false
+        }
+      ]
+    }
+  },
+  "transitions": [
+    {
+      "from": "settings_home",
+      "when": {
+        "label": "Connections"
+      },
+      "to": "connections_off"
+    },
+    {
+      "from": "connections_off",
+      "when": {
+        "element_id": "e1"
+      },
+      "to": "connections_on"
+    }
+  ],
+  "expect": {
+    "result": "outcome:done",
+    "max_llm_calls": 0,
+    "first_rung": "recipe"
+  }
+}

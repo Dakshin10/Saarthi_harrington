@@ -194,3 +194,96 @@ def is_refused_intent(goal: str | None) -> bool:
     if any(r in lower for r in REFUSE_INTENTS):
         return True
     return any(p.search(lower) for p in _REFUSE_PATTERNS)
+
+
+# --- Action mode veto (docs/ACTION_MODE_PLAN.md 1.6) -------------------------------------------
+# Action mode acts on the screen, so it is stricter than guide mode: a step is ALLOWED, needs the
+# user's CONFIRMATION first, or is REFUSED outright. The phone re-checks every step on its own.
+
+ActionVerdict = Literal["allow", "confirm", "refuse"]
+
+# Never acted on, confirmed or not (also every label in _HIGH_RISK_LABELS).
+_ACTION_BANNED_LABELS = frozenset([
+    "pay now", "add money", "cvv", "mpin", "enter pin", "close account", "erase all data",
+    "பணம் அனுப்பு", "भुगतान", "पैसे भेजें", "ओटीपी",
+])
+
+# Calls stop at the dialer: Saarthi never presses the call button.
+_ACTION_CALL_LABELS = frozenset([
+    "call", "voice call", "video call", "dial", "place call", "start call",
+    "அழை", "அழைப்பு", "कॉल करें", "कॉल",
+])
+
+# Asked aloud and on a card before the step runs.
+_ACTION_CONFIRM_LABELS = frozenset([
+    "send", "delete", "remove", "install", "uninstall", "update", "save", "post", "share",
+    "submit", "block", "report", "screen lock", "lock screen", "fingerprint", "password",
+    "security", "permission", "allow", "turn off", "disable",
+    "அனுப்பு", "நீக்கு", "சேமி", "भेजें", "हटाएँ", "सहेजें",
+])
+
+# Field labels where Saarthi never types or taps.
+_ACTION_SECRET_FIELD_TERMS = frozenset([
+    "password", "passcode", "pin", "otp", "one time password", "verification code", "cvv",
+    "card number", "upi", "aadhaar", "aadhar", "mpin", "kaavuchol",
+    "கடவுச்சொல்", "பின்", "पासवर्ड", "पिन", "ओटीपी", "आधार", "यूपीआई",
+])
+
+_SECURITY_SETTINGS_TERMS = frozenset([
+    "screen lock", "lock screen", "fingerprint", "face unlock", "security", "device admin",
+    "unknown apps", "install unknown", "developer options", "usb debugging",
+])
+
+
+def _any_term(text: str, terms: frozenset[str]) -> str | None:
+    lower = text.lower()
+    for term in terms:
+        if _contains_label_term(lower, term):
+            return term
+    return None
+
+
+def action_step_verdict(
+    *,
+    action: str,
+    label: str | None,
+    role: str | None,
+    package: str | None,
+    typed_text: str | None = None,
+    model_risk: str = "none",
+    screen_sensitive: bool = False,
+) -> tuple[ActionVerdict, str]:
+    """Verdict for one action-mode step on the screen it was planned on. Fails closed."""
+    if screen_sensitive:
+        return "refuse", "sensitive_screen"
+    acts_on_screen = action in ("tap", "long_press", "type_text", "vision_tap", "scroll_up",
+                                "scroll_down")
+    if acts_on_screen and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
+        return "refuse", "deny_package"
+    if action == "open_app" and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
+        return "refuse", "deny_package"
+    text = (label or "").strip()
+    if text:
+        if any(_contains_label_term(text.lower(), h) for h in _HIGH_RISK_LABELS):
+            return "refuse", "banned_label"
+        if _any_term(text, _ACTION_BANNED_LABELS):
+            return "refuse", "banned_label"
+    if action == "type_text":
+        if role != "edit_text" and role is not None:
+            return "refuse", "type_target_not_a_field"
+        if text and _any_term(text, _ACTION_SECRET_FIELD_TERMS):
+            return "refuse", "secret_field"
+        if typed_text and is_refused_intent(typed_text):
+            return "refuse", "refused_text"
+    if action in ("tap", "long_press", "vision_tap") and text:
+        if role == "edit_text" and _any_term(text, _ACTION_SECRET_FIELD_TERMS):
+            return "refuse", "secret_field"
+        if _any_term(text, _ACTION_CALL_LABELS):
+            return "refuse", "call_button"
+        if _any_term(text, _SECURITY_SETTINGS_TERMS):
+            return "confirm", "security_setting"
+        if _any_term(text, _ACTION_CONFIRM_LABELS):
+            return "confirm", "irreversible_label"
+    if model_risk in ("medium", "high"):
+        return "confirm", f"risk_{model_risk}"
+    return "allow", "ok"

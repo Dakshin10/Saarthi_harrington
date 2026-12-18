@@ -223,6 +223,17 @@ class Settings(BaseSettings):
     # USD per 1M tokens for cost estimates only; 0 = not configured (estimate reads 0).
     gemini_price_input_per_m_usd: float = 0.0
     gemini_price_output_per_m_usd: float = 0.0
+    # Action mode ("Do it for me", action flavor only; docs/ACTION_MODE_PLAN.md 1.7). Empty model
+    # names mean GEMINI_MODEL. With LLM_PROVIDER=groq the Groq tiers are used instead (no silent
+    # provider switch). Tiers are picked from scripts/action_bakeoff.py, not from model names.
+    action_mode_enabled: bool = True
+    action_planner_model: str = ""
+    action_step_model: str = ""
+    action_vision_model: str = ""
+    action_step_budget: int = 12
+    action_loop_repeat_limit: int = 3
+    action_step_timeout_seconds: float = 15.0
+    action_run_wall_clock_seconds: float = 240.0
 
 
 _settings: Settings | None = None

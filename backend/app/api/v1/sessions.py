@@ -17,6 +17,15 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.action_schemas import (
+    ACTION_CLIENT_TYPES,
+    ActionClientMessage,
+    ActionDoneMsg,
+    ActionResultMsg,
+    ActionStartMsg,
+    ActStepMsg,
+    TeachBackMsg,
+)
 from app.agent.graph import create_graph
 from app.agent.nodes.plan import _resolve_installed_package
 from app.agent.nodes.recover import recover_node
@@ -878,6 +887,139 @@ def _directive_to_stream_payload(
     return StreamStepDirectiveMsg(seq=seq, directive=d).model_dump()
 
 
+_ACTION_EVENT_TYPE = {
+    "action_start": "ACTION_START",
+    "action_result": "ACTION_RESULT",
+    "action_control": "ACTION_CONTROL",
+}
+_ACTION_ADAPTER: TypeAdapter[ActionClientMessage] = TypeAdapter(ActionClientMessage)
+_PREF_LANGUAGES = frozenset({"ta", "en", "hi", "ta_mixed", "kn", "te", "ml"})
+
+
+def _action_directive_to_wire(seq: int, directive: dict[str, object]) -> dict[str, object] | None:
+    """Action directives become action_* stream messages (never guide Directive types)."""
+    dtype = directive.get("type")
+    if dtype in ("ACT_STEP", "CONFIRM_ACTION"):
+        body = {k: v for k, v in directive.items() if k != "type"}
+        return ActStepMsg.model_validate(
+            {"type": "action_step" if dtype == "ACT_STEP" else "confirm_action", "seq": seq, **body}
+        ).model_dump()
+    if dtype == "ACTION_DONE":
+        body = {k: v for k, v in directive.items() if k != "type"}
+        return ActionDoneMsg.model_validate({"seq": seq, **body}).model_dump()
+    if dtype == "TEACH_BACK":
+        body = {k: v for k, v in directive.items() if k != "type"}
+        return TeachBackMsg.model_validate({"seq": seq, **body}).model_dump()
+    return None
+
+
+async def _run_action_agent(
+    session_id: str,
+    install_id: str,
+    msg: ActionClientMessage,
+    cp_row: LangGraphCheckpoint | None,
+    db: AsyncSession,
+) -> list[dict[str, object]]:
+    """One action-mode event through the graph. Returns the stream messages to send (0 or 1)."""
+    if _GRAPH is None:
+        return []
+    started = time.monotonic()
+    store = get_session_store()
+    state = await store.get(session_id)
+    if state is None:
+        raw_cp = cp_row.checkpoint_json if cp_row else "{}"
+        state = (
+            SessionState.model_validate_json(raw_cp)
+            if raw_cp and raw_cp != "{}"
+            else SessionState(session_id=session_id, install_id=install_id)
+        )
+    pref_res = await db.execute(select(Preference).where(Preference.install_id == install_id))
+    pref_row = pref_res.scalar_one_or_none()
+    if pref_row is not None:
+        state.prefs = _prefs_from_row(pref_row)
+
+    state.mode = "action"
+    state.directive = None
+    state.event_type = _ACTION_EVENT_TYPE[msg.type]
+    state.action_event = msg.model_dump(exclude={"screen"})
+    if isinstance(msg, ActionStartMsg):
+        state.transcript = msg.goal
+        if msg.language in _PREF_LANGUAGES:
+            state.prefs = state.prefs.model_copy(update={"language": msg.language})
+        state.action_run = None
+    if isinstance(msg, (ActionStartMsg, ActionResultMsg)):
+        # A result without a fresh screen must not be planned on the old one.
+        state.last_snapshot = state.snapshot
+        state.snapshot = msg.screen.model_dump() if msg.screen is not None else None
+
+    reset_turn_usage()
+    out = await _GRAPH.ainvoke(state)
+    new_state = SessionState.model_validate(out)
+    run = new_state.action_run or {}
+    if run.get("status") in ("done", "stopped", "failed"):
+        # The run is over: the session goes back to guide behaviour for its next event.
+        new_state.mode = "guide"
+    turn_u = get_turn_usage()
+    merged_u = dict(new_state.token_usage)
+    for k, v in turn_u.items():
+        merged_u[k] = merged_u.get(k, 0) + v
+    new_state.token_usage = merged_u
+    await store.save(session_id, new_state)
+    if cp_row is not None:
+        cp_row.checkpoint_json = new_state.model_dump_json()
+
+    directive = new_state.directive
+    wire = _action_directive_to_wire(msg.seq, directive) if directive else None
+    record_stage_latency(
+        "action_turn",
+        (time.monotonic() - started) * 1000.0,
+        session_id=session_id,
+        plan_layer=str(directive.get("rung") or directive.get("type")) if directive else "none",
+        outcome=str(run.get("status") or "none"),
+    )
+    return [wire] if wire else []
+
+
+class ActionEventsResponse(BaseModel):
+    messages: list[dict[str, object]] = Field(default_factory=list)
+
+
+@router.post("/{session_id}/action", response_model=ActionEventsResponse)
+async def handle_action_event(
+    session_id: str,
+    body: dict[str, object],
+    install_id: Annotated[str, Depends(get_current_install_id)],
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+) -> ActionEventsResponse:
+    """HTTP twin of the action_* stream messages (same agent, same rules)."""
+    res = await db.execute(
+        select(DbSession).where(
+            DbSession.session_id == session_id,
+            DbSession.install_id == install_id,
+        )
+    )
+    db_sess = res.scalar_one_or_none()
+    if db_sess is None:
+        raise session_not_found()
+    try:
+        msg = _ACTION_ADAPTER.validate_python(body)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="invalid action message") from exc
+    if msg.seq <= db_sess.last_event_seq:
+        raise stale_event()
+    if not get_settings().action_mode_enabled:
+        return ActionEventsResponse(messages=[])
+    cp_res = await db.execute(
+        select(LangGraphCheckpoint).where(LangGraphCheckpoint.session_id == session_id)
+    )
+    messages = await _run_action_agent(
+        session_id, install_id, msg, cp_res.scalar_one_or_none(), db
+    )
+    db_sess.last_event_seq = msg.seq
+    await db.commit()
+    return ActionEventsResponse(messages=messages)
+
+
 async def _ensure_task_run(db: AsyncSession, session_id: str) -> TaskRun:
     task_res = await db.execute(select(TaskRun).where(TaskRun.session_id == session_id))
     task_run = task_res.scalar_one_or_none()
@@ -946,6 +1088,59 @@ async def _verify_plan_ahead_async(
     await store.save(session_id, new_state)
 
 
+async def _handle_action_stream_message(
+    raw: dict[str, object],
+    websocket: WebSocket,
+    ws_send_lock: asyncio.Lock,
+    db: AsyncSession,
+    db_sess: DbSession,
+    session_id: str,
+    install_id: str,
+) -> None:
+    """action_start / action_result / action_control over the session stream."""
+    try:
+        msg = _ACTION_ADAPTER.validate_python(raw)
+    except ValidationError:
+        async with ws_send_lock:
+            await websocket.send_json(
+                StreamErrorMsg(
+                    seq=0,
+                    code="INVALID_EVENT",
+                    message="Invalid action message payload",
+                    retryable=False,
+                ).model_dump()
+            )
+        return
+    if msg.seq <= db_sess.last_event_seq:
+        async with ws_send_lock:
+            await websocket.send_json(
+                StreamAckMsg(
+                    seq=msg.seq, ack_seq=db_sess.last_event_seq, resumed=True,
+                    session_id=session_id,
+                ).model_dump()
+            )
+        return
+    async with ws_send_lock:
+        await websocket.send_json(
+            StreamAckMsg(seq=msg.seq, ack_seq=msg.seq, session_id=session_id).model_dump()
+        )
+    messages: list[dict[str, object]] = []
+    if get_settings().action_mode_enabled:
+        cp_res = await db.execute(
+            select(LangGraphCheckpoint).where(LangGraphCheckpoint.session_id == session_id)
+        )
+        messages = await _run_action_agent(
+            session_id, install_id, msg, cp_res.scalar_one_or_none(), db
+        )
+    db_sess.last_event_seq = msg.seq
+    await db.commit()
+    async with ws_send_lock:
+        for out in messages:
+            await websocket.send_json(out)
+    log.info("ws_action_processed", session_id=session_id, event_seq=msg.seq,
+             sent=len(messages))
+
+
 @router.websocket("/{session_id}/stream")
 async def session_stream(
     websocket: WebSocket,
@@ -1004,6 +1199,11 @@ async def session_stream(
         try:
             while True:
                 raw = await websocket.receive_json()
+                if isinstance(raw, dict) and raw.get("type") in ACTION_CLIENT_TYPES:
+                    await _handle_action_stream_message(
+                        raw, websocket, ws_send_lock, db, db_sess, session_id, install_id
+                    )
+                    continue
                 try:
                     msg = adapter.validate_python(raw)
                 except ValidationError:

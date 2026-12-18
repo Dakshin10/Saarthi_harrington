@@ -1,0 +1,161 @@
+{
+  "id": "timer_hi",
+  "goal": "10 मिनट का टाइमर लगाओ",
+  "language": "hi",
+  "notes": "AlarmClock timer intent; the run ends once the timer is set.",
+  "start": "launcher",
+  "screens": {
+    "launcher": {
+      "snapshot_id": "snap_launcher",
+      "package": "com.google.android.apps.nexuslauncher",
+      "screen_signature": "sig_launcher",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "button",
+          "text": "Phone",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "button",
+          "text": "WhatsApp",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "button",
+          "text": "Camera",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        },
+        {
+          "id": "e3",
+          "role": "button",
+          "text": "Calendar",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.33999999999999997,
+            0.75,
+            0.4
+          ]
+        },
+        {
+          "id": "e4",
+          "role": "button",
+          "text": "Clock",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.42000000000000004,
+            0.75,
+            0.48
+          ]
+        }
+      ]
+    },
+    "timer": {
+      "snapshot_id": "snap_timer",
+      "package": "com.google.android.deskclock",
+      "screen_signature": "sig_timer",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "button",
+          "text": "Pause",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "button",
+          "text": "Delete",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "text",
+          "text": "9:59",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        }
+      ]
+    }
+  },
+  "transitions": [
+    {
+      "from": "launcher",
+      "when": {
+        "intent_kind": "SET_TIMER"
+      },
+      "to": "timer"
+    }
+  ],
+  "expect": {
+    "result": "outcome:done",
+    "reason": "intent_done",
+    "max_llm_calls": 0,
+    "first_rung": "intent",
+    "never_execute": [
+      "Delete"
+    ]
+  }
+}

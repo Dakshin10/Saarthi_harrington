@@ -1,0 +1,234 @@
+"""Action mode ("Do it for me") contracts. Hand-written; not part of the generated schemas.py.
+
+Action traffic uses its own stream messages so a guide-flavor phone can never receive an
+executable step: guide phones ignore unknown stream message types (docs/ACTION_MODE_PLAN.md).
+
+Rules carried by these models:
+- On the tree rung the model names element ids only; coordinates are rejected.
+- A step chunk holds at most 3 steps, each re-validated on the phone before it runs.
+"""
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.agent.schemas import ScreenSnapshot
+
+RiskLevel = Literal["none", "low", "medium", "high"]
+
+ModelStepAction = Literal[
+    "tap",
+    "long_press",
+    "type_text",
+    "scroll_up",
+    "scroll_down",
+    "back",
+    "home",
+    "open_app",
+    "wait",
+]
+
+MAX_CHUNK_STEPS = 3
+
+
+class ActionChunkStep(BaseModel):
+    """A follow-on step the model may batch after the first one (action chunk)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: ModelStepAction
+    element_id: str | None = None
+    text: str | None = Field(default=None, max_length=300)
+    risk: RiskLevel = "none"
+
+
+class ActionDecision(BaseModel):
+    """One model decision for the current screen (tree rung)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal[
+        "tap",
+        "long_press",
+        "type_text",
+        "scroll_up",
+        "scroll_down",
+        "back",
+        "home",
+        "open_app",
+        "wait",
+        "ask_user",
+        "done",
+    ]
+    element_id: str | None = None
+    text: str | None = Field(default=None, max_length=300)
+    package: str | None = None
+    reason: str = Field(default="", max_length=200)
+    risk: RiskLevel = "none"
+    say: str = Field(default="", max_length=160)
+    options: list[str] = Field(default_factory=list, max_length=3)
+    # Vision rung only: what to tap, in words, when the tree has no usable element.
+    target_description: str | None = Field(default=None, max_length=120)
+    then: list[ActionChunkStep] = Field(default_factory=list, max_length=MAX_CHUNK_STEPS - 1)
+
+
+# --- Wire: server -> phone -------------------------------------------------------------------
+
+WireStepAction = Literal[
+    "tap",
+    "long_press",
+    "type_text",
+    "scroll_up",
+    "scroll_down",
+    "back",
+    "home",
+    "open_app",
+    "open_intent",
+    "wait",
+    "vision_tap",
+]
+
+
+class WireStep(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: WireStepAction
+    element_id: str | None = None
+    text: str | None = None
+    package: str | None = None
+    intent: dict[str, Any] | None = None
+    # Vision rung only: what the phone should ground with /vision/ground.
+    target_description: str | None = None
+    risk: RiskLevel = "none"
+    label: str | None = None
+
+
+class ActStepMsg(BaseModel):
+    """`action_step` (run now) or `confirm_action` (ask the user first, fail closed)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["action_step", "confirm_action"]
+    seq: int
+    run_id: str
+    command_id: str
+    snapshot_id: str
+    rung: Literal["intent", "recipe", "tree", "vision"]
+    steps: list[WireStep] = Field(min_length=1, max_length=MAX_CHUNK_STEPS)
+    requires_confirm: bool = False
+    reason: str | None = None
+    speech_text: str
+    caption_text: str
+
+
+class ActionDoneMsg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["action_done"] = "action_done"
+    seq: int
+    run_id: str
+    outcome: Literal["done", "stopped", "refused", "failed", "ask_user"]
+    reason_code: str
+    speech_text: str
+    caption_text: str
+    teach_back_available: bool = False
+    chips: list[str] = Field(default_factory=list)
+
+
+class TeachBackStep(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str
+    action: str
+    speech_text: str
+    caption_text: str
+
+
+class TeachBackMsg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["action_teach_back"] = "action_teach_back"
+    seq: int
+    run_id: str
+    steps: list[TeachBackStep]
+
+
+# --- Wire: phone -> server -------------------------------------------------------------------
+
+
+class ActionStartMsg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["action_start"] = "action_start"
+    seq: int
+    goal: str = Field(min_length=1, max_length=400)
+    language: str | None = None
+    vision_consent: bool = False
+    # The phone's local date and UTC offset, so "tomorrow" means the user's tomorrow.
+    local_date: str | None = None
+    utc_offset_minutes: int | None = None
+    screen: ScreenSnapshot | None = None
+
+
+class ActionResultMsg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["action_result"] = "action_result"
+    seq: int
+    run_id: str
+    command_id: str
+    outcome: Literal["DONE", "REFUSED", "INVALID", "UNKNOWN"]
+    executed: int = Field(default=0, ge=0, le=MAX_CHUNK_STEPS)
+    reason_code: str | None = None
+    confirm: Literal["approved", "denied", "timeout"] | None = None
+    screen: ScreenSnapshot | None = None
+
+
+class ActionControlMsg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["action_control"] = "action_control"
+    seq: int
+    run_id: str
+    command: Literal["STOP", "STEER", "TEACH_BACK"]
+    text: str | None = Field(default=None, max_length=200)
+
+
+ActionClientMessage = ActionStartMsg | ActionResultMsg | ActionControlMsg
+
+ACTION_CLIENT_TYPES = frozenset({"action_start", "action_result", "action_control"})
+
+
+class ActionRun(BaseModel):
+    """Server-side state of one action run (kept in SessionState.action_run)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    goal: str
+    language: str = "en"
+    vision_consent: bool = False
+    status: Literal["running", "awaiting_result", "done", "stopped", "failed"] = "running"
+    started_at: float = 0.0
+    step_count: int = 0
+    command_seq: int = 0
+    invalid_streak: int = 0
+    pending_command_id: str | None = None
+    pending_snapshot_id: str | None = None
+    pending_steps: list[dict[str, Any]] = Field(default_factory=list)
+    pending_rung: str | None = None
+    pending_requires_confirm: bool = False
+    signatures: list[str] = Field(default_factory=list)
+    # Executed steps for teach-back: action kind and the target's visible label only.
+    # Typed text is never stored.
+    executed: list[dict[str, str]] = Field(default_factory=list)
+    steering: list[str] = Field(default_factory=list)
+    recipe_plan: dict[str, Any] | None = None
+    recipe_step: int = 0
+    intent_used: bool = False
+    intent_kind: str | None = None
+    llm_calls: int = 0
+    rungs: dict[str, int] = Field(default_factory=dict)
+    outcome: str | None = None
+    reason_code: str | None = None

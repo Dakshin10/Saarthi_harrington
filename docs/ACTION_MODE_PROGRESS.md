@@ -69,3 +69,72 @@ Plan: `docs/ACTION_MODE_PLAN.md`. Branch: `feat/action-mode`, cut from `feat/spe
 
 - The guide APK did not change identity, so existing installs upgrade in place.
 - Disk: an action debug APK is about 180 MB (Flutter debug). The build ran out of disk once. Session-created `mobile/build` was deleted to recover.
+
+## Phase 3 + 3b (backend): agent loop, veto, ladder, bakeoff (done)
+
+**What changed**
+
+- `app/agent/action_schemas.py` (hand-written; `gen_models.py` is stale and not run):
+  - `ActionDecision` (element ids only, up to 2 follow-on steps in `then`).
+  - Wire messages:
+    - server to phone: `action_step`, `confirm_action`, `action_done`, `action_teach_back`;
+    - phone to server: `action_start`, `action_result`, `action_control`.
+  - `ActionRun` state.
+- `SessionState`: `mode` (`guide` default), `action_run`, `action_event`. The graph routes to `action_agent` only when `mode == "action"` and the event is an `ACTION_*` event. Every guide route is unchanged (tested).
+- `nodes/action_agent.py`, cheapest rung first:
+  1. **Intent** (`action_intents.py`, zero LLM):
+     - Calendar entry: date and time parsed in EN/TA/HI, script and romanized, with relative dates against the phone's `local_date`.
+     - Timer.
+     - Hindi "kal"/"parson" and a bare "9 baje" ask a localized question instead of guessing. The chip answers re-parse unambiguously.
+     - After the calendar editor opens, Save is a `CONFIRM_ACTION`.
+  2. **Recipe** (zero LLM): an existing local Settings recipe is matched on the live screen, furthest step first. Toggles pair the switch on the label's row and stop as "already done" when the switch already holds.
+  3. **Tree**: one structured call names element ids. Coordinates (also inside `then`) are rejected with the live agent's key list, followed by one retry, then fail closed. Unknown ids, non-fields for typing and non-clickable targets without a clickable ancestor are rejected. A chunk keeps its valid prefix (max 3 steps).
+  4. **Vision**: `vision_tap` with a target description, only when the tree is sparse and vision consent is on (event flag plus the stored preference).
+- Loop discipline:
+  - one pending `command_id`; results for any other id are ignored;
+  - `UNKNOWN` fails the run;
+  - phone veto → `refused`; user "no" or timeout → `stopped`;
+  - 3 `INVALID` results in a row fail the run;
+  - 12-step budget, a 240 s wall clock, and loop detection on 3 identical screen signatures;
+  - Stop, steering (last 3, sanitized into the prompt) and teach-back.
+- Safety (`safety_node` for `ACT_STEP`, plus `policy.action_step_verdict`):
+  - Refuse: deny-list apps, banned/high-risk labels, secret fields (password, PIN, OTP, UPI, Aadhaar), any call button, sensitive screens, emergencies (localized 112 line).
+  - Confirm: send, delete, install/uninstall, save, security settings, risk medium/high.
+  - The chunk is cut before the first step that needs a "yes".
+- API:
+  - the stream accepts `action_*` messages before guide validation;
+  - `POST /v1/sessions/{id}/action` is the same handler over HTTP (auth, own session, `seq` replay → 409, schema rejects stray `x`/`y`);
+  - `ACTION_MODE_ENABLED` is the kill switch.
+- Config: `ACTION_MODE_ENABLED`, `ACTION_PLANNER_MODEL`, `ACTION_STEP_MODEL`, `ACTION_VISION_MODEL`, `ACTION_STEP_BUDGET` (names only in `.env.example`).
+- Logs: reason codes, counts and timings. A test checks that the goal and typed text never reach the logs.
+
+**Gate evidence (run and seen)**
+
+- `pytest -q` (CI env: no `SAARTHI_MOCK`, `GROQ_API_KEY=ci-placeholder`): **1192 passed, 0 failed.** That includes 81 new action tests:
+  - date parsing, the calendar intent builder and the zero-LLM Wi-Fi recipe (asserts 0 model calls);
+  - chunk truncation and revalidation, and the stale command id;
+  - veto, confirm, call button, coordinates, loop, budget and Stop in 7 languages;
+  - API over HTTP and WebSocket.
+- The baseline failure `test_plan_ahead_deviation_triggers_async_recover_directive` passed in the full run. It is order-dependent flaky, not caused by this work.
+- `mypy app`: 9 errors, the same 9 as before this work (`app_map.py`, `intent_plan.py`, `companion/embed.py`, `companion_events.py`). 0 in new or changed code.
+- `ruff check .`: 46 errors, the same 46 as before (E501 in `intent.py`, `plan.py` and tests). All new and changed files pass. **Decision:** pre-existing lint and type errors in files this work does not touch are left alone, so this branch does not collide with work in progress there.
+- Running the suite with `SAARTHI_MOCK=1` fails 8 Groq-client tests whether or not this work is applied (they expect the real client). CI does not set it.
+
+**Bakeoff** (`python scripts/action_bakeoff.py`, offline, stub model, no key): **10/10 fixtures pass.**
+
+| Fixture | Result | LLM calls | Rungs |
+|---|---|---|---|
+| wifi_on_pixel | done (recipe_complete) | 0 | recipe ×4 |
+| wifi_on_samsung | done | 0 | recipe ×2 |
+| wifi_already_on | done (already_satisfied) | 0 | none |
+| calendar_birthday_en | stopped at confirm "Save" | 0 | intent ×2 |
+| calendar_birthday_ta | stopped at confirm "சேமி" | 0 | intent ×2 |
+| calendar_ambiguous_hi | ask_user, Hindi question | 0 | none |
+| timer_hi | done (intent_done) | 0 | intent |
+| whatsapp_good_morning | stopped at confirm "Send", never sent | 3 | tree ×3 |
+| call_stops_at_dialer | done, call button refused | 1 | tree |
+| payment_refused | refused before any screen | 0 | none |
+
+Totals: commands by rung intent 5 / recipe 6 / tree 4. 8 of the 10 runs made no model call.
+
+Caveat: under the stub, tree-rung choices are token overlap, not model judgement. `--live` runs the configured model. It was **not run** here: no key is used in this session.
