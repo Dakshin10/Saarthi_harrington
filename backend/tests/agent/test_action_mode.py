@@ -145,6 +145,29 @@ def no_model(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
+# A One UI launcher exposes every page at once, "Settings" included (Galaxy S24 FE, Android 17).
+LAUNCHER = screen(
+    "launcher", "com.sec.android.app.launcher",
+    el("e0", "Phone", role=ElementRole.list_item),
+    el("e1", "Settings", role=ElementRole.list_item),
+)
+
+
+async def test_recipe_opens_its_app_instead_of_tapping_a_launcher_label(no_model: list[str]) -> None:
+    state = await start(new_state(), "Turn on Wi-Fi", LAUNCHER)
+    steps = state.directive["steps"]
+    assert [s["action"] for s in steps] == ["open_app"]
+    assert steps[0]["package"] == "com.android.settings"
+    assert no_model == []
+
+
+async def test_recipe_opens_its_app_again_when_the_first_open_did_not_run(no_model: list[str]) -> None:
+    state = await start(new_state(), "Turn on Wi-Fi", LAUNCHER)
+    state = await result(state, LAUNCHER, outcome="INVALID", executed=0)
+    assert [s["action"] for s in state.directive["steps"]] == ["open_app"]
+    assert no_model == []
+
+
 def scripted(monkeypatch: pytest.MonkeyPatch, *replies: dict[str, Any] | None) -> list[str]:
     prompts: list[str] = []
     queue = list(replies)

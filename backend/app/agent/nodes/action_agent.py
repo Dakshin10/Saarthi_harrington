@@ -404,6 +404,10 @@ def recipe_next(run: ActionRun, snap: ScreenSnapshot) -> tuple[str, Any] | None:
     return None
 
 
+def _in_recipe_app(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    return snap.package == (run.recipe_plan or {}).get("app_package")
+
+
 def recipe_open_step(run: ActionRun) -> WireStep | None:
     plan = run.recipe_plan or {}
     steps = plan.get("steps") or []
@@ -639,6 +643,10 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
         if plan is not None:
             run.recipe_plan = plan
             open_step = recipe_open_step(run)
+            # Outside the recipe's own app, its labels may match something unrelated (a launcher
+            # lists every icon, hidden pages included), so the app is opened first.
+            if open_step is not None and not _in_recipe_app(run, snap):
+                return _command(run, snap, "recipe", [open_step], msg("acting", run.language))
             nxt = recipe_next(run, snap)
             if nxt is not None and nxt[0] == "done":
                 return _done(run, "done", "already_satisfied", run.language)
@@ -664,6 +672,9 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             return cmd
     # Rung 2: recipe, while it keeps matching the live screen.
     if run.recipe_plan is not None and not first:
+        open_step = recipe_open_step(run)
+        if open_step is not None and not run.executed and not _in_recipe_app(run, snap):
+            return _command(run, snap, "recipe", [open_step], msg("acting", run.language))
         nxt = recipe_next(run, snap)
         if nxt is not None and nxt[0] == "done":
             return _done(run, "done", "recipe_complete", run.language)
