@@ -120,6 +120,9 @@ class ActionRunCore(
     private val results = LinkedHashMap<String, JSONObject>()
     private var currentCommandId: String? = null
     private var epoch = 0
+
+    /** When the last message left for the server, to log how long it took to answer. */
+    private var sentAtMs = 0L
     /** Command ids the user said yes to (a confirmed step runs alone, once). */
     private val confirmed = mutableSetOf<String>()
     private val timers = mutableListOf<() -> Unit>()
@@ -253,6 +256,10 @@ class ActionRunCore(
         if (state != State.AWAITING_SERVER) return
         cancelTimers()
         currentCommandId = cmd.commandId
+        log(
+            "action_command",
+            mapOf("rung" to cmd.rung, "steps" to cmd.steps.size, "server_ms" to scheduler.nowMs() - sentAtMs),
+        )
         val planned = sentView
         if (planned == null || cmd.snapshotId != planned.snapshotId) {
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
@@ -312,6 +319,7 @@ class ActionRunCore(
                 finish(cmd, Outcome.REFUSED, 0, "user_${answer.wire}", confirm = answer)
             }
         }
+        log("action_confirm_shown", mapOf("reason" to reason))
         timers += scheduler.post(CONFIRM_TIMEOUT_MS) { onAnswer(ConfirmAnswer.TIMEOUT) }
         try {
             prompter.ask(ConfirmPrompt(cmd.commandId, label, cmd.speechText, reason), onAnswer)
@@ -483,6 +491,7 @@ class ActionRunCore(
     }
 
     private fun armServerTimeout() {
+        sentAtMs = scheduler.nowMs()
         val myEpoch = epoch
         timers += scheduler.post(SERVER_TIMEOUT_MS) {
             if (myEpoch == epoch && state == State.AWAITING_SERVER) {

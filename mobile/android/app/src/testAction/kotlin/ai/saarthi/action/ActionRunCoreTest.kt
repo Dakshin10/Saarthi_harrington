@@ -126,6 +126,25 @@ class ActionRunCoreTest {
         assertEquals("stale_snapshot", result().getString("reason_code"))
     }
 
+    /** Android's org.json gives the text "null" for a JSON null; the JVM library does not. */
+    private class AndroidJson : JSONObject() {
+        override fun optString(key: String): String = optString(key, "")
+
+        override fun optString(key: String, defaultValue: String): String =
+            if (has(key)) get(key).toString() else defaultValue
+    }
+
+    @Test
+    fun nullFieldsFromTheServerAreNotReadAsTheWordNull() {
+        val snap = startRun()
+        val step = AndroidJson().put("action", "open_app").put("package", "com.android.settings")
+            .put("element_id", JSONObject.NULL).put("text", JSONObject.NULL).put("label", JSONObject.NULL)
+        core.onServerMessage(command(snap, step))
+        sched.drain()
+        assertEquals(listOf("app:com.android.settings"), launcher.opened)
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
     @Test
     fun startingFromSaarthiGoesHomeFirstThenSendsTheScreen() {
         // Saarthi's own window is never captured, so a run started from its main screen sees nothing.

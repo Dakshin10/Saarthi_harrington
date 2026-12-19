@@ -9,6 +9,7 @@ import ai.saarthi.action.core.Outcome
 import ai.saarthi.action.core.Scheduler
 import ai.saarthi.action.core.SnapshotView
 import ai.saarthi.action.core.ViewElement
+import ai.saarthi.action.core.textOrNull
 import ai.saarthi.action.exec.AndroidIntentLauncher
 import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.ModeHost
@@ -221,12 +222,12 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         val out = JSONArray()
         for (i in 0 until steps.length()) {
             val s = steps.optJSONObject(i) ?: continue
-            val label = s.optString("label").ifBlank { continue }
+            val label = s.textOrNull("label") ?: continue
             out.put(
                 JSONObject()
                     .put("step_id", "tb${i + 1}")
-                    .put("caption_text", s.optString("caption_text").ifBlank { label })
-                    .put("speech_text", s.optString("speech_text").ifBlank { label })
+                    .put("caption_text", s.textOrNull("caption_text") ?: label)
+                    .put("speech_text", s.textOrNull("speech_text") ?: label)
                     .put("labels", JSONArray().put(label)),
             )
         }

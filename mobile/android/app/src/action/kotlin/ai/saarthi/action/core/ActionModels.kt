@@ -102,6 +102,13 @@ data class ActDone(
     val chips: List<String>,
 )
 
+/**
+ * The string at [key], or null when it is missing, JSON null or blank. Android's
+ * `optString` returns the text "null" for a JSON null, so it is never used on a nullable field.
+ */
+internal fun JSONObject.textOrNull(key: String): String? =
+    if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+
 /** Wire parsing. Malformed input returns null; it never throws. */
 object ActionWire {
     const val MAX_CHUNK = 3
@@ -120,10 +127,10 @@ object ActionWire {
             snapshotId = obj.getString("snapshot_id"),
             steps = steps,
             requiresConfirm = type == "confirm_action" || obj.optBoolean("requires_confirm", false),
-            rung = obj.optString("rung", "tree"),
-            speechText = obj.optString("speech_text", ""),
-            captionText = obj.optString("caption_text", ""),
-            confirmReason = obj.optString("reason").takeIf { it.isNotBlank() },
+            rung = obj.textOrNull("rung") ?: "tree",
+            speechText = obj.textOrNull("speech_text").orEmpty(),
+            captionText = obj.textOrNull("caption_text").orEmpty(),
+            confirmReason = obj.textOrNull("reason"),
         )
     }.getOrNull()
 
@@ -140,13 +147,13 @@ object ActionWire {
         }
         return ActStep(
             action = action,
-            elementId = o.optString("element_id").takeIf { it.isNotBlank() },
+            elementId = o.textOrNull("element_id"),
             text = if (o.isNull("text")) null else o.optString("text").takeIf { it.isNotEmpty() },
-            packageName = o.optString("package").takeIf { it.isNotBlank() },
+            packageName = o.textOrNull("package"),
             pointNorm = point,
             intent = o.optJSONObject("intent"),
-            risk = o.optString("risk", "none"),
-            label = o.optString("label").takeIf { it.isNotBlank() },
+            risk = o.textOrNull("risk") ?: "none",
+            label = o.textOrNull("label"),
         )
     }
 
@@ -154,11 +161,11 @@ object ActionWire {
         if (obj.getString("type") != "action_done") return null
         val chips = obj.optJSONArray("chips")
         ActDone(
-            runId = obj.optString("run_id", ""),
+            runId = obj.textOrNull("run_id").orEmpty(),
             outcome = obj.getString("outcome"),
-            speechText = obj.optString("speech_text", ""),
-            captionText = obj.optString("caption_text", ""),
-            reasonCode = obj.optString("reason_code").takeIf { it.isNotBlank() },
+            speechText = obj.textOrNull("speech_text").orEmpty(),
+            captionText = obj.textOrNull("caption_text").orEmpty(),
+            reasonCode = obj.textOrNull("reason_code"),
             teachBackAvailable = obj.optBoolean("teach_back_available", false),
             chips = if (chips == null) emptyList() else (0 until chips.length()).map { chips.getString(it) },
         )
