@@ -87,6 +87,11 @@ INTERNET_ON = screen(
     el("e1", None, role=ElementRole.switch, checked=True),
     el("e2", "HomeNet", role=ElementRole.list_item),
 )
+LAUNCHER_PAGE = screen(
+    "launcher_page", "com.sec.android.app.launcher",
+    el("e0", None, role=ElementRole.other),
+    el("e1", "Phone"),
+)
 CHAT = screen(
     "wa_chat", "com.whatsapp",
     el("e0", "Type a message", role=ElementRole.edit_text),
@@ -447,6 +452,43 @@ async def test_vision_rung_only_with_consent_and_sparse_tree(
 
 
 # --- loop discipline -----------------------------------------------------------------------
+
+
+async def test_named_app_is_opened_first_without_a_model_call(no_model: list[str]) -> None:
+    # On the phone the launcher listed no WhatsApp icon and the model tapped a widget instead.
+    st = await start(new_state(), "Send good morning to Ravi on WhatsApp", LAUNCHER_PAGE)
+    step = (st.directive or {})["steps"][0]
+    assert (step["action"], step["package"]) == ("open_app", "com.whatsapp")
+    assert no_model == []
+
+
+@pytest.mark.parametrize("goal", [
+    "Uninstall WhatsApp", "Turn off WhatsApp notifications", "Open the phone", "Send a mail to Ravi",
+])
+def test_named_app_is_not_opened_for_other_goals(goal: str) -> None:
+    assert aa.named_app_for(goal) is None
+
+
+async def test_named_app_already_open_goes_straight_to_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scripted(monkeypatch, {"action": "tap", "element_id": "e3", "say": "ok"})
+    st = await start(new_state(), "Send good morning to Ravi on WhatsApp", CHAT)
+    assert (st.directive or {})["steps"][0]["action"] == "tap"
+
+
+async def test_app_that_cannot_open_is_a_failure_not_a_refusal(no_model: list[str]) -> None:
+    st = await start(new_state(), "Open WhatsApp", LAUNCHER_PAGE)
+    st = await result(st, LAUNCHER_PAGE, outcome="REFUSED", executed=0,
+                      reason_code="open_app_failed")
+    assert (st.directive or {})["outcome"] == "failed"
+
+
+def test_tap_on_an_unlabelled_target_is_rejected() -> None:
+    snap = ScreenSnapshot.model_validate(LAUNCHER_PAGE)
+    _, steps, err = validate_action_decision(
+        {"action": "tap", "element_id": "e0", "say": "Opening WhatsApp"}, snap, vision_ok=False)
+    assert steps == [] and err is not None and "no label" in err
 
 
 async def test_stale_command_id_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:

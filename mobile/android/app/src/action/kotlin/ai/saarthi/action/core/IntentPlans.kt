@@ -99,3 +99,21 @@ object IntentPlans {
         return IntentPlan(ACTION_SET_TIMER, extras = mapOf(EXTRA_LENGTH to seconds, EXTRA_SKIP_UI to false))
     }
 }
+
+/** An app that can handle an intent. */
+data class HandlerApp(val packageName: String, val preinstalled: Boolean)
+
+/**
+ * Picks the app for an intent when the phone has several and no default. Without this, Android shows
+ * "Complete action using", a list the user did not ask for.
+ */
+object IntentHandlers {
+    /**
+     * Package to open directly, or null to launch the intent unchanged: the user already has a
+     * default ([resolved] is one of [handlers]), or no preinstalled app handles it.
+     */
+    fun choose(resolved: String?, handlers: List<HandlerApp>): String? {
+        if (handlers.any { it.packageName == resolved }) return null
+        return handlers.firstOrNull { it.preinstalled }?.packageName
+    }
+}

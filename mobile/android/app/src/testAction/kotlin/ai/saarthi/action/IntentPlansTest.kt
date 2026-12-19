@@ -1,5 +1,7 @@
 package ai.saarthi.action
 
+import ai.saarthi.action.core.HandlerApp
+import ai.saarthi.action.core.IntentHandlers
 import ai.saarthi.action.core.IntentPlans
 import android.content.Intent
 import android.provider.AlarmClock
@@ -74,5 +76,18 @@ class IntentPlansTest {
         assertNull(IntentPlans.plan(mapOf("kind" to "OPEN_SETTINGS", "action" to "android.settings.SECURITY_SETTINGS"), ist, today))
         assertNull(IntentPlans.plan(mapOf("kind" to "CALL", "number" to "100"), ist, today))
         assertNull(IntentPlans.plan(mapOf("kind" to "UPI_PAY"), ist, today))
+    }
+
+    @Test
+    fun `several calendar apps and no default opens the preinstalled one instead of a chooser`() {
+        val apps = listOf(HandlerApp("com.microsoft.office.outlook", false), HandlerApp("com.samsung.android.calendar", true))
+        assertEquals("com.samsung.android.calendar", IntentHandlers.choose("android", apps))
+    }
+
+    @Test
+    fun `the user's own default app is kept`() {
+        val apps = listOf(HandlerApp("com.microsoft.office.outlook", false), HandlerApp("com.samsung.android.calendar", true))
+        assertEquals(null, IntentHandlers.choose("com.microsoft.office.outlook", apps))
+        assertEquals(null, IntentHandlers.choose("android", apps.take(1)))
     }
 }

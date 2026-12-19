@@ -1,10 +1,14 @@
 package ai.saarthi.action.exec
 
+import ai.saarthi.action.core.HandlerApp
+import ai.saarthi.action.core.IntentHandlers
 import ai.saarthi.action.core.IntentLauncher
 import ai.saarthi.action.core.IntentPlans
 import ai.saarthi.action.core.LocalActionSafety
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import androidx.core.net.toUri
 import java.time.ZoneId
 
@@ -29,9 +33,16 @@ class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
                 else -> return false
             }
         }
-        if (intent.resolveActivity(context.packageManager) == null) return false
+        val resolved = intent.resolveActivity(context.packageManager) ?: return false
+        IntentHandlers.choose(resolved.packageName, handlersOf(intent))?.let { intent.setPackage(it) }
         return start(intent)
     }
+
+    private fun handlersOf(intent: Intent): List<HandlerApp> =
+        context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).map {
+            val app = it.activityInfo.applicationInfo
+            HandlerApp(app.packageName, preinstalled = app.flags and ApplicationInfo.FLAG_SYSTEM != 0)
+        }
 
     private fun start(intent: Intent): Boolean = runCatching { context.startActivity(intent) }.isSuccess
 }

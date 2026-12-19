@@ -21,6 +21,7 @@ import uuid
 from datetime import date
 from typing import Any
 
+from app.agent.action_apps import named_app_for
 from app.agent.action_intents import match_intent
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
@@ -57,6 +58,8 @@ _SYSTEM_PREFIX = (
     "Actions: tap, long_press, type_text (element_id of an edit field + text), scroll_up, "
     "scroll_down, back, home, open_app (package), wait, ask_user (question in say, up to 3 "
     "options), done (the goal is visibly complete on this screen).\n"
+    "Tap only an element whose own text names the target. If the app you need is not open, use "
+    "open_app; never tap a home screen widget to open an app.\n"
     "You may add up to 2 follow-on steps in `then` ONLY when the screen is predictable (for "
     "example: type into a field, then tap Next). Each is re-checked on the phone.\n"
     "Never touch payment, banking, password, PIN or OTP controls. Never press a call button: "
@@ -495,6 +498,13 @@ async def _invoke_model(prompt: str) -> dict[str, Any] | None:
     return result if isinstance(result, dict) else None
 
 
+# A target with no text cannot be checked by the label rules, and the model may have guessed it.
+# A switch and a text field are known by their role.
+_UNLABELLED_OK = frozenset({"switch", "checkbox", "radio", "edit_text"})
+_NO_LABEL = ("element_id '{}' has no label. Use an element whose text names the target, or "
+             "open_app to open an app")
+
+
 def _resolve_target(
     el_id: str | None, by_id: dict[str, Element]
 ) -> tuple[Element | None, str | None]:
@@ -538,8 +548,12 @@ def validate_action_decision(
                 anc = by_id.get(el.clickable_ancestor_id or "")
                 if anc is None or not anc.clickable:
                     return None, f"element_id '{el_id}' is not clickable"
+                if not (_label(el) or _label(anc)):
+                    return None, _NO_LABEL.format(el_id)
                 return WireStep(action=action, element_id=anc.id, risk=risk,  # type: ignore[arg-type]
                                 label=_label(el) or _label(anc)), None
+            if not _label(el) and el.role.value not in _UNLABELLED_OK:
+                return None, _NO_LABEL.format(el_id)
             return WireStep(action=action, element_id=el.id, risk=risk,  # type: ignore[arg-type]
                             label=_label(el)), None
         if action == "type_text":
@@ -640,6 +654,10 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                                       label=str(match.spec.get("title") or match.kind))],
                             msg("acting", run.language))
         plan = recipe_plan_for(run.goal)
+        app = named_app_for(run.goal) if plan is None else None
+        if app is not None and app != snap.package:
+            return _command(run, snap, "intent", [WireStep(action="open_app", package=app)],
+                            msg("acting", run.language))
         if plan is not None:
             run.recipe_plan = plan
             open_step = recipe_open_step(run)
@@ -751,7 +769,10 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         confirm = event.get("confirm")
         if confirm in ("denied", "timeout"):
             return _done(run, "stopped", f"user_{confirm}", lang, speech=msg("denied", lang))
-        return _done(run, "refused", f"phone_veto:{event.get('reason_code') or 'unknown'}", lang)
+        why = str(event.get("reason_code") or "unknown")
+        # Only the phone's own safety check is a refusal; an app that will not open is a failure.
+        ended = "refused" if why.startswith("local_veto") else "failed"
+        return _done(run, ended, f"phone_veto:{why}", lang)
     # DONE (possibly a partial chunk) or INVALID (stale / unknown target): record what ran.
     for step in run.pending_steps[:executed]:
         run.executed.append({
