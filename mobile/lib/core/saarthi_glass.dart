@@ -18,6 +18,9 @@ class SaarthiGlass {
     required this.rim,
     required this.shadow,
     required this.glow,
+    required this.frost,
+    required this.peach,
+    required this.sage,
   });
 
   /// Page background, top to bottom, and the warm light laid over it.
@@ -36,6 +39,12 @@ class SaarthiGlass {
   /// Soft shadow, and the orange light around a raised card.
   final Color shadow, glow;
 
+  /// Frosted glass: a see-through, lighter pane, top-left to bottom-right. The page shows through.
+  final List<Color> frost;
+
+  /// Muted peach panel inside a card (the "Action Mode" panel), and the sage tint of "Ready".
+  final List<Color> peach, sage;
+
   static const light = SaarthiGlass(
     backdrop: [Color(0xFFFBF4EE), Color(0xFFF8ECE5), Color(0xFFFAF2EB)],
     blush: Color(0xFFF9DDD0),
@@ -46,6 +55,9 @@ class SaarthiGlass {
     rim: Color(0xE6FFFFFF),
     shadow: Color(0xFFB4664A),
     glow: Color(0xFFFFB27A),
+    frost: [Color(0xC7FFFFFF), Color(0x8CFFF6F0)],
+    peach: [Color(0xFFFCE6D8), Color(0xFFFBEDE3)],
+    sage: [Color(0xE6F3F5E8), Color(0xCCEAEFDC)],
   );
 
   static const dark = SaarthiGlass(
@@ -58,6 +70,9 @@ class SaarthiGlass {
     rim: Color(0x33FFE3C8),
     shadow: Color(0xFF000000),
     glow: Color(0xFFB4622E),
+    frost: [Color(0xD9352820), Color(0xBF2A201A)],
+    peach: [Color(0xFF3D2A1F), Color(0xFF36261C)],
+    sage: [Color(0xE6243A2A), Color(0xCC1F3426)],
   );
 
   static SaarthiGlass of(BuildContext context) => Theme.of(context).brightness == Brightness.dark ? dark : light;
@@ -80,6 +95,18 @@ class SaarthiGlass {
         boxShadow: [BoxShadow(color: shadow.withValues(alpha: 0.13), blurRadius: 22, offset: const Offset(0, 8))],
       );
 
+  /// Frosted glass: a see-through light pane with a bright rim and a soft, wide shadow. Used by the
+  /// home and conversation screens for chips, cards, the type box and round buttons.
+  BoxDecoration frostBox({double radius = SaarthiRadius.card, List<Color>? colors, Color? edge, double lift = 1}) =>
+      BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors ?? frost),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: edge ?? rim, width: 1.2),
+        boxShadow: [
+          BoxShadow(color: shadow.withValues(alpha: 0.10 * lift), blurRadius: 26, offset: const Offset(0, 10)),
+        ],
+      );
+
   /// The raised card that asks for an answer: warm gradient with light spilling out around it.
   BoxDecoration sheetBox({double radius = 36}) => BoxDecoration(
         gradient: _down(sheet),
@@ -94,11 +121,18 @@ class SaarthiGlass {
 
 /// A [Scaffold] on the warm page background. Every screen uses it, so they all share one look.
 class SaarthiScaffold extends StatelessWidget {
-  const SaarthiScaffold({super.key, this.appBar, required this.body, this.floatingActionButton});
+  const SaarthiScaffold({
+    super.key,
+    this.appBar,
+    required this.body,
+    this.floatingActionButton,
+    this.resizeToAvoidBottomInset,
+  });
 
   final PreferredSizeWidget? appBar;
   final Widget body;
   final Widget? floatingActionButton;
+  final bool? resizeToAvoidBottomInset;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
@@ -108,8 +142,47 @@ class SaarthiScaffold extends StatelessWidget {
           appBar: appBar,
           body: body,
           floatingActionButton: floatingActionButton,
+          resizeToAvoidBottomInset: resizeToAvoidBottomInset,
         ),
       );
+}
+
+/// A frosted-glass surface ([SaarthiGlass.frostBox]) that can be tapped. Ink stays inside the shape.
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({
+    super.key,
+    required this.child,
+    this.radius = SaarthiRadius.card,
+    this.padding = EdgeInsets.zero,
+    this.colors,
+    this.edge,
+    this.onTap,
+    this.lift = 1,
+  });
+
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final List<Color>? colors;
+  final Color? edge;
+  final VoidCallback? onTap;
+
+  /// Shadow strength: 0 flat, 1 normal.
+  final double lift;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Padding(padding: padding, child: child);
+    return DecoratedBox(
+      decoration: SaarthiGlass.of(context).frostBox(radius: radius, colors: colors, edge: edge, lift: lift),
+      child: onTap == null
+          ? body
+          : Material(
+              color: Colors.transparent,
+              child: InkWell(borderRadius: BorderRadius.circular(radius), onTap: onTap, child: body),
+            ),
+    );
+  }
 }
 
 class _BackdropPainter extends CustomPainter {
@@ -278,20 +351,22 @@ class SaarthiRoundButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.size = 56,
+    this.iconColor,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
   final double size;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
     return DecoratedBox(
-      decoration: SaarthiGlass.of(context).paneBox(radius: size / 2),
+      decoration: SaarthiGlass.of(context).frostBox(radius: size / 2),
       child: IconButton(
-        icon: Icon(icon, color: p.ink, size: size * 0.46),
+        icon: Icon(icon, color: iconColor ?? p.ink, size: size * 0.46),
         tooltip: tooltip,
         onPressed: onPressed,
         style: IconButton.styleFrom(minimumSize: Size.square(size), fixedSize: Size.square(size)),
