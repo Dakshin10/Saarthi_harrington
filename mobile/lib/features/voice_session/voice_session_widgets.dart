@@ -95,12 +95,16 @@ class VoiceSessionCaption extends StatelessWidget {
     required this.lang,
     required this.finalCaption,
     required this.partial,
+    this.style,
   });
 
   final bool listening;
   final AppLanguage lang;
   final String finalCaption;
   final ValueListenable<String> partial;
+
+  /// Replaces the default muted 18 sp text.
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -125,7 +129,7 @@ class VoiceSessionCaption extends StatelessWidget {
           child: Text(
             text.isEmpty ? hint : text,
             key: const Key('voice_session_caption'),
-            style: TextStyle(fontSize: 18, height: 1.35, color: p.inkMuted),
+            style: style ?? TextStyle(fontSize: 18, height: 1.35, color: p.inkMuted),
           ),
         );
       },
@@ -261,10 +265,13 @@ class VoiceSessionOfflinePanel extends StatelessWidget {
 
 /// Saarthi's latest words, in large text.
 class VoiceSessionPrompt extends StatelessWidget {
-  const VoiceSessionPrompt({super.key, required this.text, this.textAlign = TextAlign.start});
+  const VoiceSessionPrompt({super.key, required this.text, this.textAlign = TextAlign.start, this.style});
 
   final String text;
   final TextAlign textAlign;
+
+  /// Replaces the default bold 22 sp text.
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -273,12 +280,13 @@ class VoiceSessionPrompt extends StatelessWidget {
           text,
           key: const Key('voice_session_prompt'),
           textAlign: textAlign,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            height: 1.3,
-            color: SaarthiPalette.of(context).ink,
-          ),
+          style: style ??
+              TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+                color: SaarthiPalette.of(context).ink,
+              ),
         ),
       );
 }

@@ -12,6 +12,41 @@ List<ChecklistStep> actionPlanSteps(String goal, AppLanguage lang, {required boo
   ];
 }
 
+/// What happens in Guide Mode once the guide starts: Saarthi points, the user taps. The guide itself
+/// runs over the other app, so these lines describe the way it works, not the exact taps.
+List<ChecklistStep> guidePlanSteps(AppLanguage lang, {required bool started}) {
+  final labels = _guideSteps(lang);
+  return [
+    for (var i = 0; i < labels.length; i++)
+      (label: labels[i], mark: started && i == 0 ? StepMark.current : StepMark.pending),
+  ];
+}
+
+// ta / hi / kn / te / ml below: NEEDS NATIVE REVIEW.
+List<String> _guideSteps(AppLanguage lang) => [
+      pickLang(lang,
+          en: 'Opening the right screen',
+          ta: 'சரியான திரையைத் திறப்பது',
+          hi: 'सही स्क्रीन खोलना',
+          kn: 'ಸರಿಯಾದ ಪರದೆ ತೆರೆಯುವುದು',
+          te: 'సరైన స్క్రీన్ తెరవడం',
+          ml: 'ശരിയായ സ്ക്രീൻ തുറക്കൽ'),
+      pickLang(lang,
+          en: 'Showing you where to tap',
+          ta: 'எங்கே தட்ட வேண்டும் என்று காட்டுவது',
+          hi: 'कहाँ दबाना है, दिखाना',
+          kn: 'ಎಲ್ಲಿ ಒತ್ತಬೇಕು ಎಂದು ತೋರಿಸುವುದು',
+          te: 'ఎక్కడ నొక్కాలో చూపించడం',
+          ml: 'എവിടെ ടാപ്പ് ചെയ്യണമെന്ന് കാണിക്കൽ'),
+      pickLang(lang,
+          en: 'Waiting for you at every step',
+          ta: 'ஒவ்வொரு படியிலும் உங்களுக்காகக் காத்திருப்பது',
+          hi: 'हर कदम पर आपका इंतज़ार करना',
+          kn: 'ಪ್ರತಿ ಹಂತದಲ್ಲೂ ನಿಮಗಾಗಿ ಕಾಯುವುದು',
+          te: 'ప్రతి దశలో మీ కోసం ఎదురుచూడడం',
+          ml: 'ഓരോ ഘട്ടത്തിലും നിങ്ങൾക്കായി കാത്തിരിക്കൽ'),
+    ];
+
 const _whatsAppWords = [
   'whatsapp', 'வாட்ஸ்அப்', 'வாட்ஸப்', 'व्हाट्सएप', 'वॉट्सऐप', 'व्हाट्सऐप', //
   'ವಾಟ್ಸಾಪ್', 'వాట్సాప్', 'വാട്സാപ്പ്',

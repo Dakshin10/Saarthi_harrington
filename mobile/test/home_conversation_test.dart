@@ -7,9 +7,12 @@ import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
 import 'package:saarthi/features/main/home_conversation.dart';
 import 'package:saarthi/features/main/main_screen.dart';
+import 'package:saarthi/features/main/voice_interaction_view.dart';
+import 'package:saarthi/features/voice_session/voice_session_types.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The conversation on the main screen: starting, stopping, the background, and cards above it.
+/// The conversation page the microphone opens on the main screen: starting, stopping, the
+/// background, typing, and cards above it.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('ai.saarthi/host');
@@ -53,11 +56,21 @@ void main() {
     expect(find.byType(HomeConversation), findsOneWidget);
   }
 
-  testWidgets('the microphone listens on the main screen, without opening another page', (tester) async {
+  testWidgets('the microphone opens the conversation page in place, without pushing a route', (tester) async {
     await startTalking(tester);
+    expect(find.byType(VoiceInteractionView), findsOneWidget);
     expect(find.text('Listening…'), findsOneWidget);
-    expect(find.byKey(const Key('main_type_field')), findsOneWidget);
+    expect(find.byKey(const Key('voice_mic_btn')), findsOneWidget);
+    expect(find.byKey(const Key('main_medicines_card')), findsNothing);
     expect(tester.state<NavigatorState>(find.byType(Navigator)).canPop(), isFalse);
+  });
+
+  testWidgets('the back arrow on the conversation page returns home and ends the conversation', (tester) async {
+    await startTalking(tester);
+    await tester.tap(find.byKey(const Key('voice_session_back')));
+    await tester.pumpAndSettle();
+    expect(controller.voice.isOpen, isFalse);
+    expect(find.byKey(const Key('primary_action')), findsOneWidget);
   });
 
   testWidgets('the close button stops the mic and the voice', (tester) async {
@@ -109,14 +122,32 @@ void main() {
     expect(controller.voice.isOpen, isFalse);
   });
 
-  testWidgets('typing in the box closes the open mic', (tester) async {
+  testWidgets('the keyboard button closes the open mic and keeps the conversation', (tester) async {
     await startTalking(tester);
-    await tester.ensureVisible(find.byKey(const Key('main_type_field')));
-    await tester.enterText(find.byKey(const Key('main_type_field')), 'open');
+    await tester.tap(find.byKey(const Key('voice_keyboard_btn')));
     await tester.pumpAndSettle();
     expect(calls, contains('stopVoiceInput'));
-    expect(controller.voice.isOpen, isFalse);
-    expect(find.text('open'), findsOneWidget);
+    expect(controller.voice.isOpen, isTrue);
+    expect(controller.voice.state.isMicOpen, isFalse);
+    await tester.enterText(find.byKey(const Key('voice_type_field')), 'what is bluetooth');
+    await tester.tap(find.byKey(const Key('voice_send_btn')));
+    await tester.pump();
+    expect(find.textContaining('what is bluetooth'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('the transcript keeps earlier turns and never gives an old answer to a new request', () {
+    final t = ConversationTranscript();
+    t.update(const VoiceSessionState(userCaption: 'open whatsapp', promptText: 'Opening WhatsApp.'));
+    expect(t.current!.reply, 'Opening WhatsApp.');
+    t.update(const VoiceSessionState(userCaption: 'call Ravi', promptText: 'Opening WhatsApp.'));
+    expect(t.turns, hasLength(2));
+    expect(t.current!.said, 'call Ravi');
+    expect(t.current!.reply, isEmpty);
+    t.update(const VoiceSessionState(userCaption: 'call Ravi', promptText: 'Calling Ravi.'));
+    expect(t.current!.reply, 'Calling Ravi.');
+    expect(t.earlier.single.reply, 'Opening WhatsApp.');
   });
 
   testWidgets('a request that arrives during a conversation joins it', (tester) async {

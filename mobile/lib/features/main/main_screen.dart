@@ -26,16 +26,17 @@ import '../language/language_picker.dart';
 import '../preferences/preferences_screen.dart';
 import '../voice_session/voice_session_driver.dart';
 import 'action_mode_widgets.dart';
-import 'home_conversation.dart';
 import 'home_scenery.dart';
 import 'main_header_widgets.dart';
 import 'main_talk_widgets.dart';
+import 'voice_interaction_view.dart';
 
 /// Main (Talk) screen — the single primary screen for the elder.
 /// Holds the big microphone, a box to type in, the Guide | Action switch, and cards for Medicines and
 /// Family. Spare height is shared out equally between the groups.
-/// Every request, spoken or typed, is handled right here: [HomeConversation] shows the words and the
-/// answer under the microphone, in place of the cards.
+/// Every request, spoken or typed, opens the conversation page ([VoiceInteractionView]) in place of
+/// the home layout. It stays part of this screen, so back, the app lifecycle and the session's
+/// owner are the same as before; closing it brings the home layout back.
 class MainScreen extends StatefulWidget {
   const MainScreen({
     super.key,
@@ -78,6 +79,9 @@ class MainScreen extends StatefulWidget {
 
 class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   final TextEditingController _textController = TextEditingController();
+
+  /// The type box on the conversation page.
+  final TextEditingController _replyController = TextEditingController();
   late final ConversationController _controller;
   late final bool _ownsController;
   FamilySessionHost? _familyHost;
@@ -200,6 +204,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (_ownsController) _controller.dispose();
     _familyHost?.dispose();
     _textController.dispose();
+    _replyController.dispose();
     super.dispose();
   }
 
@@ -247,7 +252,32 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void _endVoice({bool appInBackground = false}) {
     _ownsConversation = false;
     _voice.end(appInBackground: appInBackground);
+    _replyController.clear();
     if (mounted) setState(() {});
+  }
+
+  /// A request typed on the conversation page joins the open conversation.
+  void _submitReply(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return;
+    _replyController.clear();
+    FocusScope.of(context).unfocus();
+    _voice.submit(text, fromVoice: false);
+  }
+
+  /// Shows or hides the type box on the conversation page; showing it closes the microphone.
+  void _toggleReplyBox() {
+    if (_voice.state.showTypeInput) FocusScope.of(context).unfocus();
+    _voice.toggleTypeInput();
+  }
+
+  /// "That is not what I said": the heard words go into the type box to be corrected and sent.
+  void _editHeard(String heard) {
+    _replyController.value = TextEditingValue(
+      text: heard,
+      selection: TextSelection.collapsed(offset: heard.length),
+    );
+    if (!_voice.state.showTypeInput) _voice.toggleTypeInput();
   }
 
   /// Typing instead of talking: the open microphone would only hear the room.
@@ -344,26 +374,47 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _endVoice();
         },
-        child: Scaffold(
-          backgroundColor: SaarthiGlass.of(context).backdrop.first,
-          body: SafeArea(
-          bottom: false,
-          child: LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: box.maxHeight),
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: ActionMode.available,
-                  builder: (context, hasActionMode, _) => _page(lang, hasActionMode),
-                ),
-              ),
-            ),
+        child: SaarthiScaffold(
+          body: AnimatedSwitcher(
+            duration: SaarthiMotion.reduced(context) ? Duration.zero : SaarthiMotion.base,
+            child: _voice.isOpen ? _conversationPage(lang) : _homePage(lang),
           ),
-        ),
         ),
       ),
     );
   }
+
+  Widget _homePage(AppLanguage lang) => SafeArea(
+        key: const ValueKey('home_page'),
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: ActionMode.available,
+                builder: (context, hasActionMode, _) => _page(lang, hasActionMode),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _conversationPage(AppLanguage lang) => VoiceInteractionView(
+        key: const ValueKey('conversation_page'),
+        lang: lang,
+        voice: _voice,
+        partial: SaarthiBridge.voicePartial,
+        level: SaarthiBridge.voiceLevel,
+        typeController: _replyController,
+        keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0,
+        onClose: _endVoice,
+        onSubmitTyped: _submitReply,
+        onToggleKeyboard: _toggleReplyBox,
+        onEditRequest: _editHeard,
+        onOfflineGuide: (prompt) => _voice.startPrepared(_controller.offlineReply(prompt)),
+        onFixPermission: () => unawaited(_openMissingPermission()),
+      );
 
   static const double _sceneShare = 0.12;
 
@@ -385,41 +436,23 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   List<Widget> _groups(AppLanguage lang, bool hasActionMode) {
     final needsSetup = !_a11yEnabled || !_overlayEnabled;
-    final talking = _voice.isOpen;
     return [
       MainTopBar(lang: lang, onSettings: _openSettings),
       _statusRow(lang, ready: !needsSetup),
       MainGreetingHeader(lang: lang, hour: (widget.now ?? DateTime.now)().hour),
       if (needsSetup) MainSetupCard(lang: lang, a11yOff: !_a11yEnabled, overlayOff: !_overlayEnabled),
-      Center(
-        child: MainTalkButton(
-          lang: lang,
-          onTap: _tapTalk,
-          level: SaarthiBridge.voiceLevel,
-          session: talking ? _voice.state : null,
-        ),
-      ),
-      if (talking)
-        HomeConversation(
-          lang: lang,
-          voice: _voice,
-          partial: SaarthiBridge.voicePartial,
-          onOfflineGuide: (prompt) => _voice.startPrepared(_controller.offlineReply(prompt)),
-          onFixPermission: () => unawaited(_openMissingPermission()),
-          onClose: _endVoice,
-        ),
+      Center(child: MainTalkButton(lang: lang, onTap: _tapTalk, level: SaarthiBridge.voiceLevel)),
       MainTypeBox(lang: lang, controller: _textController, onSubmit: _submitTyped),
       if (hasActionMode) ActionModeToggle(lang: lang),
-      if (!talking)
-        ValueListenableBuilder<bool>(
-          valueListenable: CompanionBridge.familyConnected,
-          builder: (context, connected, _) => MainDestinationCards(
-            lang: lang,
-            familyConnected: widget.familyConnected ?? connected,
-            onMedicines: _openMedicines,
-            onFamily: () => _openFamily(lang),
-          ),
+      ValueListenableBuilder<bool>(
+        valueListenable: CompanionBridge.familyConnected,
+        builder: (context, connected, _) => MainDestinationCards(
+          lang: lang,
+          familyConnected: widget.familyConnected ?? connected,
+          onMedicines: _openMedicines,
+          onFamily: () => _openFamily(lang),
         ),
+      ),
     ];
   }
 

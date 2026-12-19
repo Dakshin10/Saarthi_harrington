@@ -47,7 +47,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: voiceStartingAction(AppLanguage.en)));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('voice_action_plan')), findsOneWidget);
-    expect(find.text('Action Mode'), findsOneWidget);
+    // The header names the mode, and so does the panel above the steps.
+    expect(find.text('Action Mode'), findsNWidgets(2));
+    expect(find.byKey(const Key('voice_guide_panel')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
 
     ActionMode.reset();

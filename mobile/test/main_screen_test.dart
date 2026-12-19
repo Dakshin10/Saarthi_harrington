@@ -25,6 +25,7 @@ import 'package:saarthi/features/main/home_conversation.dart';
 import 'package:saarthi/features/main/home_scenery.dart';
 import 'package:saarthi/features/main/main_header_widgets.dart';
 import 'package:saarthi/features/main/main_screen.dart';
+import 'package:saarthi/features/main/voice_interaction_view.dart';
 import 'package:saarthi/features/main/main_talk_widgets.dart';
 import 'package:saarthi/main.dart';
 
@@ -150,7 +151,7 @@ void main() {
     expect(find.text('சாரதியிடம் பேசுங்கள்'), findsOneWidget);
   });
 
-  testWidgets('A typed request is answered on the main screen, which is clean after the guide starts',
+  testWidgets('A typed request opens the conversation page, and home is back after the guide starts',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -165,7 +166,8 @@ void main() {
     await tester.tap(find.byKey(const Key('main_send_btn')));
     await tester.pump();
     expect(find.byType(HomeConversation), findsOneWidget);
-    expect(find.byType(MainTalkButton), findsOneWidget, reason: 'the request is handled on this screen');
+    expect(find.byType(VoiceInteractionView), findsOneWidget, reason: 'the request opens the conversation page');
+    expect(tester.state<NavigatorState>(find.byType(Navigator)).canPop(), isFalse);
     await tester.pumpAndSettle();
 
     expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
