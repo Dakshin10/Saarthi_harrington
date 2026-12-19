@@ -236,7 +236,8 @@ class _UserBubble extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(SaarthiSpace.md, SaarthiSpace.md, SaarthiSpace.sm, SaarthiSpace.md),
       child: Row(
         children: [
-          SaarthiIconDisc(size: 48, child: WaveformIcon(active: listening)),
+          // Still: the microphone below already shows that Saarthi is listening.
+          const SaarthiIconDisc(size: 48, child: WaveformIcon()),
           const SizedBox(width: SaarthiSpace.md),
           Expanded(
             child: Column(

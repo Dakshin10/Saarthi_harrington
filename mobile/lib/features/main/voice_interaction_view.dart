@@ -212,7 +212,8 @@ class _VoiceControls extends StatelessWidget {
   }
 }
 
-/// A small frosted microphone with sound arcs that move only while Saarthi listens or speaks.
+/// A small frosted microphone with sound arcs. The arcs never loop on their own: while Saarthi
+/// listens they follow the live microphone level, otherwise they rest.
 class _CompactMic extends StatefulWidget {
   const _CompactMic({required this.lang, required this.state, required this.level, required this.onTap});
 
@@ -229,32 +230,10 @@ class _CompactMic extends StatefulWidget {
 }
 
 class _CompactMicState extends State<_CompactMic> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(vsync: this, duration: SaarthiMotion.pulse * 2);
+  /// Held at rest; the painter needs an animation, and the live level does the moving.
+  late final AnimationController _ctrl = AnimationController(vsync: this, duration: SaarthiMotion.pulse);
 
   VoiceSessionStage get _stage => visibleVoiceStage(widget.state);
-  bool get _live => _stage == VoiceSessionStage.listening || _stage == VoiceSessionStage.speaking;
-
-  void _sync() {
-    if (_live && !SaarthiMotion.reduced(context)) {
-      if (!_ctrl.isAnimating) _ctrl.repeat();
-    } else {
-      _ctrl
-        ..stop()
-        ..value = 0;
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(_CompactMic old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
 
   @override
   void dispose() {
