@@ -22,13 +22,16 @@ from datetime import date
 from typing import Any
 
 from app.agent.action_apps import named_app_for
-from app.agent.action_intents import match_intent
+from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
+from app.agent.action_intents import FINISHED_KINDS, match_intent
+from app.agent.action_messages import msg
 from app.agent.action_messaging import (
     MessagingMove,
     messaging_next,
     open_picker_step,
     parse_message_goal,
 )
+from app.agent.action_prompt import SYSTEM_PREFIX, build_prompt
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
     ActionChunkStep,
@@ -36,17 +39,23 @@ from app.agent.action_schemas import (
     ActionRun,
     WireStep,
 )
-from app.agent.action_wording import messaging_sentence, step_sentence
+from app.agent.action_settings import (
+    match_setting,
+    open_page_step,
+    setting_next,
+    switch_as_asked,
+    switch_name,
+)
+from app.agent.action_wording import (
+    app_name,
+    messaging_sentence,
+    setting_sentence,
+    step_sentence,
+)
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
 from app.agent.nodes.vision_fallback import is_tree_sparse
-from app.agent.prompts.sanitization import (
-    UNTRUSTED_DATA_RULE,
-    format_compact_snapshot,
-    sanitize_untrusted_text,
-)
 from app.agent.schemas import Element, ScreenSnapshot
-from app.agent.spoken_language import language_label
 from app.agent.state import SessionState
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -57,167 +66,7 @@ log = get_logger(__name__)
 
 ACTION_EVENTS = frozenset({"ACTION_START", "ACTION_RESULT", "ACTION_CONTROL"})
 
-_SYSTEM_PREFIX = (
-    "You are Saarthi's action agent. You operate an Android phone for an elderly user in India, "
-    "one screen at a time, to finish the user's goal.\n"
-    "Pick the next action from the current redacted screen. Use ONLY element_id values from the "
-    "Elements list. NEVER output coordinates or bounds.\n"
-    "Actions: tap, long_press, type_text (element_id of an edit field + text), scroll_up, "
-    "scroll_down, back, home, open_app (package), wait, ask_user (question in say, up to 3 "
-    "options), done (the goal is visibly complete on this screen).\n"
-    "Tap only an element whose own text names the target. If the app you need is not open, use "
-    "open_app; never tap a home screen widget to open an app.\n"
-    "You may add up to 2 follow-on steps in `then` ONLY when the screen is predictable (for "
-    "example: type into a field, then tap Next). Each is re-checked on the phone.\n"
-    "Never touch payment, banking, password, PIN or OTP controls. Never press a call button: "
-    "calls stop at the dialer and the user presses call. Before sending a message, deleting, "
-    "installing or changing security settings, set risk to medium.\n"
-    "To message someone: open the app's search, type the person's name, tap the chat whose name "
-    "matches, type the message into the message field, then tap Send (risk medium). If several "
-    "names match, use ask_user. The user's own chat (\"myself\") is the one marked (You): "
-    "search for (You). Never send to a chat whose name you have not seen on screen.\n"
-    "If the goal is unclear or a choice is the user's (which contact, which date), use "
-    "ask_user. If the tree has no usable element for the target, leave element_id empty and "
-    "describe the target in target_description.\n"
-    "`say` is one short sentence in the user's language describing what you are doing.\n"
-    f"{UNTRUSTED_DATA_RULE}"
-)
-
-# Localized messages. ta_mixed is romanized Tamil.
-_MSG: dict[str, dict[str, str]] = {
-    "done": {
-        "en": "Done. Want me to show you how I did that?",
-        "ta": "முடிந்தது. நான் எப்படி செய்தேன் என்று காட்டட்டுமா?",
-        "ta_mixed": "Mudinjidhu. Naan eppadi senjen-nu kaattattuma?",
-        "hi": "हो गया। क्या मैं दिखाऊँ कि मैंने यह कैसे किया?",
-        "kn": "ಆಯಿತು. ನಾನು ಇದನ್ನು ಹೇಗೆ ಮಾಡಿದೆ ಎಂದು ತೋರಿಸಲೇ?",
-        "te": "అయిపోయింది. నేను ఇది ఎలా చేశానో చూపించనా?",
-        "ml": "കഴിഞ്ഞു. ഞാൻ ഇത് എങ്ങനെ ചെയ്തു എന്ന് കാണിക്കട്ടെ?",
-    },
-    "stopped": {
-        "en": "Stopped.",
-        "ta": "நிறுத்திவிட்டேன்.",
-        "ta_mixed": "Niruthitten.",
-        "hi": "रोक दिया।",
-        "kn": "ನಿಲ್ಲಿಸಿದೆ.",
-        "te": "ఆపేశాను.",
-        "ml": "നിർത്തി.",
-    },
-    "budget": {
-        "en": "This is taking too many steps. I stopped so you can check.",
-        "ta": "இதற்கு அதிக படிகள் ஆகிறது. நீங்கள் பார்க்க நிறுத்தினேன்.",
-        "ta_mixed": "Romba steps aagudhu. Neenga paarkka niruthinen.",
-        "hi": "इसमें बहुत कदम लग रहे हैं। आप देख सकें, इसलिए रुक गया।",
-        "kn": "ಇದಕ್ಕೆ ತುಂಬಾ ಹಂತಗಳು ಆಗುತ್ತಿವೆ. ನೀವು ನೋಡಲು ನಿಲ್ಲಿಸಿದೆ.",
-        "te": "దీనికి చాలా అడుగులు పడుతున్నాయి. మీరు చూడటానికి ఆపాను.",
-        "ml": "ഇതിന് ഒരുപാട് ഘട്ടങ്ങൾ വേണ്ടിവരുന്നു. നിങ്ങൾ നോക്കാൻ നിർത്തി.",
-    },
-    "loop": {
-        "en": "The screen is not changing. I stopped so you can check.",
-        "ta": "திரை மாறவில்லை. நீங்கள் பார்க்க நிறுத்தினேன்.",
-        "ta_mixed": "Screen maaralai. Neenga paarkka niruthinen.",
-        "hi": "स्क्रीन नहीं बदल रही। आप देख सकें, इसलिए रुक गया।",
-        "kn": "ಪರದೆ ಬದಲಾಗುತ್ತಿಲ್ಲ. ನೀವು ನೋಡಲು ನಿಲ್ಲಿಸಿದೆ.",
-        "te": "స్క్రీన్ మారడం లేదు. మీరు చూడటానికి ఆపాను.",
-        "ml": "സ്ക്രീൻ മാറുന്നില്ല. നിങ്ങൾ നോക്കാൻ നിർത്തി.",
-    },
-    "unknown": {
-        "en": "I am not sure the last step happened. Please look at the screen.",
-        "ta": "கடைசி படி நடந்ததா என்று தெரியவில்லை. திரையைப் பாருங்கள்.",
-        "ta_mixed": "Kadaisi step nadandhudha-nu theriyala. Screen-a paarunga.",
-        "hi": "पता नहीं आख़िरी कदम हुआ या नहीं। कृपया स्क्रीन देखें।",
-        "kn": "ಕೊನೆಯ ಹಂತ ಆಯಿತೇ ಗೊತ್ತಿಲ್ಲ. ದಯವಿಟ್ಟು ಪರದೆ ನೋಡಿ.",
-        "te": "చివరి అడుగు జరిగిందో లేదో తెలియదు. దయచేసి స్క్రీన్ చూడండి.",
-        "ml": "അവസാന ഘട്ടം നടന്നോ എന്ന് ഉറപ്പില്ല. ദയവായി സ്ക്രീൻ നോക്കൂ.",
-    },
-    "refused": {
-        "en": "I will not do this step. Please do it yourself if you want to.",
-        "ta": "இந்த படியை நான் செய்ய மாட்டேன். வேண்டுமானால் நீங்களே செய்யுங்கள்.",
-        "ta_mixed": "Indha step naan seiya maatten. Venumna neengale seiyunga.",
-        "hi": "यह कदम मैं नहीं करूँगा। चाहें तो आप ख़ुद करें।",
-        "kn": "ಈ ಹಂತವನ್ನು ನಾನು ಮಾಡುವುದಿಲ್ಲ. ಬೇಕಿದ್ದರೆ ನೀವೇ ಮಾಡಿ.",
-        "te": "ఈ అడుగు నేను చేయను. కావాలంటే మీరే చేయండి.",
-        "ml": "ഈ ഘട്ടം ഞാൻ ചെയ്യില്ല. വേണമെങ്കിൽ നിങ്ങൾ തന്നെ ചെയ്യൂ.",
-    },
-    "call_button": {
-        "en": "The number is ready. Press the green call button yourself.",
-        "ta": "எண் தயார். பச்சை அழைப்பு பொத்தானை நீங்களே அழுத்துங்கள்.",
-        "ta_mixed": "Number ready. Pachai call button-a neengale amukkunga.",
-        "hi": "नंबर तैयार है। हरा कॉल बटन आप ख़ुद दबाएँ।",
-        "kn": "ನಂಬರ್ ಸಿದ್ಧ. ಹಸಿರು ಕರೆ ಬಟನ್ ನೀವೇ ಒತ್ತಿ.",
-        "te": "నంబర్ సిద్ధంగా ఉంది. ఆకుపచ్చ కాల్ బటన్ మీరే నొక్కండి.",
-        "ml": "നമ്പർ തയ്യാർ. പച്ച കോൾ ബട്ടൺ നിങ്ങൾ തന്നെ അമർത്തൂ.",
-    },
-    "denied": {
-        "en": "Okay, I did not do it.",
-        "ta": "சரி, நான் அதைச் செய்யவில்லை.",
-        "ta_mixed": "Sari, naan adha seiyala.",
-        "hi": "ठीक है, मैंने यह नहीं किया।",
-        "kn": "ಸರಿ, ನಾನು ಅದನ್ನು ಮಾಡಲಿಲ್ಲ.",
-        "te": "సరే, నేను అది చేయలేదు.",
-        "ml": "ശരി, ഞാൻ അത് ചെയ്തില്ല.",
-    },
-    "failed": {
-        "en": "I could not finish this. Shall I guide you instead?",
-        "ta": "இதை என்னால் முடிக்க முடியவில்லை. உங்களுக்கு வழிகாட்டட்டுமா?",
-        "ta_mixed": "Idha mudikka mudiyala. Ungalukku vazhi kaattattuma?",
-        "hi": "मैं इसे पूरा नहीं कर पाया। क्या मैं आपको रास्ता दिखाऊँ?",
-        "kn": "ಇದನ್ನು ಮುಗಿಸಲು ಆಗಲಿಲ್ಲ. ನಿಮಗೆ ದಾರಿ ತೋರಿಸಲೇ?",
-        "te": "ఇది పూర్తి చేయలేకపోయాను. మీకు దారి చూపించనా?",
-        "ml": "ഇത് പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല. പകരം വഴി കാണിക്കട്ടെ?",
-    },
-    "acting": {
-        "en": "Doing it now.",
-        "ta": "இப்போது செய்கிறேன்.",
-        "ta_mixed": "Ippo seiren.",
-        "hi": "अभी करता हूँ।",
-        "kn": "ಈಗ ಮಾಡುತ್ತೇನೆ.",
-        "te": "ఇప్పుడే చేస్తున్నాను.",
-        "ml": "ഇപ്പോൾ ചെയ്യുന്നു.",
-    },
-    "emergency": {
-        "en": "For an emergency, please call 112 yourself now.",
-        "ta": "அவசரத்திற்கு, இப்போதே நீங்களே 112-ஐ அழையுங்கள்.",
-        "ta_mixed": "Avasaram-na, ippove neengale 112-ai call pannunga.",
-        "hi": "आपातकाल में, अभी ख़ुद 112 पर कॉल करें।",
-        "kn": "ತುರ್ತು ಸ್ಥಿತಿಯಲ್ಲಿ, ಈಗಲೇ ನೀವೇ 112 ಗೆ ಕರೆ ಮಾಡಿ.",
-        "te": "అత్యవసరమైతే, ఇప్పుడే మీరే 112 కి కాల్ చేయండి.",
-        "ml": "അടിയന്തരമാണെങ്കിൽ, ഇപ്പോൾ തന്നെ നിങ്ങൾ 112 വിളിക്കൂ.",
-    },
-    "confirm": {
-        "en": "Shall I do this?",
-        "ta": "இதைச் செய்யட்டுமா?",
-        "ta_mixed": "Idha seiyattuma?",
-        "hi": "क्या मैं यह करूँ?",
-        "kn": "ಇದನ್ನು ಮಾಡಲೇ?",
-        "te": "ఇది చేయనా?",
-        "ml": "ഇത് ചെയ്യട്ടെ?",
-    },
-}
-
-_CHIPS: dict[str, dict[str, list[str]]] = {
-    "done": {
-        "en": ["Show me how", "No thanks"],
-        "ta": ["எப்படி என்று காட்டு", "வேண்டாம்"],
-        "ta_mixed": ["Eppadi-nu kaattu", "Vendaam"],
-        "hi": ["दिखाओ कैसे", "नहीं, धन्यवाद"],
-        "kn": ["ಹೇಗೆ ಎಂದು ತೋರಿಸು", "ಬೇಡ"],
-        "te": ["ఎలాగో చూపించు", "వద్దు"],
-        "ml": ["എങ്ങനെ എന്ന് കാണിക്കൂ", "വേണ്ട"],
-    },
-}
-
 _SAVE_LABELS = ("save", "done", "சேமி", "சேமிக்கவும்", "सहेजें", "सेव करें", "ಉಳಿಸಿ", "సేవ్", "സേവ്")
-
-
-def msg(code: str, language: str) -> str:
-    table = _MSG.get(code, _MSG["failed"])
-    return table.get(language) or table["en"]
-
-
-def chips(code: str, language: str) -> list[str]:
-    table = _CHIPS.get(code, {})
-    return table.get(language) or table.get("en", [])
 
 
 def _label(el: Element | None) -> str:
@@ -230,6 +79,10 @@ def _signature(snap: ScreenSnapshot) -> str:
     return snap.screen_signature or compute_fuzzy_fingerprint(snap.elements)
 
 
+def _shows_how(step: dict[str, str]) -> bool:
+    return step.get("action") in ("tap", "long_press", "type_text") and bool(step.get("label"))
+
+
 def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
           speech: str | None = None, chip_list: list[str] | None = None) -> dict[str, Any]:
     run.status = "done" if outcome in ("done", "ask_user") else (
@@ -239,9 +92,8 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
     run.reason_code = reason
     run.pending_command_id = None
     run.pending_steps = []
-    text = speech or msg({"done": "done", "stopped": "stopped", "refused": "refused"}.get(
-        outcome, "failed"), language)
-    teach = outcome == "done" and bool(run.executed)
+    text = speech or msg(outcome if outcome in ("done", "stopped", "refused") else "failed",
+                         language)
     log.info(
         "action_run_end",
         outcome=outcome,
@@ -261,10 +113,8 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
             "reason_code": reason,
             "speech_text": text,
             "caption_text": text,
-            "teach_back_available": teach,
-            "chips": chip_list if chip_list is not None else (
-                chips("done", language) if teach else []
-            ),
+            "teach_back_available": False,  # never offered: the user asked for it to be done
+            "chips": chip_list or [],
         },
     }
 
@@ -299,6 +149,11 @@ def _command(run: ActionRun, snap: ScreenSnapshot, rung: str, steps: list[WireSt
             "caption_text": text,
         },
     }
+
+
+def _intent_label(kind: str, spec: dict[str, Any]) -> str:
+    """Never the user's search words: a label is checked by the safety rules as a button name."""
+    return str(spec.get("title") or app_name(spec.get("package")) or kind)
 
 
 # --- Rung 1: intent ---------------------------------------------------------------------------
@@ -443,25 +298,6 @@ def recipe_open_step(run: ActionRun) -> WireStep | None:
 # --- Rung 3/4: tree and vision ----------------------------------------------------------------
 
 
-def _build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) -> str:
-    done_lines = [f"{s.get('action')}:{s.get('label', '')[:40]}" for s in run.executed[-5:]]
-    steer = [sanitize_untrusted_text(s, max_len=120) for s in run.steering[-3:]]
-    sparse = is_tree_sparse(snap)
-    err = f"\nPREVIOUS ATTEMPT ERROR: {retry_error}. Fix it." if retry_error else ""
-    return (
-        f"Goal: {sanitize_untrusted_text(run.goal, max_len=300)}\n"
-        f"Language: {language_label(run.language)}\n"
-        f"App package: {snap.package}\n"
-        f"IME visible: {snap.keyboard_visible} | Can scroll down: {snap.can_scroll_down}\n"
-        f"Steps done so far (last 5): {done_lines}\n"
-        f"User corrections (latest last): {steer}\n"
-        f"Vision available: {sparse and run.vision_consent}\n"
-        f"Elements (id|role|text|flags|[l,t,r,b]):\n"
-        f"{format_compact_snapshot(snap, goal=run.goal, max_items=40)}"
-        f"{err}"
-    )
-
-
 def _gemini_client_for(model: str) -> Any:
     from app.llm.gemini import GeminiLLMClient
 
@@ -495,7 +331,7 @@ async def call_action_model(prompt: str, *, timeout_seconds: float | None = None
             tier="fast",
             timeout_seconds=timeout,
             reasoning_effort="low",
-            system_prefix=_SYSTEM_PREFIX,
+            system_prefix=SYSTEM_PREFIX,
             schema_name="action_decision",
         )
     except Exception as exc:  # reason code only
@@ -610,12 +446,43 @@ def validate_action_decision(
     return decision, steps, None
 
 
+_SECOND_PRESS = ("the switch '{}' was already pressed once. Answer done if it shows what the goal "
+                 "asks, otherwise wait")
+_NEEDLESS_QUESTION = ("do not ask which app or which way to use. Start the task yourself, for "
+                      "example with open_app")
+
+
+def _asks_before_starting(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    """A question on the home screen, before anything was tried."""
+    return not run.executed and "launcher" in snap.package
+
+
+def _stop_at_switch(
+    run: ActionRun, steps: list[WireStep], snap: ScreenSnapshot
+) -> tuple[list[WireStep], str | None, str | None]:
+    """The steps up to the first switch, its name, and an error when it was pressed before.
+
+    A switch needs a moment to change: nothing is planned after it, and a second press would undo
+    the first.
+    """
+    for i, step in enumerate(steps):
+        name = switch_name(step.element_id, snap) if step.action == "tap" else None
+        if name is None:
+            continue
+        if name not in run.pressed_switches:
+            return steps[: i + 1], name, None
+        return steps[:i], None, None if i else _SECOND_PRESS.format(name)
+    return steps, None, None
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
+    if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
+        return _done(run, "done", "switch_set", run.language)
     settings = get_settings()
     vision_ok = is_tree_sparse(snap) and run.vision_consent
     err: str | None = None
-    for _attempt in range(2):
-        prompt = _build_prompt(run, snap, err)
+    for attempt in range(2):
+        prompt = build_prompt(run, snap, err)
         started = time.perf_counter()
         raw = await _invoke_model(prompt)
         run.llm_calls += 1
@@ -628,9 +495,15 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         if decision.action == "done":
             return _done(run, "done", "model_done", run.language)
         if decision.action == "ask_user":
+            if attempt == 0 and _asks_before_starting(run, snap):
+                err = _NEEDLESS_QUESTION
+                continue
             q = lint_speech_text(decision.say or msg("failed", run.language))
             return _done(run, "ask_user", "model_ask_user", run.language, speech=q,
                          chip_list=[o for o in decision.options if o.strip()][:3])
+        steps, run.pending_switch, err = _stop_at_switch(run, steps, snap)
+        if err is not None:
+            continue
         rung = "vision" if steps and steps[0].action == "vision_tap" else "tree"
         return _command(run, snap, rung, steps, decision.say or msg("acting", run.language))
     return _done(run, "failed", "model_invalid", run.language)
@@ -683,6 +556,52 @@ def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dic
     return _command(run, snap, "recipe", [move.step], say(move.say) if move.say else None)
 
 
+def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """One switch or page of the phone's Settings; None hands over to the next rung."""
+    goal = None if run.setting_off or run.recipe_plan is not None else match_setting(run.goal)
+    if goal is None:
+        return None
+    if first:
+        return _command(run, snap, "recipe", [open_page_step(goal)])
+    move = setting_next(goal, snap, run.executed)
+    if move is None:
+        run.setting_off = True
+        log.info("action_setting_miss", step=run.step_count)
+        return None
+    if move.kind == "done":
+        return _done(run, "done", "setting_done", run.language)
+    if move.kind == "unsure" or move.step is None:
+        return _done(run, "failed", "switch_not_confirmed", run.language,
+                     speech=msg("unknown", run.language))
+    say = goal.direction and setting_sentence(goal.topic.name, goal.direction, run.language)
+    return _command(run, snap, "recipe", [move.step], say)
+
+
+def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """A sum pressed on the phone's calculator; None hands over to the next rung."""
+    keys = None if run.sum_off else match_sum(run.goal)
+    if keys is None:
+        return None
+    if first:
+        return _command(run, snap, "recipe", [WireStep(action="open_app", package=CALCULATOR)])
+    pressed = sum(1 for s in run.executed if s["action"] == "tap")
+    if pressed >= len(keys):
+        return _done(run, "done", "sum_done", run.language)
+    steps = next_keys(keys, pressed, snap)
+    if steps is not None:
+        return _command(run, snap, "recipe", steps)
+    if sum(1 for s in run.executed if s["action"] == "wait") < _EDITOR_WAITS:
+        return _command(run, snap, "recipe", [WireStep(action="wait")])
+    run.sum_off = True
+    return None
+
+
+def _bounds_itself(run: ActionRun) -> bool:
+    """Rungs that stay on one screen on purpose and count their own steps."""
+    return (not run.sum_off and match_sum(run.goal) is not None) or (
+        not run.setting_off and run.recipe_plan is None and match_setting(run.goal) is not None)
+
+
 async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
                          first: bool) -> dict[str, Any]:
     settings = get_settings()
@@ -698,8 +617,11 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             run.intent_spec = match.spec
             return _command(run, snap, "intent",
                             [WireStep(action="open_intent", intent=match.spec,
-                                      label=str(match.spec.get("title") or match.kind))])
+                                      label=_intent_label(match.kind, match.spec))])
         plan = recipe_plan_for(run.goal)
+        if plan is None and (opening := _setting_rung(run, snap, first=True)
+                             or _sum_rung(run, snap, first=True)) is not None:
+            return opening
         if plan is None and (sending := _messaging_rung(run, snap, first=True)) is not None:
             return sending
         app = named_app_for(run.goal) if plan is None else None
@@ -719,12 +641,13 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                 return _command(run, snap, "recipe", [nxt[1]])
             if open_step is not None:
                 return _command(run, snap, "recipe", [open_step])
+    if not first and (own := _setting_rung(run, snap, first=False)
+                      or _sum_rung(run, snap, first=False)) is not None:
+        return own
     if not first and (move := _messaging_rung(run, snap, first=False)) is not None:
         return move
     # After an intent opened a prefilled editor: the only step left is Save (confirmed).
     if run.intent_used and not first:
-        if run.intent_kind == "SET_TIMER" and run.executed:
-            return _done(run, "done", "intent_done", run.language)  # the timer starts itself
         last = run.executed[-1]["action"] if run.executed else ""
         if last == "tap" and run.executed[-1].get("rung") == "intent_save":
             # "Save" is still there: the editor, or its "save or discard?" question, did not close.
@@ -809,7 +732,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
                     "caption_text": f"Tap {s.get('label')}" if s.get("label") else "",
                 }
                 for s in run.executed
-                if s.get("action") in ("tap", "long_press", "type_text") and s.get("label")
+                if _shows_how(s)
             ]
             return {"directive": {"type": "TEACH_BACK", "run_id": run.run_id, "steps": steps}}
         return {}
@@ -840,6 +763,9 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             "rung": str(run.pending_rung or ""),
         })
     run.step_count += executed
+    if run.pending_switch and executed and executed == len(run.pending_steps):
+        run.pressed_switches = [*run.pressed_switches, run.pending_switch]
+    run.pending_switch = None
     run.pending_command_id = None
     run.status = "running"
     if outcome == "INVALID":
@@ -848,15 +774,20 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             return _done(run, "failed", "invalid_repeated", lang)
     else:
         run.invalid_streak = 0
+    if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed:
+        # The app is open and nothing is left to press, whether or not its screen can be read.
+        speech = msg("call_button", lang) if run.intent_kind == "DIAL" else None
+        return _done(run, "done", "intent_done", lang, speech=speech)
     if snap is None:
         return _done(run, "failed", "no_screen", lang)
-    if run.step_count >= settings.action_step_budget:
+    if run.step_count >= settings.action_step_budget and not _bounds_itself(run):
         return _done(run, "failed", "step_budget", lang, speech=msg("budget", lang))
     if run.started_at and time.time() - run.started_at > settings.action_run_wall_clock_seconds:
         return _done(run, "failed", "wall_clock", lang, speech=msg("budget", lang))
     sig = _signature(snap)
     run.signatures = [*run.signatures, sig][-10:]
     limit = settings.action_loop_repeat_limit
-    if len(run.signatures) >= limit and len(set(run.signatures[-limit:])) == 1:
+    last = run.signatures[-limit:]
+    if len(last) == limit and len(set(last)) == 1 and not _bounds_itself(run):
         return _done(run, "failed", "loop_detected", lang, speech=msg("loop", lang))
     return await _next_decision(run, snap, event, first=False)

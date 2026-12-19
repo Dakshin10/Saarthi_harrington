@@ -2,6 +2,8 @@
 
 - OPEN_CALENDAR_EVENT: CalendarContract ACTION_INSERT with title, date, time (or all-day).
 - SET_TIMER: AlarmClock ACTION_SET_TIMER with a length in seconds.
+- SET_ALARM: AlarmClock ACTION_SET_ALARM with an hour and minute (the next time the clock shows it).
+- DIAL and SEARCH: see action_lookups.py.
 
 Dates are resolved against the phone's local date (sent with `action_start`), never the
 server's clock. An ambiguous date or time returns a question instead of a guess.
@@ -14,6 +16,11 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
+
+from app.agent.action_lookups import match_dial, match_search
+
+# Nothing is left to do once these have opened: no Save to press.
+FINISHED_KINDS = frozenset({"SET_TIMER", "SET_ALARM", "DIAL", "SEARCH"})
 
 _MONTHS: dict[str, int] = {
     "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3, "april": 4, "apr": 4,
@@ -46,6 +53,11 @@ _CALENDAR_WORDS = (
 )
 
 _TIMER_WORDS = ("timer", "டைமர்", "टाइमर")
+_ALARM_WORDS = ("alarm", "alaram", "wake me", "அலாரம்", "अलार्म", "ಅಲಾರಂ", "అలారం", "അലാറം")
+# Changing or removing an alarm needs the clock app's own list.
+_ALARM_OTHER = ("cancel", "delete", "remove", "stop", "off", "disable", "change", "edit", "snooze",
+                "show", "every", "daily", "weekdays", "நீக்கு", "நிறுத்து", "அணை", "ஆஃப்", "தினமும்",
+                "हटाओ", "बंद", "बदलो", "रोज", "रोज़", "band karo")
 
 # A scheduling verb plus a date also means a calendar entry ("add dentist on 14 March").
 _SCHEDULE_VERBS = (
@@ -74,6 +86,16 @@ _QUESTIONS: dict[str, dict[str, tuple[str, list[str]]]] = {
         "kn": ("ಬೆಳಿಗ್ಗೆಯೋ ಸಂಜೆಯೋ?", ["Morning", "Evening"]),
         "te": ("ఉదయమా సాయంత్రమా?", ["Morning", "Evening"]),
         "ml": ("രാവിലെയോ വൈകുന്നേരമോ?", ["Morning", "Evening"]),
+    },
+    # NEEDS NATIVE REVIEW: kn, te, ml.
+    "alarm_time": {
+        "en": ("What time should the alarm ring?", ["6 am", "7 am", "8 am"]),
+        "ta": ("அலாரம் எத்தனை மணிக்கு அடிக்க வேண்டும்?", ["6 am", "7 am", "8 am"]),
+        "ta_mixed": ("Alarm ethana manikku?", ["6 am", "7 am", "8 am"]),
+        "hi": ("अलार्म कितने बजे बजे?", ["6 am", "7 am", "8 am"]),
+        "kn": ("ಅಲಾರಂ ಎಷ್ಟು ಗಂಟೆಗೆ?", ["6 am", "7 am", "8 am"]),
+        "te": ("అలారం ఎన్ని గంటలకు?", ["6 am", "7 am", "8 am"]),
+        "ml": ("അലാറം എത്ര മണിക്ക്?", ["6 am", "7 am", "8 am"]),
     },
     "timer_length": {
         "en": ("How long should the timer be?", ["5 minutes", "10 minutes", "30 minutes"]),
@@ -219,7 +241,11 @@ def parse_time(text: str) -> _TimeResult:
         return _TimeResult(hour, int(m.group(2) or 0), span=m.span())
     m = re.search(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)", t)
     if m:
-        return _TimeResult(int(m.group(1)), int(m.group(2)), span=m.span())
+        hour = int(m.group(1))
+        # "6:30 in the evening" is 18:30.
+        if 1 <= hour < 12 and _contains_any(t, _AFTERNOON + _EVENING + _NIGHT):
+            hour += 12
+        return _TimeResult(hour, int(m.group(2)), span=m.span())
     # "9 baje" / "9 बजे" / "9 மணி" / "at 9" with an optional part of day.
     m = re.search(r"(?<!\d)(\d{1,2})(?::(\d{2}))?\s*(?:बजे|baje|மணிக்கு|மணி|mani|o'?clock)", t)
     if m is None:
@@ -300,6 +326,28 @@ def match_timer(text: str, language: str = "en") -> IntentMatch | None:
     return IntentMatch("SET_TIMER", spec={"kind": "SET_TIMER", "seconds": seconds})
 
 
+_PART_OF_DAY = re.compile(r"(?<!\w)[ap]\.?m\.?(?!\w)")
+
+
+def match_alarm(text: str, today: date, language: str = "en") -> IntentMatch | None:
+    t = _norm(text)
+    if not _contains_any(t, _ALARM_WORDS) or _contains_any(t, _ALARM_OTHER):
+        return None
+    day = parse_date(text, today)
+    if day.ambiguous or (day.value is not None and (day.value - today).days > 1):
+        return None  # an alarm rings the next time the clock shows it, not on a later date
+    tm = parse_time(re.sub(r"\bfor (?=\d)", "at ", t))
+    if tm.hour is None and not tm.ambiguous:
+        return IntentMatch("SET_ALARM", question=_question("alarm_time", language)[0],
+                           options=_question("alarm_time", language)[1])
+    said = _PART_OF_DAY.search(t) or _contains_any(t, _MORNING + _AFTERNOON + _EVENING + _NIGHT)
+    if tm.hour is None or (1 <= tm.hour <= 12 and not said):
+        q, opts = _question("am_pm", language)
+        return IntentMatch("SET_ALARM", question=q, options=opts)
+    return IntentMatch("SET_ALARM",
+                       spec={"kind": "SET_ALARM", "hour": tm.hour, "minutes": tm.minute})
+
+
 def match_calendar(text: str, today: date, language: str = "en") -> IntentMatch | None:
     t = _norm(text)
     d = parse_date(text, today)
@@ -329,4 +377,8 @@ def match_calendar(text: str, today: date, language: str = "en") -> IntentMatch 
 
 def match_intent(text: str, today: date, language: str = "en") -> IntentMatch | None:
     """The intent rung: a prefillable request, or None (go to the next rung)."""
-    return match_timer(text, language) or match_calendar(text, today, language)
+    spec = match_dial(text) or match_search(text)
+    if spec is not None:
+        return IntentMatch(spec["kind"], spec=spec)
+    return (match_timer(text, language) or match_alarm(text, today, language)
+            or match_calendar(text, today, language))

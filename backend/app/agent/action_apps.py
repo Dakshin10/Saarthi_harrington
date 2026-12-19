@@ -17,7 +17,12 @@ _NAMED_PACKAGES = frozenset({
     "com.instagram.android",
     "com.spotify.music",
     "org.telegram.messenger",
+    # The phone opens its own calculator when Google's is not installed.
+    "com.google.android.calculator",
 })
+
+# "Calculate" is the task, whichever app it is done in.
+_TASK_WORDS = frozenset({"calculate"})
 
 # The app is the object of a system task here: it is not the place where the task is done.
 _ABOUT_THE_APP = re.compile(
@@ -33,7 +38,7 @@ def named_app_for(goal: str) -> str | None:
     if _ABOUT_THE_APP.search(text):
         return None
     for name, package in LITERAL_APP_PACKAGES:
-        if package not in _NAMED_PACKAGES:
+        if package not in _NAMED_PACKAGES or name in _TASK_WORDS:
             continue
         whole_word = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text)
         if whole_word or (not name.isascii() and name in text):

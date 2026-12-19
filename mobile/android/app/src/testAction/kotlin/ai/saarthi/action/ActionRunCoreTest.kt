@@ -118,6 +118,28 @@ class ActionRunCoreTest {
     }
 
     @Test
+    fun aScreenStillOpeningIsLookedAtAgainBeforeTheResultIsSent() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, JSONObject().put("action", "open_app").put("package", "com.android.settings")))
+        screenNow = null
+        sched.advance(900)
+        assertTrue(sent.none { it.getString("type") == "action_result" })
+        screenNow = chat
+        sched.advance(400)
+        assertFalse(result().isNull("screen"))
+        assertEquals(1, sent.count { it.getString("type") == "action_result" })
+    }
+
+    @Test
+    fun aScreenThatNeverOpensIsReportedAsMissing() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, JSONObject().put("action", "open_app").put("package", "com.android.settings")))
+        screenNow = null
+        sched.advance(3_000)
+        assertTrue(result().isNull("screen"))
+    }
+
+    @Test
     fun staleSnapshotIsRejectedWithoutTouchingTheScreen() {
         startRun()
         core.onServerMessage(command("some_older_snapshot", tap("e2")))

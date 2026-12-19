@@ -210,7 +210,7 @@ Caveat: under the stub, tree-rung choices are token overlap, not model judgement
   - Teach-back is handed to ordinary guide mode: the user taps every step and nothing is automated.
   - Logs carry reason codes only.
   - After a Stop, the link closes 3 s later, so the STOP message is still sent.
-  - After the run finishes, the link stays open for 2 minutes, so "show me how" still works.
+  - After the run finishes, the link stays open for 2 minutes, so a replay can still be requested over the bridge. Nothing offers it since 2026-12-19.
 - `ActionModeHooks`: bridge methods `actionModeStatus`, `actionSetConsent`, `actionStart`, `actionStop`, `actionSteer` and `actionTeachBack`.
   - Consent is stored natively and is off by default (`ActionConsent`).
   - Revoking consent stops any run and clears the stored state.

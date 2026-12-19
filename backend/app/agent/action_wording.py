@@ -24,6 +24,9 @@ _APP_NAMES = {
     "org.telegram.messenger": "Telegram",
     "com.google.android.apps.messaging": "Messages",
     "com.samsung.android.messaging": "Messages",
+    "com.google.android.apps.maps": "Google Maps",
+    "com.android.chrome": "Chrome",
+    "com.google.android.calculator": "Calculator",
 }
 
 _SETTINGS = {"en": "Settings", "ta": "அமைப்புகள்", "hi": "सेटिंग्स", "kn": "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
@@ -45,6 +48,27 @@ _TEXT: dict[str, dict[str, str]] = {
         "en": "Setting the timer.", "ta": "டைமரை வைக்கிறேன்.", "ta_mixed": "Timer vekkiren.",
         "hi": "टाइमर लगा रहा हूँ।", "kn": "ಟೈಮರ್ ಇಡುತ್ತಿದ್ದೇನೆ.", "te": "టైమర్ పెడుతున్నాను.",
         "ml": "ടൈമർ വെക്കുന്നു.",
+    },
+    # NEEDS NATIVE REVIEW: kn, te, ml of set_alarm, search, turn_on and turn_off.
+    "set_alarm": {
+        "en": "Setting the alarm.", "ta": "அலாரம் வைக்கிறேன்.", "ta_mixed": "Alarm vekkiren.",
+        "hi": "अलार्म लगा रहा हूँ।", "kn": "ಅಲಾರಂ ಇಡುತ್ತಿದ್ದೇನೆ.", "te": "అలారం పెడుతున్నాను.",
+        "ml": "അലാറം വെക്കുന്നു.",
+    },
+    "search": {
+        "en": "Searching in {x}.", "ta": "{x}-ல் தேடுகிறேன்.", "ta_mixed": "{x}-la thedren.",
+        "hi": "{x} में ढूँढ रहा हूँ।", "kn": "{x} ನಲ್ಲಿ ಹುಡುಕುತ್ತಿದ್ದೇನೆ.",
+        "te": "{x}లో వెతుకుతున్నాను.", "ml": "{x}-ൽ തിരയുന്നു.",
+    },
+    "turn_on": {
+        "en": "Turning on {x}.", "ta": "{x} ஆன் செய்கிறேன்.", "ta_mixed": "{x} on panren.",
+        "hi": "{x} चालू कर रहा हूँ।", "kn": "{x} ಆನ್ ಮಾಡುತ್ತಿದ್ದೇನೆ.",
+        "te": "{x} ఆన్ చేస్తున్నాను.", "ml": "{x} ഓണാക്കുന്നു.",
+    },
+    "turn_off": {
+        "en": "Turning off {x}.", "ta": "{x} ஆஃப் செய்கிறேன்.", "ta_mixed": "{x} off panren.",
+        "hi": "{x} बंद कर रहा हूँ।", "kn": "{x} ಆಫ್ ಮಾಡುತ್ತಿದ್ದೇನೆ.",
+        "te": "{x} ఆఫ్ చేస్తున్నాను.", "ml": "{x} ഓഫാക്കുന്നു.",
     },
     "tap": {
         "en": "Pressing {x}.", "ta": "{x} அழுத்துகிறேன்.", "ta_mixed": "{x} press panren.",
@@ -165,6 +189,14 @@ def messaging_sentence(code: str, language: str, who: str, *, to_self: bool) -> 
     return _say(code, language, x=who)
 
 
+def app_name(package: str | None) -> str | None:
+    return _APP_NAMES.get(package or "")
+
+
+def setting_sentence(name: str, direction: str, language: str) -> str:
+    return _say("turn_off" if direction == "off" else "turn_on", language, x=name)
+
+
 def step_sentence(step: dict[str, Any], language: str) -> str | None:
     """One short sentence for a step that no model described, or None when there is none."""
     action = step.get("action")
@@ -175,11 +207,18 @@ def step_sentence(step: dict[str, Any], language: str) -> str | None:
             name = _SETTINGS.get(language, _SETTINGS["en"])
         return _say("open", language, x=name) if name else None
     if action == "open_intent":
-        kind = (step.get("intent") or {}).get("kind")
+        intent = step.get("intent") or {}
+        kind = intent.get("kind")
         if kind == "OPEN_CALENDAR_EVENT":
             return _say("open_calendar", language)
         if kind == "SET_TIMER":
             return _say("set_timer", language)
+        if kind == "SET_ALARM":
+            return _say("set_alarm", language)
+        if kind == "DIAL":
+            return _say("open", language, x="Phone")
+        if kind == "SEARCH":
+            return _say("search", language, x=app_name(intent.get("package")) or "")
         if kind == "SEND_TEXT":
             return _say("open", language, x="WhatsApp")
         return _say("open", language, x=_SETTINGS.get(language, _SETTINGS["en"]))

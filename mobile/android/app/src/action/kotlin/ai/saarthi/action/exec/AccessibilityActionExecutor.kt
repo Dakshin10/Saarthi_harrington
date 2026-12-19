@@ -59,8 +59,17 @@ class AccessibilityActionExecutor(
     }
 
     override fun typeText(text: String, done: (Outcome) -> Unit) {
-        val myTurn = turn
-        typist.type(text) { outcome -> post(done, if (myTurn == turn) outcome else Outcome.REFUSED) }
+        typeWhenFocused(text, turn, FOCUS_TRIES, done)
+    }
+
+    /** The field was only just tapped: some apps (Chrome) swap in a new field first. */
+    private fun typeWhenFocused(text: String, myTurn: Int, triesLeft: Int, done: (Outcome) -> Unit) {
+        when {
+            myTurn != turn -> post(done, Outcome.REFUSED)
+            typist.hasField() || triesLeft == 0 ->
+                typist.type(text) { outcome -> post(done, if (myTurn == turn) outcome else Outcome.REFUSED) }
+            else -> handler.postDelayed({ typeWhenFocused(text, myTurn, triesLeft - 1, done) }, FOCUS_POLL_MS)
+        }
     }
 
     override fun key(key: ActionKey, done: (Outcome) -> Unit) {
@@ -143,5 +152,7 @@ class AccessibilityActionExecutor(
         const val TAP_MS = 60L
         const val LONG_PRESS_MS = 650L
         const val SWIPE_MS = 320L
+        const val FOCUS_TRIES = 8
+        const val FOCUS_POLL_MS = 150L
     }
 }

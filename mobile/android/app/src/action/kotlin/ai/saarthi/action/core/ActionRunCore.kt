@@ -491,9 +491,14 @@ class ActionRunCore(
         state = State.AWAITING_SERVER
         val myEpoch = epoch
         val settle = if (executed > 0) SETTLE_MS else 0L
-        val send = send@{
-            if (myEpoch != epoch || state != State.AWAITING_SERVER) return@send
+        fun send(looksLeft: Int) {
+            if (myEpoch != epoch || state != State.AWAITING_SERVER) return
             val view = screen.capture()
+            if (view == null && looksLeft > 0) {
+                // The step opened another app and its window is not up yet.
+                timers += scheduler.post(LOOK_AGAIN_MS) { send(looksLeft - 1) }
+                return
+            }
             if (view != null) sentView = view
             val msg = JSONObject()
                 .put("type", "action_result")
@@ -512,7 +517,7 @@ class ActionRunCore(
             armServerTimeout()
             log("action_result_sent", mapOf("outcome" to outcome.name, "executed" to executed, "reason" to reason))
         }
-        if (settle == 0L) send() else timers += scheduler.post(settle, send)
+        if (settle == 0L) send(0) else timers += scheduler.post(settle) { send(LOOKS) }
     }
 
     private fun onDone(done: ActDone) {
@@ -559,6 +564,9 @@ class ActionRunCore(
         const val CONFIRM_TIMEOUT_MS = 20_000L
         const val STEP_TIMEOUT_MS = 6_000L
         const val STEP_GAP_MS = 350L
+        /** Extra looks for a screen that cannot be read yet, under a second in all. */
+        const val LOOKS = 3
+        const val LOOK_AGAIN_MS = 300L
         const val SETTLE_MS = 700L
         const val SERVER_TIMEOUT_MS = 30_000L
         const val WAITING_MS = 3_500L

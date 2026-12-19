@@ -1,5 +1,6 @@
 package ai.saarthi.action.core
 
+import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -16,10 +17,11 @@ data class IntentPlan(
 )
 
 /**
- * The intent rung on the phone. Only four kinds exist: a prefilled calendar entry (the user still
- * saves it, after a confirm), a timer, WhatsApp's own "Send to..." list with the message filled in
- * (the user still confirms Send), and an allow-listed settings page. Nothing here can call,
- * pay or send. Pure Kotlin, so the builders are unit-tested.
+ * The intent rung on the phone. Only these kinds exist: a prefilled calendar entry (the user still
+ * saves it, after a confirm), a timer, an alarm, the dialer with a number typed in (the user presses
+ * call), a search in YouTube, Maps or Chrome, WhatsApp's own "Send to..." list with the message
+ * filled in (the user still confirms Send), and an allow-listed settings page. Nothing here can
+ * call, pay or send. Pure Kotlin, so the builders are unit-tested.
  */
 object IntentPlans {
     // Values of android.provider.CalendarContract / AlarmClock / Intent constants (checked in tests).
@@ -37,6 +39,22 @@ object IntentPlans {
     const val EXTRA_ALL_DAY = "allDay"
     const val EXTRA_TITLE = "title"
     const val ACTION_SET_TIMER = "android.intent.action.SET_TIMER"
+    const val ACTION_SET_ALARM = "android.intent.action.SET_ALARM"
+    const val EXTRA_HOUR = "android.intent.extra.alarm.HOUR"
+    const val EXTRA_MINUTES = "android.intent.extra.alarm.MINUTES"
+
+    /** Opens the dialer only. ACTION_CALL, which places the call, must never appear here. */
+    const val ACTION_DIAL = "android.intent.action.DIAL"
+    const val ACTION_SEARCH = "android.intent.action.SEARCH"
+    const val ACTION_VIEW = "android.intent.action.VIEW"
+    const val EXTRA_QUERY = "query"
+    const val YOUTUBE = "com.google.android.youtube"
+    const val MAPS = "com.google.android.apps.maps"
+    const val CHROME = "com.android.chrome"
+    private const val MAX_QUERY = 100
+
+    /** At least 7 digits: short numbers are emergency and service lines. No codes (* or #). */
+    private val DIALABLE = Regex("^\\+?[0-9]{7,15}$")
     const val EXTRA_LENGTH = "android.intent.extra.alarm.LENGTH"
     const val EXTRA_SKIP_UI = "android.intent.extra.alarm.SKIP_UI"
 
@@ -59,6 +77,10 @@ object IntentPlans {
         "android.settings.INTERNAL_STORAGE_SETTINGS",
         "android.settings.BATTERY_SAVER_SETTINGS",
         "android.settings.NFC_SETTINGS",
+        "android.settings.ZEN_MODE_SETTINGS",
+        "android.settings.AUTO_ROTATE_SETTINGS",
+        "android.settings.DARK_THEME_SETTINGS",
+        "android.intent.action.POWER_USAGE_SUMMARY",
     )
 
     /** Null when the spec is not one of the allowed kinds or is malformed. */
@@ -66,6 +88,9 @@ object IntentPlans {
         when (spec["kind"]) {
             "OPEN_CALENDAR_EVENT" -> calendar(spec, zone, today)
             "SET_TIMER" -> timer(spec)
+            "SET_ALARM" -> alarm(spec)
+            "DIAL" -> dial(spec)
+            "SEARCH" -> search(spec)
             "SEND_TEXT" -> sendText(spec)
             "OPEN_SETTINGS" -> (spec["action"] as? String)?.takeIf { it in SETTINGS_ACTIONS }?.let { IntentPlan(it) }
             else -> null
@@ -121,6 +146,31 @@ object IntentPlans {
         // The clock app shows the running timer, so the user sees what was set.
         return IntentPlan(ACTION_SET_TIMER, extras = mapOf(EXTRA_LENGTH to seconds, EXTRA_SKIP_UI to false))
     }
+
+    fun alarm(spec: Map<String, Any?>): IntentPlan? {
+        val hour = (spec["hour"] as? Number)?.toInt()?.takeIf { it in 0..23 } ?: return null
+        val minutes = (spec["minutes"] as? Number)?.toInt()?.takeIf { it in 0..59 } ?: return null
+        // The clock app shows the alarm, so the user sees what was set.
+        return IntentPlan(ACTION_SET_ALARM, extras = mapOf(EXTRA_HOUR to hour, EXTRA_MINUTES to minutes, EXTRA_SKIP_UI to false))
+    }
+
+    /** Types the number into the dialer. The user presses the call button. */
+    fun dial(spec: Map<String, Any?>): IntentPlan? {
+        val number = (spec["number"] as? String)?.takeIf { DIALABLE.matches(it) } ?: return null
+        return IntentPlan(ACTION_DIAL, data = "tel:$number")
+    }
+
+    /** Opens the results page for the user's own words. */
+    fun search(spec: Map<String, Any?>): IntentPlan? {
+        val query = (spec["query"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_QUERY } ?: return null
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        return when (spec["package"]) {
+            YOUTUBE -> IntentPlan(ACTION_SEARCH, extras = mapOf(EXTRA_QUERY to query), packageName = YOUTUBE)
+            MAPS -> IntentPlan(ACTION_VIEW, data = "geo:0,0?q=$encoded", packageName = MAPS)
+            CHROME -> IntentPlan(ACTION_VIEW, data = "https://www.google.com/search?q=$encoded", packageName = CHROME)
+            else -> null
+        }
+    }
 }
 
 /** An app that can handle an intent. */
@@ -141,8 +191,10 @@ object IntentHandlers {
             ?: handlers.firstOrNull { it.preinstalled }?.packageName
     }
 
-    /** Phone makers' own calendar and clock apps. Some (Samsung's) do not carry the system flag. */
+    /** Phone makers' own settings, calendar, clock and phone apps. Some (Samsung's) do not carry the system flag. */
     private val PHONE_APPS = listOf(
+        // Samsung's file manager also claims the storage page.
+        "com.android.settings",
         "com.samsung.android.calendar",
         "com.bbk.calendar",
         "com.coloros.calendar",
@@ -153,5 +205,8 @@ object IntentHandlers {
         "com.coloros.alarmclock",
         "com.android.deskclock",
         "com.google.android.deskclock",
+        "com.samsung.android.dialer",
+        "com.google.android.dialer",
+        "com.android.dialer",
     )
 }

@@ -61,10 +61,11 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     A chunk keeps only the steps before the first step that needs confirmation or is refused;
     the rest is re-planned on the next screen. The phone checks every step again.
     """
+    from app.agent.action_messages import msg
     from app.agent.action_messaging import parse_message_goal
     from app.agent.action_schemas import ActionRun
     from app.agent.action_wording import confirm_details, confirm_question
-    from app.agent.nodes.action_agent import _done, msg
+    from app.agent.nodes.action_agent import _done
     from app.agent.schemas import ScreenSnapshot
 
     directive = dict(state.directive or {})

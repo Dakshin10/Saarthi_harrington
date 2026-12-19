@@ -241,6 +241,12 @@ class ActionRun(BaseModel):
     recipe_step: int = 0
     # The WhatsApp message recipe stops for good once it meets a screen it does not know.
     messaging_off: bool = False
+    # Likewise the settings rung, once the page it opened is not one it knows.
+    setting_off: bool = False
+    sum_off: bool = False
+    # Switches the model pressed, by name, so that none is pressed twice.
+    pending_switch: str | None = None
+    pressed_switches: list[str] = Field(default_factory=list)
     intent_used: bool = False
     intent_kind: str | None = None
     # What the intent prefilled, so the Save question can name it.

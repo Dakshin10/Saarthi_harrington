@@ -3,6 +3,7 @@ package ai.saarthi.action
 import ai.saarthi.action.core.HandlerApp
 import ai.saarthi.action.core.IntentHandlers
 import ai.saarthi.action.core.IntentPlans
+import ai.saarthi.action.core.PhoneApps
 import android.content.Intent
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -26,6 +27,12 @@ class IntentPlansTest {
         assertEquals(CalendarContract.Events.TITLE, IntentPlans.EXTRA_TITLE)
         assertEquals(AlarmClock.ACTION_SET_TIMER, IntentPlans.ACTION_SET_TIMER)
         assertEquals(AlarmClock.EXTRA_LENGTH, IntentPlans.EXTRA_LENGTH)
+        assertEquals(AlarmClock.ACTION_SET_ALARM, IntentPlans.ACTION_SET_ALARM)
+        assertEquals(AlarmClock.EXTRA_HOUR, IntentPlans.EXTRA_HOUR)
+        assertEquals(AlarmClock.EXTRA_MINUTES, IntentPlans.EXTRA_MINUTES)
+        assertEquals(Intent.ACTION_DIAL, IntentPlans.ACTION_DIAL)
+        assertEquals(Intent.ACTION_SEARCH, IntentPlans.ACTION_SEARCH)
+        assertEquals(Intent.ACTION_VIEW, IntentPlans.ACTION_VIEW)
         assertEquals(AlarmClock.EXTRA_SKIP_UI, IntentPlans.EXTRA_SKIP_UI)
     }
 
@@ -87,6 +94,12 @@ class IntentPlansTest {
     }
 
     @Test
+    fun `a settings page opens in Settings even when a file manager claims it too`() {
+        val apps = listOf(HandlerApp("com.sec.android.app.myfiles", false), HandlerApp("com.android.settings", false))
+        assertEquals("com.android.settings", IntentHandlers.choose("android", apps))
+    }
+
+    @Test
     fun `the user's own default app is kept`() {
         val apps = listOf(HandlerApp("com.microsoft.office.outlook", false), HandlerApp("com.samsung.android.calendar", true))
         assertEquals(null, IntentHandlers.choose("com.microsoft.office.outlook", apps))
@@ -101,5 +114,62 @@ class IntentPlansTest {
         assertEquals(mapOf<String, Any>(Intent.EXTRA_TEXT to "good morning"), plan.extras)
         assertNull(IntentPlans.plan(mapOf("kind" to "SEND_TEXT", "package" to "com.evil", "text" to "x"), ist, today))
         assertNull(IntentPlans.plan(mapOf("kind" to "SEND_TEXT", "package" to "com.whatsapp", "text" to " "), ist, today))
+    }
+
+    private fun planOf(vararg spec: Pair<String, Any?>) = IntentPlans.plan(mapOf(*spec), ist, today)
+
+    @Test
+    fun `an alarm is set for a real time of day and shown`() {
+        val plan = planOf("kind" to "SET_ALARM", "hour" to 6, "minutes" to 30)!!
+        assertEquals(AlarmClock.ACTION_SET_ALARM, plan.action)
+        assertEquals(6, plan.extras[AlarmClock.EXTRA_HOUR])
+        assertEquals(30, plan.extras[AlarmClock.EXTRA_MINUTES])
+        assertEquals(false, plan.extras[AlarmClock.EXTRA_SKIP_UI])
+        assertNull(planOf("kind" to "SET_ALARM", "hour" to 24, "minutes" to 0))
+        assertNull(planOf("kind" to "SET_ALARM", "hour" to 6))
+    }
+
+    @Test
+    fun `a number is only typed into the dialer and short numbers and codes are refused`() {
+        val plan = planOf("kind" to "DIAL", "number" to "+919876543210")!!
+        assertEquals(Intent.ACTION_DIAL, plan.action)
+        assertEquals("tel:+919876543210", plan.data)
+        for (bad in listOf("100", "112", "*121#", "98765 43210", "12345678;ext=1", "")) {
+            assertNull(bad, planOf("kind" to "DIAL", "number" to bad))
+        }
+    }
+
+    @Test
+    fun `a search opens only YouTube, Maps or Chrome and its words cannot change the address`() {
+        val words = "tea & snacks #1?x=y"
+        val maps = planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to words)!!
+        assertEquals("geo:0,0?q=tea+%26+snacks+%231%3Fx%3Dy", maps.data)
+        assertEquals(IntentPlans.MAPS, maps.packageName)
+        val web = planOf("kind" to "SEARCH", "package" to IntentPlans.CHROME, "query" to words)!!
+        assertEquals("https://www.google.com/search?q=tea+%26+snacks+%231%3Fx%3Dy", web.data)
+        val tube = planOf("kind" to "SEARCH", "package" to IntentPlans.YOUTUBE, "query" to words)!!
+        assertEquals(words, tube.extras[IntentPlans.EXTRA_QUERY])
+        assertNull(planOf("kind" to "SEARCH", "package" to "com.evil", "query" to "x"))
+        assertNull(planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to " "))
+        assertNull(planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to "x".repeat(101)))
+    }
+
+    @Test
+    fun `the settings pages the server asks for may be opened`() {
+        for (page in listOf(
+            "android.settings.ZEN_MODE_SETTINGS", "android.settings.AUTO_ROTATE_SETTINGS",
+            "android.settings.DARK_THEME_SETTINGS", "android.intent.action.POWER_USAGE_SUMMARY",
+        )) {
+            assertEquals(page, planOf("kind" to "OPEN_SETTINGS", "action" to page)!!.action)
+        }
+    }
+
+    @Test
+    fun `a missing everyday app is replaced by the phone maker's own`() {
+        val clocks = PhoneApps.candidates("com.google.android.deskclock")
+        assertEquals("com.google.android.deskclock", clocks.first())
+        assertEquals(true, "com.sec.android.app.clockpackage" in clocks && "com.android.BBKClock" in clocks)
+        assertEquals(listOf("com.whatsapp"), PhoneApps.candidates("com.whatsapp"))
+        assertEquals(emptyList<String>(), PhoneApps.candidates("com.phonepe.app"))
     }
 }

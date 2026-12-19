@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from structlog.testing import capture_logs
 
+from app.agent import action_messages
 from app.agent.action_intents import (
     match_calendar,
     match_intent,
@@ -338,7 +339,7 @@ async def test_wifi_recipe_runs_with_zero_model_calls(no_model: list[str]) -> No
     st = await result(st, INTERNET_ON)
     d = st.directive or {}
     assert d["type"] == "ACTION_DONE" and d["outcome"] == "done"
-    assert d["reason_code"] == "recipe_complete" and d["teach_back_available"] is True
+    assert d["reason_code"] == "recipe_complete" and d["teach_back_available"] is False
     run = st.action_run or {}
     assert run["llm_calls"] == 0 and run["rungs"] == {"recipe": 4}
     assert no_model == []
@@ -579,7 +580,7 @@ async def test_stop_speaks_in_users_language(lang: str, monkeypatch: pytest.Monk
     run_id = (st.action_run or {})["run_id"]
     st = await turn(st, "ACTION_CONTROL", {"type": "action_control", "run_id": run_id,
                                            "command": "STOP"}, None)
-    assert (st.directive or {})["speech_text"] == aa._MSG["stopped"][lang]
+    assert (st.directive or {})["speech_text"] == action_messages._MSG["stopped"][lang]
 
 
 # --- safety --------------------------------------------------------------------------------

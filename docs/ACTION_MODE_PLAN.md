@@ -243,7 +243,7 @@ Phase 4: phone controller and UI (action flavor only)
 - ActionSessionController: receives ACT_STEP, re-checks safety locally (deny list, secure fields, stale snapshot), shows a confirm card for CONFIRM_ACTION (fail closed on deny, timeout or Stop), executes through ActionExecutor, sends ACTION_RESULT with a fresh redacted snapshot.
 - Overlay additions (reuse OverlayManager): ActionBanner ("Saarthi is acting"), tap ripple, and an always-on-top Stop button that releases inputs, cancels the run and speaks "Stopped" in the user's language.
 - Mode toggle (Guide | Action) in the Flutter home screen via the pigeon bridge, visible only in the action flavor. Action mode requires a one-time consent screen, default OFF, in the six supported languages. Revoke clears action state.
-- After success, offer "show me how I did that" and replay the executed steps through the existing guide-mode pipeline (no auto-tapping in replay).
+- After success, say "Done." and nothing more. (The plan first offered "show me how I did that"; the offer was removed on 2026-12-19.)
 - Gate: an integration test using FakeActionExecutor and a scripted backend runs a full task end to end, including a confirm-deny and a Stop press. Flutter analyze and tests pass.
 
 Phase 5: prove it on a real device

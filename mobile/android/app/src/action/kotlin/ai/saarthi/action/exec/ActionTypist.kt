@@ -27,6 +27,9 @@ class ActionTypist(private val service: AccessibilityService) {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun createInputMethod(): InputMethod = InputMethod(service).also { inputMethod = it }
 
+    /** A text field has the focus, so [type] has somewhere to go. */
+    fun hasField(): Boolean = focusedField() != null
+
     fun type(text: String, done: (Outcome) -> Unit) {
         val field = focusedField()
         if (field == null) {

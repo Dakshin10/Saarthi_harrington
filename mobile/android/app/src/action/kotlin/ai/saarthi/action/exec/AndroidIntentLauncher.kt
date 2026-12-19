@@ -4,7 +4,7 @@ import ai.saarthi.action.core.HandlerApp
 import ai.saarthi.action.core.IntentHandlers
 import ai.saarthi.action.core.IntentLauncher
 import ai.saarthi.action.core.IntentPlans
-import ai.saarthi.action.core.LocalActionSafety
+import ai.saarthi.action.core.PhoneApps
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -15,8 +15,8 @@ import java.time.ZoneId
 /** Opens apps and the allow-listed intents built by [IntentPlans]. Returns false, never throws. */
 class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
     override fun openApp(packageName: String): Boolean {
-        if (LocalActionSafety.isDeniedPackage(packageName)) return false
-        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        val intent = PhoneApps.candidates(packageName)
+            .firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) } ?: return false
         return start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -47,5 +47,15 @@ class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
             HandlerApp(app.packageName, preinstalled = app.flags and ApplicationInfo.FLAG_SYSTEM != 0)
         }
 
-    private fun start(intent: Intent): Boolean = runCatching { context.startActivity(intent) }.isSuccess
+    private fun start(intent: Intent): Boolean {
+        // Settings otherwise comes back on whatever page was open last. It keeps no drafts, so a
+        // fresh start loses nothing. Other apps may hold unsent text and are left as they are.
+        val target = intent.component?.packageName ?: intent.resolveActivity(context.packageManager)?.packageName
+        if (target == SETTINGS_PACKAGE) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        return runCatching { context.startActivity(intent) }.isSuccess
+    }
+
+    private companion object {
+        const val SETTINGS_PACKAGE = "com.android.settings"
+    }
 }

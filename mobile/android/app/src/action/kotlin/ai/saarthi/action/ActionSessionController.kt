@@ -6,6 +6,7 @@ import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ActionUi
 import ai.saarthi.action.core.ChatPrivacy
+import ai.saarthi.action.core.ChosenRows
 import ai.saarthi.action.core.ConfirmAnswer
 import ai.saarthi.action.core.ConfirmPrompt
 import ai.saarthi.action.core.ConfirmPrompter
@@ -18,6 +19,7 @@ import ai.saarthi.action.core.SnapshotView
 import ai.saarthi.action.core.ViewElement
 import ai.saarthi.action.core.textOrNull
 import ai.saarthi.action.exec.AndroidIntentLauncher
+import ai.saarthi.action.exec.ChosenRowReader
 import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.ModeHost
 import ai.saarthi.screen.RedactedElement
@@ -101,6 +103,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
     private var language = "en"
     private var lastArgs: Map<String, Any?> = emptyMap()
     private var lastSpeech = ""
+    private val chosenRows = ChosenRowReader(service)
     private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, main)
 
     val running: Boolean
@@ -262,7 +265,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
             closeLinkLater(TEACH_BACK_WINDOW_MS)
         }
 
-        /** Buttons for a question, or for the "Want me to show you how?" offer. */
+        /** Buttons for a question, or for any other choice the server sends. */
         private fun offerNext(done: ActDone) {
             val ov = overlay ?: return
             val asks = done.outcome == "ask_user"
@@ -307,7 +310,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
     private fun toView(c: CapturedScreen): SnapshotView = SnapshotView(
         snapshotId = c.snapshot.snapshotId,
         packageName = c.snapshot.packageName,
-        elements = c.snapshot.elements.map { e ->
+        elements = ChosenRows.mark(c.snapshot.elements.map { e ->
             ViewElement(
                 id = e.id,
                 role = e.role,
@@ -320,7 +323,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
                 scrollable = e.scrollable,
                 checked = e.checked,
             )
-        },
+        }, chosenRows.read(c.snapshot.packageName, c.screenWidth, c.screenHeight)),
         screenWidth = c.screenWidth,
         screenHeight = c.screenHeight,
         capturedAtMs = SystemClock.uptimeMillis(),
