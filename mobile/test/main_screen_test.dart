@@ -11,6 +11,7 @@ import 'package:saarthi/companion/companion_bridge.dart';
 import 'package:saarthi/companion/family/family_link_api.dart';
 import 'package:saarthi/companion/family/family_pair_screen.dart';
 import 'package:saarthi/companion/med/medicines_screen.dart';
+import 'package:saarthi/core/action_mode.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/backend_api.dart';
@@ -19,12 +20,19 @@ import 'package:saarthi/core/design_tokens.dart';
 import 'package:saarthi/core/settings_store.dart';
 import 'package:saarthi/core/user_profile.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
+import 'package:saarthi/features/main/home_scenery.dart';
 import 'package:saarthi/features/main/main_header_widgets.dart';
 import 'package:saarthi/features/main/main_screen.dart';
+import 'package:saarthi/features/main/main_talk_widgets.dart';
 import 'package:saarthi/features/voice_session/voice_session_screen.dart';
 import 'package:saarthi/main.dart';
 
 import 'support/type_box.dart';
+
+Color? familyDot(WidgetTester tester) {
+  final dot = tester.widget<Container>(find.byKey(const Key('main_family_status_dot')));
+  return (dot.decoration! as BoxDecoration).color;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -113,9 +121,6 @@ void main() {
 
     expect(find.byKey(const Key('primary_action')), findsOneWidget);
     expect(find.text('Talk to Saarthi'), findsOneWidget);
-    expect(find.byKey(const Key('main_mic_btn')), findsOneWidget);
-    expect(find.byKey(const Key('main_type_field')), findsNothing);
-    await openMainTypeField(tester);
     expect(find.byKey(const Key('main_type_field')), findsOneWidget);
     expect(find.byKey(const Key('main_suggestion_chips')), findsNothing);
     expect(find.byKey(const Key('main_medicines_card')), findsOneWidget);
@@ -199,6 +204,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Settings has neither Medicines nor Connect family tile.
+    await tester.ensureVisible(find.byKey(const Key('main_settings_btn')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('main_settings_btn')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('family_connect_tile')), findsNothing);
@@ -262,12 +269,8 @@ void main() {
     expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
   });
 
-  testWidgets('Top greeting includes user name when saved; the mic and keyboard stay at the bottom',
+  testWidgets('Top greeting includes user name when saved',
       (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
     UserProfileStore.current.value = const UserProfile(name: 'Lakshmi', age: 72);
     await tester.pumpWidget(
       MaterialApp(
@@ -283,14 +286,6 @@ void main() {
 
     expect(find.byKey(const Key('main_greeting')), findsOneWidget);
     expect(find.text('Good morning, Lakshmi!'), findsOneWidget);
-
-    final mic = tester.getRect(find.byKey(const Key('main_mic_btn')));
-    final keyboard = tester.getRect(find.byKey(const Key('main_keyboard_btn')));
-    final cardsBottom = tester.getBottomLeft(find.byKey(const Key('main_medicines_card'))).dy;
-    expect(mic.bottom, greaterThan(844 - 24));
-    expect(mic.left, lessThan(32));
-    expect(keyboard.right, greaterThan(390 - 32));
-    expect(mic.top, greaterThan(cardsBottom));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -320,6 +315,41 @@ void main() {
     expect(find.text('Good morning!'), findsOneWidget);
   });
 
+  for (final hasActionMode in [false, true]) {
+    testWidgets('groups are evenly spaced on a tall phone (action mode: $hasActionMode)', (tester) async {
+      tester.view.physicalSize = const Size(390, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      addTearDown(ActionMode.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SaarthiTheme.light,
+          home: const MainScreen(accessibilityEnabled: true, familyPolling: false),
+        ),
+      );
+      ActionMode.available.value = hasActionMode;
+      await tester.pumpAndSettle();
+
+      final groups = [
+        find.byType(MainTopBar),
+        find.byKey(const Key('main_status_row')),
+        find.byKey(const Key('main_greeting')),
+        find.byKey(const Key('primary_action')),
+        find.byType(MainTypeBox),
+        if (hasActionMode) find.byKey(const Key('action_mode_toggle')),
+        find.byType(MainDestinationCards),
+        find.byType(LandscapeFooter),
+      ].map(tester.getRect).toList();
+      final gaps = [for (var i = 1; i < groups.length; i++) groups[i].top - groups[i - 1].bottom];
+      for (final gap in gaps) {
+        expect(gap, moreOrLessEquals(gaps.first, epsilon: 0.5), reason: '$gaps');
+      }
+      expect(gaps.first, greaterThanOrEqualTo(SaarthiSpace.md));
+      expect(groups.last.bottom, moreOrLessEquals(1200));
+      expect(groups[3].center.dx, moreOrLessEquals(195, epsilon: 0.5));
+    });
+  }
+
   testWidgets('Family button shows red when disconnected and green when connected to website',
       (tester) async {
     await tester.pumpWidget(
@@ -334,8 +364,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final disconnectedIcon = tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon')));
-    expect(disconnectedIcon.color, kFamilyDisconnectedLight);
+    expect(familyDot(tester), kFamilyDisconnectedLight);
     expect(find.bySemanticsLabel('Family, Not connected'), findsOneWidget);
 
     await tester.pumpWidget(
@@ -350,8 +379,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final connectedIcon = tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon')));
-    expect(connectedIcon.color, SaarthiPalette.light.success);
+    expect(familyDot(tester), SaarthiPalette.light.success);
     expect(find.bySemanticsLabel('Family, Connected'), findsOneWidget);
   });
 
@@ -368,21 +396,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      familyDot(tester),
       kFamilyDisconnectedLight,
     );
 
     CompanionBridge.familyConnected.value = true;
     await tester.pump();
     expect(
-      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      familyDot(tester),
       SaarthiPalette.light.success,
     );
 
     CompanionBridge.familyConnected.value = false;
     await tester.pump();
     expect(
-      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      familyDot(tester),
       kFamilyDisconnectedLight,
     );
   });

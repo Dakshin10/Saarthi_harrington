@@ -112,6 +112,7 @@ With reduce-motion on, each state is drawn still.
 - **Tertiary button**: `card` fill, `primary` text, 56dp.
 - **Status chip**: icon + text; ready = `success` on `successBg`.
 - **Language chip**: current native name + chevron → opens the picker grid.
+- **Home screen**: name and Settings, language and status pills, greeting, microphone, type box, Guide | Action switch (action build only), Medicines and Family, then the village scene. Every gap is equal: spare height is shared out between the groups, with a minimum of 12; a short screen scrolls. The name and greeting use the phone's serif font.
 - **Bottom nav**: Home, Learn, History, Settings; icon + label; selected = `primary` + bold label (not colour only).
 - **Step pill**: "Step n" or "Step n of N" (only with a reliable total) + progress dots (only with a total) + Pause.
 - **Callout**: speaker icon + ≤ 12 words, `surface` card, `display`-weight text at `title` size.

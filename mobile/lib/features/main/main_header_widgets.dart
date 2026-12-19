@@ -3,37 +3,63 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 import '../../core/design_tokens.dart';
 import '../../core/saarthi_bridge.dart';
-import '../../core/saarthi_flower.dart';
-import '../../core/saarthi_glass.dart';
+import '../../core/saarthi_fonts.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/user_profile.dart';
+import 'home_scenery.dart';
 
-/// Wordmark with its tagline, and the round Settings button.
+/// The flower and the Saarthi name on the left, the round Settings button on the right.
 class MainTopBar extends StatelessWidget {
   const MainTopBar({super.key, required this.lang, required this.onSettings});
 
   final AppLanguage lang;
   final VoidCallback onSettings;
 
+  static const double _flower = 38;
+  static const double _name = 30;
+
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(child: SaarthiWordmark(label: saarthiName(lang), tagline: saarthiTagline(lang))),
-          const SizedBox(width: SaarthiSpace.md),
-          SaarthiRoundButton(
-            key: const Key('main_settings_btn'),
-            icon: Icons.settings_outlined,
-            tooltip: pickLang(lang,
-                en: 'Settings',
-                ta: 'அமைப்புகள்',
-                hi: 'सेटिंग्स',
-                kn: 'ಸೆಟ್ಟಿಂಗ್ಸ್',
-                te: 'సెట్టింగ్స్',
-                ml: 'സെറ്റിംഗ്സ്'),
-            onPressed: onSettings,
+  Widget build(BuildContext context) {
+    final p = SaarthiPalette.of(context);
+    return Row(
+      children: [
+        const HomeFlower(size: _flower),
+        const SizedBox(width: SaarthiSpace.sm),
+        Expanded(
+          child: Text(
+            saarthiName(lang),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: SaarthiFonts.serif,
+              fontFamilyFallback: SaarthiFonts.serifFallback,
+              fontSize: _name,
+              fontWeight: SaarthiType.bold,
+              color: p.ink,
+              height: 1.2,
+            ),
           ),
-        ],
-      );
+        ),
+        IconButton(
+          key: const Key('main_settings_btn'),
+          icon: Icon(Icons.settings_outlined, color: p.ink, size: 24),
+          tooltip: pickLang(lang,
+              en: 'Settings',
+              ta: 'அமைப்புகள்',
+              hi: 'सेटिंग्स',
+              kn: 'ಸೆಟ್ಟಿಂಗ್ಸ್',
+              te: 'సెట్టింగ్స్',
+              ml: 'സെറ്റിംഗ്സ്'),
+          onPressed: onSettings,
+          style: IconButton.styleFrom(
+            backgroundColor: p.card,
+            fixedSize: const Size.square(SaarthiSize.minTarget),
+            minimumSize: const Size.square(SaarthiSize.minTarget),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Personalized time-of-day greeting using the user's saved name when available.
@@ -73,6 +99,8 @@ class MainGreetingHeader extends StatelessWidget {
               child: Text(
                 text,
                 style: TextStyle(
+                  fontFamily: SaarthiFonts.serif,
+                  fontFamilyFallback: SaarthiFonts.serifFallback,
                   fontSize: SaarthiType.display,
                   fontWeight: SaarthiType.bold,
                   color: p.ink,
@@ -109,7 +137,7 @@ class MainLanguageChip extends StatelessWidget {
       button: true,
       label: pickLang(lang, en: 'Language', ta: 'மொழி', hi: 'भाषा', kn: 'ಭಾಷೆ', te: 'భాష', ml: 'ഭാഷ'),
       child: DecoratedBox(
-        decoration: SaarthiGlass.of(context).paneBox(radius: 28),
+        decoration: ShapeDecoration(color: p.surface, shape: StadiumBorder(side: BorderSide(color: p.outline))),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -117,9 +145,9 @@ class MainLanguageChip extends StatelessWidget {
             customBorder: const StadiumBorder(),
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 50),
+              constraints: const BoxConstraints(minHeight: SaarthiSize.minTarget),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.lg),
+                padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.md),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -151,32 +179,43 @@ class MainStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
+    final color = ready ? p.success : p.accentInk;
     return Semantics(
       liveRegion: true,
-      child: SaarthiStatusPill(
+      child: Container(
         key: const Key('home_ready_badge'),
-        trailing: Icon(
-          ready ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-          size: 24,
-          color: ready ? p.success : p.primary,
+        constraints: const BoxConstraints(minHeight: SaarthiSize.minTarget),
+        padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.md),
+        decoration: ShapeDecoration(
+          color: ready ? p.successBg : p.card,
+          shape: StadiumBorder(side: BorderSide(color: color.withValues(alpha: 0.4))),
         ),
-        child: Text(
-          ready
-              ? pickLang(lang,
-                  en: 'Ready to help',
-                  ta: 'உதவத் தயார்',
-                  hi: 'मदद के लिए तैयार',
-                  kn: 'ಸಹಾಯಕ್ಕೆ ಸಿದ್ಧ',
-                  te: 'సహాయానికి సిద్ధం',
-                  ml: 'സഹായിക്കാൻ തയ്യാർ')
-              : pickLang(lang,
-                  en: 'Setup needed',
-                  ta: 'அமைப்பு தேவை',
-                  hi: 'सेटअप ज़रूरी',
-                  kn: 'ಸೆಟಪ್ ಬೇಕು',
-                  te: 'సెటప్ అవసరం',
-                  ml: 'സെറ്റപ്പ് ആവശ്യമാണ്'),
-          style: saarthiStatusStyle(p),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(ready ? Icons.check_circle_rounded : Icons.info_outline_rounded, size: 20, color: color),
+            const SizedBox(width: SaarthiSpace.sm),
+            Flexible(
+              child: Text(
+                ready
+                    ? pickLang(lang,
+                        en: 'Ready to help',
+                        ta: 'உதவத் தயார்',
+                        hi: 'मदद के लिए तैयार',
+                        kn: 'ಸಹಾಯಕ್ಕೆ ಸಿದ್ಧ',
+                        te: 'సహాయానికి సిద్ధం',
+                        ml: 'സഹായിക്കാൻ തയ്യാർ')
+                    : pickLang(lang,
+                        en: 'Setup needed',
+                        ta: 'அமைப்பு தேவை',
+                        hi: 'सेटअप ज़रूरी',
+                        kn: 'ಸೆಟಪ್ ಬೇಕು',
+                        te: 'సెటప్ అవసరం',
+                        ml: 'സെറ്റപ്പ് ആവശ്യമാണ്'),
+                style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: color),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -304,52 +343,7 @@ class MainSetupCard extends StatelessWidget {
   }
 }
 
-/// The flower as the main "Talk to Saarthi" button.
-class MainTalkButton extends StatelessWidget {
-  const MainTalkButton({super.key, required this.label, required this.hint, required this.onTap});
-
-  final String label;
-  final String hint;
-  final VoidCallback onTap;
-
-  static const double _flower = 148;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = SaarthiPalette.of(context);
-    return Semantics(
-      button: true,
-      label: '$label. $hint',
-      excludeSemantics: true,
-      child: InkResponse(
-        key: const Key('primary_action'),
-        onTap: onTap,
-        radius: _flower * 0.75,
-        child: Padding(
-          padding: const EdgeInsets.only(top: SaarthiSpace.xxl),
-          child: Column(
-            children: [
-              const SaarthiBloom(size: _flower, assemble: false),
-              const SizedBox(height: SaarthiSpace.xl),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: SaarthiType.title, fontWeight: SaarthiType.bold, color: p.ink),
-              ),
-              Text(
-                hint,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: SaarthiType.body, color: p.inkMuted),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Unmistakable red colors used on the Family card icon/border when not connected to the website.
+/// Unmistakable red colors used on the Family card's status dot when not connected to the website.
 const Color kFamilyDisconnectedLight = Color(0xFFC62828);
 const Color kFamilyDisconnectedDark = Color(0xFFFF6B6B);
 
@@ -367,6 +361,8 @@ class MainDestinationCards extends StatelessWidget {
   final bool familyConnected;
   final VoidCallback onMedicines;
   final VoidCallback onFamily;
+
+  static const double _iconSize = 28;
 
   @override
   Widget build(BuildContext context) {
@@ -396,23 +392,15 @@ class MainDestinationCards extends StatelessWidget {
 
     final medCard = _DestinationCard(
       key: const Key('main_medicines_card'),
-      iconWidget: MedicineBottleIcon(
-        key: const Key('main_medicines_icon'),
-        color: p.primary,
-      ),
+      icon: Icon(Icons.medication_outlined, color: p.primary, size: _iconSize),
       label: medLabel,
       onTap: onMedicines,
     );
     final famCard = _DestinationCard(
       key: const Key('main_family_card'),
-      iconWidget: FamilyPeopleIcon(
-        key: const Key('main_family_icon'),
-        color: familyColor,
-      ),
+      icon: _FamilyIcon(dot: familyColor, size: _iconSize),
       label: famLabel,
       semanticsLabel: '$famLabel, $familyStatusLabel',
-      borderColor: familyColor.withValues(alpha: 0.45),
-      borderWidth: 1.5,
       onTap: onFamily,
     );
 
@@ -443,49 +431,39 @@ class MainDestinationCards extends StatelessWidget {
 class _DestinationCard extends StatelessWidget {
   const _DestinationCard({
     super.key,
-    required this.iconWidget,
+    required this.icon,
     required this.label,
     this.semanticsLabel,
-    this.borderColor,
-    this.borderWidth = 1.0,
     required this.onTap,
   });
 
-  final Widget iconWidget;
+  final Widget icon;
   final String label;
   final String? semanticsLabel;
-  final Color? borderColor;
-  final double borderWidth;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
-    final baseDecoration = softCard(p);
-    final decoration = borderColor == null
-        ? baseDecoration
-        : baseDecoration.copyWith(
-            border: Border.all(color: borderColor!, width: borderWidth),
-          );
     return Semantics(
       button: true,
       label: semanticsLabel ?? label,
       excludeSemantics: true,
       child: DecoratedBox(
-        decoration: decoration,
+        decoration: softCard(p),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(SaarthiRadius.card),
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 84),
+              constraints: const BoxConstraints(minHeight: 76),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.md, vertical: SaarthiSpace.md),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    iconWidget,
+                    icon,
                     const SizedBox(width: 10),
                     Flexible(
                       // Long names shrink a little instead of breaking inside the word.
@@ -509,116 +487,37 @@ class _DestinationCard extends StatelessWidget {
   }
 }
 
-/// Rounded-outline pill bottle icon with a centered plus sign matching the Medicines button mockup.
-class MedicineBottleIcon extends StatelessWidget {
-  const MedicineBottleIcon({super.key, required this.color, this.size = 34});
+/// QR code (scanning one links a family member), with a dot that shows whether the link is up.
+class _FamilyIcon extends StatelessWidget {
+  const _FamilyIcon({required this.dot, required this.size});
 
-  final Color color;
+  final Color dot;
   final double size;
 
+  static const double _dot = 12;
+
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: SizedBox.square(
-          dimension: size,
-          child: CustomPaint(painter: _MedicineBottlePainter(color)),
+  Widget build(BuildContext context) {
+    final p = SaarthiPalette.of(context);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(Icons.qr_code_2_rounded, color: p.primary, size: size),
+        Positioned(
+          top: -_dot / 3,
+          right: -_dot / 3,
+          child: Container(
+            key: const Key('main_family_status_dot'),
+            width: _dot,
+            height: _dot,
+            decoration: BoxDecoration(
+              color: dot,
+              shape: BoxShape.circle,
+              border: Border.all(color: p.surface, width: 2),
+            ),
+          ),
         ),
-      );
-}
-
-class _MedicineBottlePainter extends CustomPainter {
-  const _MedicineBottlePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.085
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Rounded pill bottle cap.
-    final cap = RRect.fromRectAndRadius(
-      Rect.fromLTWH(s * 0.30, s * 0.10, s * 0.40, s * 0.13),
-      Radius.circular(s * 0.045),
+      ],
     );
-    canvas.drawRRect(cap, paint);
-
-    // Bottle neck, sloped shoulders, and rounded body.
-    final body = Path()
-      ..moveTo(s * 0.34, s * 0.28)
-      ..lineTo(s * 0.34, s * 0.32)
-      ..quadraticBezierTo(s * 0.21, s * 0.36, s * 0.21, s * 0.45)
-      ..lineTo(s * 0.21, s * 0.80)
-      ..quadraticBezierTo(s * 0.21, s * 0.90, s * 0.31, s * 0.90)
-      ..lineTo(s * 0.69, s * 0.90)
-      ..quadraticBezierTo(s * 0.79, s * 0.90, s * 0.79, s * 0.80)
-      ..lineTo(s * 0.79, s * 0.45)
-      ..quadraticBezierTo(s * 0.79, s * 0.36, s * 0.66, s * 0.32)
-      ..lineTo(s * 0.66, s * 0.28)
-      ..close();
-    canvas.drawPath(body, paint);
-
-    // Centered plus cross.
-    canvas.drawLine(Offset(s * 0.39, s * 0.63), Offset(s * 0.61, s * 0.63), paint);
-    canvas.drawLine(Offset(s * 0.50, s * 0.52), Offset(s * 0.50, s * 0.74), paint);
   }
-
-  @override
-  bool shouldRepaint(_MedicineBottlePainter oldDelegate) => oldDelegate.color != color;
-}
-
-/// Rounded-outline two-person icon matching the Family button mockup.
-class FamilyPeopleIcon extends StatelessWidget {
-  const FamilyPeopleIcon({super.key, required this.color, this.size = 36});
-
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: SizedBox.square(
-          dimension: size,
-          child: CustomPaint(painter: _FamilyPeoplePainter(color)),
-        ),
-      );
-}
-
-class _FamilyPeoplePainter extends CustomPainter {
-  const _FamilyPeoplePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.08
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Front-left person head and shoulders.
-    canvas.drawCircle(Offset(s * 0.36, s * 0.31), s * 0.135, paint);
-    final frontBody = Path()
-      ..moveTo(s * 0.12, s * 0.80)
-      ..cubicTo(s * 0.12, s * 0.48, s * 0.60, s * 0.48, s * 0.60, s * 0.80)
-      ..close();
-    canvas.drawPath(frontBody, paint);
-
-    // Back-right person head and curved shoulder behind the front person.
-    canvas.drawCircle(Offset(s * 0.69, s * 0.38), s * 0.105, paint);
-    final backBody = Path()
-      ..moveTo(s * 0.56, s * 0.61)
-      ..cubicTo(s * 0.68, s * 0.55, s * 0.88, s * 0.61, s * 0.88, s * 0.80)
-      ..lineTo(s * 0.60, s * 0.80);
-    canvas.drawPath(backBody, paint);
-  }
-
-  @override
-  bool shouldRepaint(_FamilyPeoplePainter oldDelegate) => oldDelegate.color != color;
 }

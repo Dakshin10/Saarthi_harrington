@@ -44,8 +44,7 @@ class ActionModeConsentDialog extends StatelessWidget {
   }
 }
 
-/// Action Mode switch on the main screen. Shown only in a build that has action mode. Off, it offers
-/// "Do it for me"; on, it is the green "Action Mode" pill, and a tap goes back to guiding.
+/// Guide | Action switch on the main screen. Shown only in a build that has action mode.
 class ActionModeToggle extends StatelessWidget {
   const ActionModeToggle({super.key, required this.lang});
 
@@ -59,15 +58,12 @@ class ActionModeToggle extends StatelessWidget {
         if (!available) return const SizedBox.shrink();
         return ValueListenableBuilder<AssistMode>(
           valueListenable: ActionMode.mode,
-          builder: (context, mode, _) {
-            final on = mode == AssistMode.action;
-            return _ActionModePill(
-              key: const Key('action_mode_toggle'),
-              label: on ? ActionModeDisclosure.modeName(lang) : ActionModeDisclosure.actionLabel(lang),
-              on: on,
-              onTap: () => unawaited(_choose(context, on ? AssistMode.guide : AssistMode.action)),
-            );
-          },
+          builder: (context, mode, _) => _ModeSwitch(
+            key: const Key('action_mode_toggle'),
+            lang: lang,
+            mode: mode,
+            onChoose: (m) => unawaited(_choose(context, m)),
+          ),
         );
       },
     );
@@ -80,56 +76,131 @@ class ActionModeToggle extends StatelessWidget {
   }
 }
 
-/// The green "Action Mode" pill as a plain sign, for the voice screen.
+/// Two halves in one pill; the filled half slides to the chosen mode.
+class _ModeSwitch extends StatelessWidget {
+  const _ModeSwitch({super.key, required this.lang, required this.mode, required this.onChoose});
+
+  final AppLanguage lang;
+  final AssistMode mode;
+  final ValueChanged<AssistMode> onChoose;
+
+  static const double _radius = 28;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SaarthiPalette.of(context);
+    final glass = SaarthiGlass.of(context);
+    final action = mode == AssistMode.action;
+    final slide = SaarthiMotion.reduced(context) ? Duration.zero : SaarthiMotion.base;
+    return Container(
+      padding: const EdgeInsets.all(SaarthiSpace.sm),
+      decoration: glass.paneBox(radius: _radius + SaarthiSpace.sm, colors: [p.card, p.card]),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(_radius),
+          border: Border.all(color: p.divider),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: slide,
+                curve: Curves.easeOutCubic,
+                alignment: action ? Alignment.centerRight : Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: 0.5,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: p.primary,
+                      borderRadius: BorderRadius.circular(_radius),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                _half(p, AssistMode.guide, Icons.near_me_rounded, ActionModeDisclosure.guideLabel(lang)),
+                _half(p, AssistMode.action, Icons.bolt_rounded, ActionModeDisclosure.actionLabel(lang)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _half(SaarthiPalette p, AssistMode half, IconData icon, String label) {
+    final selected = half == mode;
+    final fg = selected ? p.onPrimary : p.ink;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        inMutuallyExclusiveGroup: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: Key('mode_${half.name}'),
+            customBorder: const StadiumBorder(),
+            onTap: () => onChoose(half),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.md),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, color: fg, size: 26),
+                      const SizedBox(width: SaarthiSpace.sm),
+                      Text(
+                        label,
+                        style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: fg),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The green "Action Mode" pill: a plain sign on the voice screen.
 class ActionModeBadge extends StatelessWidget {
   const ActionModeBadge({super.key, required this.lang});
 
   final AppLanguage lang;
 
   @override
-  Widget build(BuildContext context) => _ActionModePill(label: ActionModeDisclosure.modeName(lang), on: true);
-}
-
-class _ActionModePill extends StatelessWidget {
-  const _ActionModePill({super.key, required this.label, required this.on, this.onTap});
-
-  final String label;
-  final bool on;
-  final VoidCallback? onTap;
-
-  @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
-    final glass = SaarthiGlass.of(context);
-    final fg = on ? p.success : p.ink;
-    final pill = DecoratedBox(
-      decoration: glass.paneBox(radius: 28, colors: on ? [p.successBg, p.successBg] : null),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: SaarthiSpace.md),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(on ? Icons.bolt_rounded : Icons.bolt_outlined, color: fg, size: 26),
-                const SizedBox(width: SaarthiSpace.sm),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: fg),
-                  ),
-                ),
-              ],
+    return DecoratedBox(
+      decoration: SaarthiGlass.of(context).paneBox(radius: 28, colors: [p.successBg, p.successBg]),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: SaarthiSpace.md),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.bolt_rounded, color: p.success, size: 26),
+            const SizedBox(width: SaarthiSpace.sm),
+            Flexible(
+              child: Text(
+                ActionModeDisclosure.modeName(lang),
+                style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: p.success),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
-    if (onTap == null) return pill;
-    return Semantics(button: true, toggled: on, child: pill);
   }
 }
 

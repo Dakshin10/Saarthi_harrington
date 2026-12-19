@@ -8,6 +8,11 @@ class SaarthiFonts {
   static const telugu = 'NotoSansTelugu';
   static const malayalam = 'NotoSansMalayalam';
 
+  /// The phone's own serif (Noto Serif), for the Saarthi name on the home screen. Indian scripts
+  /// have no serif here and use [serifFallback].
+  static const serif = 'serif';
+  static const serifFallback = [latin, ...fallback];
+
   /// Per-glyph fallback after [latin]: mixed text like "WhatsApp-ல் message" shapes each run
   /// with the right script font.
   static const fallback = [tamil, devanagari, kannada, telugu, malayalam];

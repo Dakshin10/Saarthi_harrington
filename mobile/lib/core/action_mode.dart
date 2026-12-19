@@ -90,14 +90,25 @@ class ActionMode {
 
 /// The one-time consent text, in all six languages.
 class ActionModeDisclosure {
+  /// The two sides of the home screen switch.
+  static String guideLabel(AppLanguage lang) => pickLang(
+        lang,
+        en: 'Guide',
+        ta: 'வழிகாட்டு',
+        hi: 'गाइड',
+        kn: 'ಗೈಡ್', // NEEDS NATIVE REVIEW
+        te: 'గైడ్', // NEEDS NATIVE REVIEW
+        ml: 'ഗൈഡ്', // NEEDS NATIVE REVIEW
+      );
+
   static String actionLabel(AppLanguage lang) => pickLang(
         lang,
-        en: 'Do it for me',
-        ta: 'நீங்களே செய்யுங்கள்',
-        hi: 'आप कर दीजिए',
-        kn: 'ನೀವೇ ಮಾಡಿ',
-        te: 'మీరే చేయండి',
-        ml: 'നിങ്ങൾ ചെയ്തുതരൂ',
+        en: 'Action',
+        ta: 'ஆக்ஷன்',
+        hi: 'एक्शन',
+        kn: 'ಆಕ್ಷನ್', // NEEDS NATIVE REVIEW
+        te: 'యాక్షన్', // NEEDS NATIVE REVIEW
+        ml: 'ആക്ഷൻ', // NEEDS NATIVE REVIEW
       );
 
   /// Name of the mode on the green pill while it is on.

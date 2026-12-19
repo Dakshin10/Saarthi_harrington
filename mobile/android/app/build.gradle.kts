@@ -97,10 +97,11 @@ android {
         // IDeviceControl.aidl (optional Shizuku executor) lives only in src/action/aidl.
         aidl = true
     }
-    // Action mode (docs/ACTION_MODE_PLAN.md 1.5): "guide" is the default and the Play candidate; it
+    // Action mode (docs/ACTION_MODE_PLAN.md 1.5): "guide" is the Gradle default and the Play candidate; it
     // never acts on the screen. "action" (ai.saarthi.action) adds the consented "Do it for me" mode.
     // All action code lives in src/action and src/testAction; scripts/check_action_isolation.sh
-    // guards that. Flutter builds guide by default (pubspec `default-flavor: guide`).
+    // guards that. A plain Flutter command builds action (pubspec
+    // `default-flavor: action`); pass `--flavor guide` for the Play build.
     flavorDimensions += "mode"
     productFlavors {
         create("guide") {

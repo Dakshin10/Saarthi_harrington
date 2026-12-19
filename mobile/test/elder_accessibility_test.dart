@@ -43,7 +43,7 @@ void main() {
     final talkSize = tester.getSize(find.byKey(const Key('primary_action')));
     expect(talkSize.height, greaterThanOrEqualTo(48.0));
 
-    for (final key in ['main_mic_btn', 'main_keyboard_btn', 'main_settings_btn']) {
+    for (final key in ['primary_action', 'main_send_btn', 'main_settings_btn']) {
       expect(tester.getSize(find.byKey(Key(key), skipOffstage: false)).shortestSide, greaterThanOrEqualTo(48.0));
     }
     await openMainTypeField(tester);

@@ -27,6 +27,9 @@ Future<void> _loadFonts() async {
     }
     await loader.load();
   }
+  // The serif comes from the phone; a bundled font stands in for it here.
+  final serif = FontLoader(SaarthiFonts.serif)..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
+  await serif.load();
   final icons = FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
   await icons.load();
 }

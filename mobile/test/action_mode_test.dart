@@ -123,12 +123,12 @@ void main() {
       expect(find.byKey(const Key('action_mode_toggle')), findsNothing);
     });
 
-    testWidgets('choosing "Do it for me" asks first; "Not now" keeps guide mode', (tester) async {
+    testWidgets('choosing Action asks first; "Not now" keeps guide mode', (tester) async {
       availableWith();
       await ActionMode.refresh();
       await tester.pumpWidget(host());
       expect(find.byKey(const Key('action_mode_toggle')), findsOneWidget);
-      await tester.tap(find.text('Do it for me'));
+      await tester.tap(find.text('Action'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('action_consent_dialog')), findsOneWidget);
       await tester.tap(find.byKey(const Key('action_consent_not_now')));
@@ -141,7 +141,7 @@ void main() {
       availableWith();
       await ActionMode.refresh();
       await tester.pumpWidget(host());
-      await tester.tap(find.text('Do it for me'));
+      await tester.tap(find.text('Action'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('action_consent_agree')));
       await tester.pumpAndSettle();
@@ -149,15 +149,16 @@ void main() {
       expect(consentWrites, [true]);
     });
 
-    testWidgets('the pill turns green and named while on; a tap goes back to guiding', (tester) async {
+    testWidgets('Guide leaves action mode and keeps the consent', (tester) async {
       availableWith();
       await ActionMode.refresh();
       await ActionMode.setConsent(true);
+      expect(ActionMode.mode.value, AssistMode.action);
       await tester.pumpWidget(host());
-      expect(find.text('Action Mode'), findsOneWidget);
-      expect(find.text('Do it for me'), findsNothing);
-      expect(tester.getSize(find.byKey(const Key('action_mode_toggle'))).height, greaterThanOrEqualTo(48));
-      await tester.tap(find.byKey(const Key('action_mode_toggle')));
+      for (final half in ['mode_guide', 'mode_action']) {
+        expect(tester.getSize(find.byKey(Key(half))).height, greaterThanOrEqualTo(48));
+      }
+      await tester.tap(find.byKey(const Key('mode_guide')));
       await tester.pumpAndSettle();
       expect(ActionMode.mode.value, AssistMode.guide);
       expect(ActionMode.consent.value, isTrue, reason: 'leaving the mode does not withdraw consent');
