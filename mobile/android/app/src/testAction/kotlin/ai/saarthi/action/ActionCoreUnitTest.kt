@@ -159,6 +159,14 @@ class SnapshotFreshnessTest {
         assertNull(SnapshotFreshness.reidentify(unlabeled, view("f", "p", el("e1", null, role = "switch"))))
     }
 
+    /** Samsung Calendar: a popup came, ids shifted, and the unlabelled Save box was then Cancel. */
+    @Test
+    fun anUnlabelledElementIsOnlyTheSameWhereItWas() {
+        val save = el("e5", null, role = "other", row = 2)
+        assertEquals("e5", SnapshotFreshness.reidentify(save, view("f", "p", save))?.id)
+        assertNull(SnapshotFreshness.reidentify(save, view("f", "p", el("e5", null, role = "other", row = 1))))
+    }
+
     @Test
     fun staleness() {
         val s = view("f", "p", at = 1_000)

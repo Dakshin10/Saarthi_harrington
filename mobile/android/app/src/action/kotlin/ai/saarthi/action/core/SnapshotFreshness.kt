@@ -1,5 +1,7 @@
 package ai.saarthi.action.core
 
+import kotlin.math.abs
+
 /**
  * Is the screen a step was planned on still the screen we are about to touch?
  *
@@ -26,6 +28,13 @@ object SnapshotFreshness {
         return matches.singleOrNull()
     }
 
+    /** Without a label only the place tells two elements apart: ids shift when a popup opens. */
     private fun same(a: ViewElement, b: ViewElement): Boolean =
-        a.role == b.role && a.label.equals(b.label, ignoreCase = true)
+        a.role == b.role && a.label.equals(b.label, ignoreCase = true) &&
+            (a.label.isNotEmpty() || samePlace(a.boundsNorm, b.boundsNorm))
+
+    fun samePlace(a: List<Float>, b: List<Float>): Boolean =
+        a.size == b.size && a.zip(b).all { (x, y) -> abs(x - y) < SAME_PLACE }
+
+    private const val SAME_PLACE = 0.002f
 }
