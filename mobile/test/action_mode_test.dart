@@ -10,7 +10,16 @@ import 'package:saarthi/features/voice_session/voice_session_driver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeApi extends SaarthiBackendApi {
+  _FakeApi({this.base = 'http://server.test'});
+
+  final String? base;
   int planned = 0;
+
+  @override
+  String? get activeBase => base;
+
+  @override
+  String? get deviceJwt => base == null ? null : 'jwt';
 
   @override
   Future<void> prewarmSession(AppLanguage lang) async {}
@@ -173,6 +182,22 @@ void main() {
       expect(goals, ['send good morning to Ravi']);
       expect(api.planned, 0, reason: 'a guide plan (or its question) must never hold back an action run');
       expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
+    });
+
+    test('with no connection nothing is started, and Saarthi says so instead of guiding', () async {
+      availableWith(consent: true);
+      await ActionMode.refresh();
+      ActionMode.select(AssistMode.action);
+      var actionStarts = 0;
+      ActionMode.startRun = (g, l, u, j, v) async => ++actionStarts > 0;
+      final api = _FakeApi(base: null);
+      final controller = ConversationController(backendApi: api);
+      final reply = await controller.reply('send good morning to Ravi', fromVoice: true, progress: progress);
+      expect(await reply.launch!(), isFalse);
+      expect(actionStarts, 0);
+      expect(api.planned, 0, reason: 'an offline guide only opens the app, then claims the task is done');
+      expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
+      expect(reply.failureSentence!(), contains('have not done anything'));
     });
 
     test('if the run cannot start, Saarthi guides instead', () async {

@@ -259,15 +259,21 @@ class ConversationController implements VoiceSessionHost {
   }
 
   /// "Do it for me" (action build, consent given, mode chosen): the phone does the task itself, so
-  /// the guide planner is not asked first. If the run cannot start, Saarthi guides instead.
+  /// the guide planner is not asked first. If the run cannot start, Saarthi guides instead. With no
+  /// connection it does neither: the offline guide only opens the app and then calls the task done.
   VoiceReply _actionReply(String goal) => VoiceReply(
         sentence: ActionModeDisclosure.starting(language),
-        launch: () async => await _startAction(goal) || await _guideInstead(goal),
+        launch: () async {
+          if (!_hasServer) await api.prewarmSession(language);
+          return _hasServer && (await _startAction(goal) || await _guideInstead(goal));
+        },
         launchNeedsPermission: true,
+        failureSentence: () => _hasServer ? null : voiceNothingDoneOffline(language),
       );
 
+  bool get _hasServer => api.activeBase != null && api.deviceJwt != null;
+
   Future<bool> _startAction(String goal) async {
-    if (api.activeBase == null || api.deviceJwt == null) await api.prewarmSession(language);
     return ActionMode.start(
       goal,
       language.code,
