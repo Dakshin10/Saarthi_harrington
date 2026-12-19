@@ -94,6 +94,8 @@ object ActionCommandMapper {
             if (el.isEditable && LocalActionSafety.isSecretField(el.label)) return Target.Reject("secret_field")
             if (LocalActionSafety.labelBanned(el.label) != null) return Target.Reject("banned_label")
             if (LocalActionSafety.isCallLabel(el.label)) return Target.Reject("call_button")
+            // Send, Delete and the like go through a named tap, which asks the user first.
+            if (el.clickable && LocalActionSafety.labelNeedsConfirm(el.label) != null) return Target.Reject("needs_confirm")
         }
         val x = xNorm * view.screenWidth
         val y = yNorm * view.screenHeight

@@ -10,11 +10,19 @@ from typing import Any
 
 import pytest
 
-from app.agent.action_apps import named_app_for
+from app.agent.action_apps import named_app_for, only_opens
 from app.agent.action_calculator import match_sum
 from app.agent.action_intents import match_alarm, match_intent, parse_time
-from app.agent.action_lookups import CHROME, MAPS, YOUTUBE, match_dial, match_search
+from app.agent.action_lookups import (
+    CHROME,
+    MAPS,
+    PLAY_STORE,
+    YOUTUBE,
+    match_dial,
+    match_search,
+)
 from app.agent.action_settings import match_setting
+from app.agent.action_text_size import match_text_size
 from app.agent.action_wording import setting_sentence, step_sentence
 from app.agent.schemas import Element, ElementRole, ScreenRegion, ScreenSnapshot
 from tests.agent.test_action_mode import new_state, no_model, result, scripted, start
@@ -265,6 +273,7 @@ def test_dial_is_not_guessed(goal: str) -> None:
     ("Open YouTube and search for bhajans", YOUTUBE, "bhajans"),
     ("Find a hospital near me in Google Maps", MAPS, "a hospital near me"),
     ("Open Chrome and search for weather in Chennai", CHROME, "weather in Chennai"),
+    ("find a torch app in the play store", PLAY_STORE, "a torch app"),
     ("यूट्यूब पर पुराने गाने खोजो", YOUTUBE, "पुराने गाने"),
     ("யூடியூபில் பழைய பாடல்கள் தேடு", YOUTUBE, "பழைய பாடல்கள்"),
 ])
@@ -397,3 +406,67 @@ async def test_sum_is_pressed_key_by_key(no_model: list[str]) -> None:
     assert pressed == ["C", "2", "5", "×", "4", "="]
     d = st.directive or {}
     assert (d["outcome"], d["reason_code"]) == ("done", "sum_done")
+
+
+# --- text size, and goals that only open an app -----------------------------------------------
+
+
+@pytest.mark.parametrize(("goal", "direction"), [
+    ("Make the text bigger", "bigger"), ("Make the text on my phone bigger", "bigger"),
+    ("increase font size", "bigger"), ("Make the letters smaller please", "smaller"),
+    ("Make the text bigger in WhatsApp", None), ("send a bigger text to Ravi", None),
+    ("Make the screen bigger", None), ("make the text bigger or smaller", None),
+])
+def test_text_size_goals(goal: str, direction: str | None) -> None:
+    assert match_text_size(goal) == direction
+
+
+def size_page() -> dict[str, Any]:
+    return snap("size", SETTINGS,
+                at("e0", "Font size", ElementRole.text, (0.07, 0.54, 0.24, 0.57)),
+                at("e1", None, ElementRole.button, (0.07, 0.58, 0.18, 0.64), clickable=True,
+                   desc="Decrease font size"),
+                at("e2", None, ElementRole.button, (0.82, 0.58, 0.93, 0.64), clickable=True,
+                   desc="Increase font size"))
+
+
+async def test_text_is_made_bigger_by_one_press(no_model: list[str]) -> None:
+    st = await start(new_state(), "Make the text bigger", HOME)
+    assert step(st)["intent"]["action"] == "android.settings.TEXT_READING_SETTINGS"
+    st = await result(st, size_page())
+    assert step(st)["element_id"] == "e2"
+    st = await result(st, size_page())
+    assert (st.directive or {})["outcome"] == "done"
+    assert no_model == []
+
+
+async def test_a_phone_without_the_text_size_buttons_goes_to_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = scripted(monkeypatch, {"action": "tap", "element_id": "e0", "say": "x"})
+    st = await start(new_state(), "Make the text bigger", HOME)
+    page = snap("display", SETTINGS,
+                at("e0", "Display", ElementRole.button, (0.1, 0.1, 0.9, 0.2), clickable=True))
+    for _ in range(3):
+        st = await result(st, page)
+    assert calls and step(st)["element_id"] == "e0"
+
+
+@pytest.mark.parametrize(("goal", "package"), [
+    ("Open Photos", "com.google.android.apps.photos"),
+    ("show my contacts", "com.google.android.contacts"),
+    ("Open the Notes app", "com.google.android.keep"),
+    ("Open Photos and send one to Ravi", None), ("Open Swiggy", None), ("Open the door", None),
+])
+def test_goals_that_only_open_an_app(goal: str, package: str | None) -> None:
+    assert only_opens(goal) == package
+
+
+async def test_opening_an_app_is_done_when_it_shows(no_model: list[str]) -> None:
+    st = await start(new_state(), "Open Photos", HOME)
+    assert step(st)["package"] == "com.google.android.apps.photos"
+    st = await result(st, snap("ph", "com.google.android.apps.photos",
+                               at("e0", "Photos", ElementRole.text, (0.1, 0.1, 0.5, 0.2))))
+    d = st.directive or {}
+    assert (d["outcome"], d["reason_code"]) == ("done", "app_opened")
+    assert no_model == []

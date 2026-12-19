@@ -21,6 +21,7 @@ import ai.saarthi.action.core.textOrNull
 import ai.saarthi.action.exec.AndroidIntentLauncher
 import ai.saarthi.action.exec.ChosenRowReader
 import ai.saarthi.mode.CapturedScreen
+import ai.saarthi.mode.GroundRequest
 import ai.saarthi.mode.ModeHost
 import ai.saarthi.screen.RedactedElement
 import android.content.Context
@@ -144,6 +145,10 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
             launcher = AndroidIntentLauncher(service),
             scheduler = HandlerScheduler(main),
             nextSeq = { seq.incrementAndGet() },
+            grounder = { description, _, result ->
+                val sid = l.sessionId
+                if (sid == null) result(null) else host.groundOnScreen(GroundRequest(description, goal, language, backendUrl, jwt, sid), result)
+            },
             teachBack = { steps, lang -> host.startGuidedReplay(guideSteps(steps), lang, "") },
             log = ::log,
         )

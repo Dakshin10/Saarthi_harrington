@@ -20,9 +20,9 @@ void main() {
     );
   });
 
-  test('defaults: consents off, normal confirm, 0.85x speech', () async {
+  test('defaults: smart sight on, other consents off, normal confirm, 0.85x speech', () async {
     final s = await SettingsStore.load();
-    expect(s.smartSight, isFalse);
+    expect(s.smartSight, isTrue);
     expect(s.shareContactNames, isFalse);
     expect(s.alwaysConfirm, isFalse);
     expect(s.speechRate, 0.85);

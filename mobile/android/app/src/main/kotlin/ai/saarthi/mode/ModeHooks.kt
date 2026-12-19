@@ -48,9 +48,26 @@ interface ModeHost {
     /** A redacted snapshot of the current screen, built like the guide's own, or null if unreadable. */
     fun captureScreen(): CapturedScreen?
 
+    /**
+     * Finds one described control on the current app screen through the guide's own vision path
+     * (on-device blurring, consent, sensitive-screen checks, then Gemini). [onPoint] gets the point as
+     * a share of the screen, or null when it was not found or may not be looked for. Main thread.
+     */
+    fun groundOnScreen(request: GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) = onPoint(null)
+
     /** Starts ordinary guide mode with the given steps JSON (the user taps every step). */
     fun startGuidedReplay(stepsJson: String, language: String, completionText: String)
 }
+
+/** What to look for, and the backend session that asks Gemini. */
+data class GroundRequest(
+    val description: String,
+    val goal: String,
+    val language: String,
+    val backendUrl: String,
+    val deviceJwt: String,
+    val sessionId: String,
+)
 
 /** One redacted capture. Element ids are scoped to [snapshot]'s id. */
 data class CapturedScreen(

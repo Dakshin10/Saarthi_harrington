@@ -3,14 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'saarthi_bridge.dart';
 
-/// U16: user settings, saved on the phone (fixes B-06). Every consent defaults OFF.
+/// U16: user settings, saved on the phone (fixes B-06). Smart sight is ON by default (owner decision,
+/// 2026-12-19: vision is part of how Saarthi works); every other consent defaults OFF.
 @immutable
 class SaarthiSettings {
   const SaarthiSettings({
     this.speechRate = 0.85,
     this.captionScript = 'native',
     this.alwaysConfirm = false,
-    this.smartSight = false,
+    this.smartSight = true,
     this.shareContactNames = false,
     this.orbAlwaysAvailable = false,
     this.naturalVoice = true,
@@ -125,7 +126,7 @@ class SettingsStore {
         speechRate: p.getDouble(_rate) ?? s.speechRate,
         captionScript: p.getString(_script) ?? s.captionScript,
         alwaysConfirm: p.getBool(_confirm) ?? false,
-        smartSight: p.getBool(_smartSight) ?? false,
+        smartSight: p.getBool(_smartSight) ?? s.smartSight,
         shareContactNames: p.getBool(_contacts) ?? false,
         orbAlwaysAvailable: p.getBool(_orb) ?? false,
         naturalVoice: p.getBool(_naturalVoice) ?? s.naturalVoice,

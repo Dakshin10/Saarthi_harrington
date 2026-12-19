@@ -295,7 +295,7 @@ class ActionRunCore(
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
             return
         }
-        if (SnapshotFreshness.isStale(planned, scheduler.nowMs())) {
+        if (SnapshotFreshness.isStale(planned, scheduler.nowMs()) && !stillShowing(planned)) {
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
             return
         }
@@ -328,6 +328,12 @@ class ActionRunCore(
         } else {
             execute(cmd, kept, planned)
         }
+    }
+
+    /** After a slow answer: is the screen still exactly the one the step was planned on? */
+    private fun stillShowing(planned: SnapshotView): Boolean {
+        val fresh = screen.capture() ?: return false
+        return SnapshotFreshness.sameScreen(planned, fresh, scheduler.nowMs())
     }
 
     private fun askConfirm(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView, reason: String?) {
@@ -414,7 +420,8 @@ class ActionRunCore(
         }
         val target = ActionCommandMapper.resolve(freshStep, fresh)
         var answered = false
-        val cancelTimeout = scheduler.post(STEP_TIMEOUT_MS) {
+        val limit = if (target is ActionCommandMapper.Target.NeedsGrounding) VISION_STEP_TIMEOUT_MS else STEP_TIMEOUT_MS
+        val cancelTimeout = scheduler.post(limit) {
             if (!answered && myEpoch == epoch) {
                 answered = true
                 executor.releaseAll()
@@ -466,11 +473,19 @@ class ActionRunCore(
                     return
                 }
                 grounder.ground(target.description, fresh) { point ->
+                    if (!state.isActive) return@ground
                     if (point == null) {
-                        done(Outcome.REFUSED, "vision_not_grounded")
+                        // Nothing was touched: the server may try another way.
+                        done(Outcome.INVALID, "vision_not_grounded")
                         return@ground
                     }
-                    when (val t = ActionCommandMapper.resolveVisionPoint(point.first, point.second, fresh)) {
+                    // Looking took seconds: the point only counts on the screen it was found on.
+                    val live = screen.capture()
+                    if (live == null || live.packageName != fresh.packageName || live.signature != fresh.signature) {
+                        done(Outcome.INVALID, "vision_screen_changed")
+                        return@ground
+                    }
+                    when (val t = ActionCommandMapper.resolveVisionPoint(point.first, point.second, live)) {
                         is ActionCommandMapper.Target.Tap -> {
                             ui.ripple(t.x, t.y)
                             executor.tap(t.x, t.y, plain)
@@ -563,6 +578,9 @@ class ActionRunCore(
     companion object {
         const val CONFIRM_TIMEOUT_MS = 20_000L
         const val STEP_TIMEOUT_MS = 6_000L
+
+        /** Reading the screen, blurring it and Gemini's answer (the phone waits up to 16 s for that). */
+        const val VISION_STEP_TIMEOUT_MS = 24_000L
         const val STEP_GAP_MS = 350L
         /** Extra looks for a screen that cannot be read yet, under a second in all. */
         const val LOOKS = 3

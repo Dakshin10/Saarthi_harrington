@@ -28,6 +28,7 @@ from app.agent.schemas import (
 )
 from app.db.models import NavElementRow
 from app.integrations.voice.service import get_tts_service
+from app.nav.goal_post import goal_post_for
 from app.nav.graph import (
     NavPathResult,
     NavPathStep,
@@ -442,7 +443,7 @@ def nav_path_to_plan(
         app_version_range=AppVersionRange.from_legacy(path.app.version_range),
         steps=steps,
         completion_check=completion_check,
-        goal_post=completion_check,
+        goal_post=goal_post_for(completion_check, len(steps)),
         nav_graph_ref=pkg,
     )
 

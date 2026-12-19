@@ -6,6 +6,7 @@ import '../../core/saarthi_bridge.dart';
 import '../../core/saarthi_fonts.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/user_profile.dart';
+import 'destination_icons.dart';
 import 'home_scenery.dart';
 
 /// The flower and the Saarthi name on the left, the round Settings button on the right.
@@ -222,48 +223,6 @@ class MainStatusPill extends StatelessWidget {
   }
 }
 
-/// Honest status chip shown while Smart sight is on (no tap action, so Settings stays single-entry).
-class MainSmartSightChip extends StatelessWidget {
-  const MainSmartSightChip({super.key, required this.lang});
-
-  final AppLanguage lang;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = SaarthiPalette.of(context);
-    return Container(
-      key: const Key('home_smart_sight_chip'),
-      constraints: const BoxConstraints(minHeight: SaarthiSize.minTarget),
-      padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.md),
-      decoration: ShapeDecoration(
-        color: p.card,
-        shape: StadiumBorder(side: BorderSide(color: p.accentInk.withValues(alpha: 0.4))),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.visibility_outlined, size: 20, color: p.accentInk),
-          const SizedBox(width: SaarthiSpace.sm),
-          Flexible(
-            child: Text(
-              pickLang(
-                lang,
-                en: 'Smart sight on',
-                ta: 'ஸ்மார்ட் பார்வை இயக்கத்தில்',
-                hi: 'स्मार्ट दृष्टि चालू',
-                kn: 'ಸ್ಮಾರ್ಟ್ ದೃಷ್ಟಿ ಆನ್',
-                te: 'స్మార్ట్ దృష్టి ఆన్',
-                ml: 'സ്മാർട്ട് കാഴ്ച ഓൺ',
-              ),
-              style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: p.accentInk),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Shown only when a permission Saarthi needs to guide is missing; names exactly which one.
 class MainSetupCard extends StatelessWidget {
   const MainSetupCard({super.key, required this.lang, required this.a11yOff, required this.overlayOff});
@@ -343,7 +302,7 @@ class MainSetupCard extends StatelessWidget {
   }
 }
 
-/// Unmistakable red colors used on the Family card's status dot when not connected to the website.
+/// Unmistakable red colors of the Family card's icon and border when not connected to the website.
 const Color kFamilyDisconnectedLight = Color(0xFFC62828);
 const Color kFamilyDisconnectedDark = Color(0xFFFF6B6B);
 
@@ -362,7 +321,7 @@ class MainDestinationCards extends StatelessWidget {
   final VoidCallback onMedicines;
   final VoidCallback onFamily;
 
-  static const double _iconSize = 28;
+  static const double _iconSize = 32;
 
   @override
   Widget build(BuildContext context) {
@@ -392,13 +351,19 @@ class MainDestinationCards extends StatelessWidget {
 
     final medCard = _DestinationCard(
       key: const Key('main_medicines_card'),
-      icon: Icon(Icons.medication_outlined, color: p.primary, size: _iconSize),
+      icon: DestinationIcon(DestinationDrawing.medicines, color: p.primary, size: _iconSize),
       label: medLabel,
       onTap: onMedicines,
     );
     final famCard = _DestinationCard(
       key: const Key('main_family_card'),
-      icon: _FamilyIcon(dot: familyColor, size: _iconSize),
+      icon: DestinationIcon(
+        DestinationDrawing.family,
+        key: const Key('main_family_icon'),
+        color: familyColor,
+        size: _iconSize,
+      ),
+      border: familyColor.withValues(alpha: 0.5),
       label: famLabel,
       semanticsLabel: '$famLabel, $familyStatusLabel',
       onTap: onFamily,
@@ -434,37 +399,43 @@ class _DestinationCard extends StatelessWidget {
     required this.icon,
     required this.label,
     this.semanticsLabel,
+    this.border,
     required this.onTap,
   });
 
   final Widget icon;
   final String label;
   final String? semanticsLabel;
+
+  /// Replaces the card's own edge, to show a state.
+  final Color? border;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
+    final edge = border;
+    final card = softCard(p);
     return Semantics(
       button: true,
       label: semanticsLabel ?? label,
       excludeSemantics: true,
       child: DecoratedBox(
-        decoration: softCard(p),
+        decoration: edge == null ? card : card.copyWith(border: Border.all(color: edge, width: 1.5)),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(SaarthiRadius.card),
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 76),
+              constraints: const BoxConstraints(minHeight: 84),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.md, vertical: SaarthiSpace.md),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     icon,
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 14),
                     Flexible(
                       // Long names shrink a little instead of breaking inside the word.
                       child: FittedBox(
@@ -483,41 +454,6 @@ class _DestinationCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// QR code (scanning one links a family member), with a dot that shows whether the link is up.
-class _FamilyIcon extends StatelessWidget {
-  const _FamilyIcon({required this.dot, required this.size});
-
-  final Color dot;
-  final double size;
-
-  static const double _dot = 12;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = SaarthiPalette.of(context);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Icon(Icons.qr_code_2_rounded, color: p.primary, size: size),
-        Positioned(
-          top: -_dot / 3,
-          right: -_dot / 3,
-          child: Container(
-            key: const Key('main_family_status_dot'),
-            width: _dot,
-            height: _dot,
-            decoration: BoxDecoration(
-              color: dot,
-              shape: BoxShape.circle,
-              border: Border.all(color: p.surface, width: 2),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

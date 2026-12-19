@@ -140,13 +140,16 @@ class IntentPlansTest {
     }
 
     @Test
-    fun `a search opens only YouTube, Maps or Chrome and its words cannot change the address`() {
+    fun `a search opens only YouTube, Maps, Chrome or the Play Store and its words cannot change the address`() {
         val words = "tea & snacks #1?x=y"
         val maps = planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to words)!!
         assertEquals("geo:0,0?q=tea+%26+snacks+%231%3Fx%3Dy", maps.data)
         assertEquals(IntentPlans.MAPS, maps.packageName)
         val web = planOf("kind" to "SEARCH", "package" to IntentPlans.CHROME, "query" to words)!!
         assertEquals("https://www.google.com/search?q=tea+%26+snacks+%231%3Fx%3Dy", web.data)
+        val store = planOf("kind" to "SEARCH", "package" to IntentPlans.PLAY_STORE, "query" to words)!!
+        assertEquals("market://search?q=tea+%26+snacks+%231%3Fx%3Dy", store.data)
+        assertEquals(IntentPlans.PLAY_STORE, store.packageName)
         val tube = planOf("kind" to "SEARCH", "package" to IntentPlans.YOUTUBE, "query" to words)!!
         assertEquals(words, tube.extras[IntentPlans.EXTRA_QUERY])
         assertNull(planOf("kind" to "SEARCH", "package" to "com.evil", "query" to "x"))
@@ -157,6 +160,7 @@ class IntentPlansTest {
     @Test
     fun `the settings pages the server asks for may be opened`() {
         for (page in listOf(
+            "android.settings.TEXT_READING_SETTINGS",
             "android.settings.ZEN_MODE_SETTINGS", "android.settings.AUTO_ROTATE_SETTINGS",
             "android.settings.DARK_THEME_SETTINGS", "android.intent.action.POWER_USAGE_SUMMARY",
         )) {

@@ -26,6 +26,7 @@ _APP_NAMES = {
     "com.samsung.android.messaging": "Messages",
     "com.google.android.apps.maps": "Google Maps",
     "com.android.chrome": "Chrome",
+    "com.android.vending": "Play Store",
     "com.google.android.calculator": "Calculator",
 }
 

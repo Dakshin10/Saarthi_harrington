@@ -34,6 +34,10 @@ class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
                 else -> return false
             }
         }
+        // Phones before Android 13 have no text size page of their own: it is inside Display.
+        if (plan.action == IntentPlans.TEXT_SIZE_PAGE && intent.resolveActivity(context.packageManager) == null) {
+            intent.action = IntentPlans.DISPLAY_PAGE
+        }
         val resolved = intent.resolveActivity(context.packageManager) ?: return false
         if (plan.packageName == null) {
             IntentHandlers.choose(resolved.packageName, handlersOf(intent))?.let { intent.setPackage(it) }

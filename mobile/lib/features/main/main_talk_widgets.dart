@@ -1,18 +1,24 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
 import '../../core/design_tokens.dart';
 import '../../core/saarthi_glass.dart';
+import '../voice_session/voice_session_types.dart';
+import '../voice_session/voice_session_widgets.dart';
 
 /// The big round microphone: the one "Talk to Saarthi" button, with its name below it.
-/// Screen readers also hear the [hint].
+/// Screen readers also hear the [hint]. During a conversation ([session]) the name gives way to what
+/// Saarthi is doing, and the rings follow the voice through [level].
 class MainTalkButton extends StatelessWidget {
-  const MainTalkButton({super.key, required this.lang, required this.onTap});
+  const MainTalkButton({super.key, required this.lang, required this.onTap, required this.level, this.session});
 
   final AppLanguage lang;
   final VoidCallback onTap;
+  final ValueListenable<double> level;
+  final VoiceSessionState? session;
 
   static String label(AppLanguage lang) => pickLang(lang,
       en: 'Talk to Saarthi',
@@ -35,9 +41,12 @@ class MainTalkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
+    final vs = session;
+    final status = vs == null ? null : voiceStatusText(vs, lang);
     return Semantics(
       button: true,
-      label: '${label(lang)}. ${hint(lang)}',
+      liveRegion: vs != null,
+      label: status ?? '${label(lang)}. ${hint(lang)}',
       excludeSemantics: true,
       child: InkResponse(
         key: const Key('primary_action'),
@@ -46,10 +55,11 @@ class MainTalkButton extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const _TalkOrb(),
+            _TalkOrb(stage: vs == null ? null : visibleVoiceStage(vs), level: level),
             const SizedBox(height: SaarthiSpace.sm),
             Text(
-              label(lang),
+              status ?? label(lang),
+              key: const Key('main_talk_label'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: SaarthiType.title,
@@ -65,9 +75,14 @@ class MainTalkButton extends StatelessWidget {
   }
 }
 
-/// Microphone disc inside two soft rings. The rings breathe a few times, then rest.
+/// Microphone disc inside two soft rings. The rings breathe a few times, then rest; while Saarthi
+/// listens they grow with the voice.
 class _TalkOrb extends StatefulWidget {
-  const _TalkOrb();
+  const _TalkOrb({required this.stage, required this.level});
+
+  /// Null when no conversation is open.
+  final VoiceSessionStage? stage;
+  final ValueListenable<double> level;
 
   static const double size = 192;
 
@@ -96,6 +111,16 @@ class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin 
     }
   }
 
+  bool get _listening => widget.stage == VoiceSessionStage.listening;
+
+  IconData get _icon => switch (widget.stage) {
+        VoiceSessionStage.listening || VoiceSessionStage.choosing => Icons.mic_rounded,
+        VoiceSessionStage.understanding => Icons.more_horiz_rounded,
+        VoiceSessionStage.speaking => Icons.volume_up_rounded,
+        VoiceSessionStage.launching => Icons.open_in_new_rounded,
+        VoiceSessionStage.idle || VoiceSessionStage.ended || null => Icons.mic_none_rounded,
+      };
+
   @override
   void dispose() {
     _ctrl.dispose();
@@ -112,7 +137,11 @@ class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin 
         alignment: Alignment.center,
         children: [
           Positioned.fill(
-            child: RepaintBoundary(child: CustomPaint(painter: _RingsPainter(_ctrl, p.accent))),
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _RingsPainter(_ctrl, p.accent, level: _listening ? widget.level : null),
+              ),
+            ),
           ),
           Container(
             width: _disc,
@@ -124,7 +153,7 @@ class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin 
                 BoxShadow(color: glass.shadow.withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 8)),
               ],
             ),
-            child: Icon(Icons.mic_none_rounded, size: 76, color: p.onPrimary),
+            child: Icon(_icon, size: 76, color: p.onPrimary),
           ),
         ],
       ),
@@ -133,28 +162,37 @@ class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin 
 }
 
 class _RingsPainter extends CustomPainter {
-  _RingsPainter(this.t, this.color) : super(repaint: t);
+  _RingsPainter(this.t, this.color, {this.level}) : super(repaint: Listenable.merge([t, level]));
 
   final Animation<double> t;
   final Color color;
+
+  /// How loud the user is (0 to 1) while Saarthi listens; null otherwise.
+  final ValueListenable<double>? level;
+
+  /// Extra ring strength while listening, so a quiet open mic still looks awake.
+  static const double _liveAlpha = 0.14;
 
   /// Ring radius as a share of the orb at rest, how far it grows, and its opacity.
   static const _rings = [(radius: 0.47, grow: 0.03, alpha: 0.16), (radius: 0.41, grow: 0.025, alpha: 0.24)];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final breath = (1 - math.cos(t.value * 2 * math.pi)) / 2;
+    final resting = (1 - math.cos(t.value * 2 * math.pi)) / 2;
+    final live = level;
+    final breath = live == null ? resting : math.max(resting, live.value.clamp(0.0, 1.0));
+    final extra = live == null ? 0.0 : _liveAlpha;
     for (final ring in _rings) {
       canvas.drawCircle(
         size.center(Offset.zero),
         size.shortestSide * (ring.radius + ring.grow * breath),
-        Paint()..color = color.withValues(alpha: ring.alpha),
+        Paint()..color = color.withValues(alpha: ring.alpha + extra),
       );
     }
   }
 
   @override
-  bool shouldRepaint(_RingsPainter old) => old.color != color;
+  bool shouldRepaint(_RingsPainter old) => old.color != color || old.level != level;
 }
 
 /// "Or type here…": always open, with the send button beside it.

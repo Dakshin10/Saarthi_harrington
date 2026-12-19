@@ -38,7 +38,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late int _step = widget.initialStep;
   late bool _checking = widget.initialStep == 0;
   bool _consentTrace = false;
-  bool _visualFallback = false;
 
   /// A40: the step and language last read aloud, so each is spoken once.
   String? _spokenFor;
@@ -394,12 +393,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _acceptConsentAndFinish() {
-    // U21a: keep the phone's Smart sight setting in step with this consent (was server only).
-    SettingsStore.save(SettingsStore.current.value.copyWith(smartSight: _visualFallback));
+    // The home screen turns vision on next (VisionAlwaysOn): the text agreed to here covers it.
     SaarthiBackendApi().updateConsentPreferences(
       lang: appLanguage.value,
       consentTrace: _consentTrace,
-      visualFallback: _visualFallback,
+      visualFallback: SettingsStore.current.value.smartSight,
     );
     SharedPreferences.getInstance().then((p) => p.setBool(kOnboardingDoneKey, true)).catchError((_) => false);
     // First completion only: the flower introduces Saarthi, then Main opens by itself.
@@ -465,9 +463,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   OnboardingConsentStep(
                                     lang: lang,
                                     consentTrace: _consentTrace,
-                                    visualFallback: _visualFallback,
                                     onTraceChanged: (v) => setState(() => _consentTrace = v),
-                                    onVisualFallbackChanged: (v) => setState(() => _visualFallback = v),
                                   ),
                                   const SizedBox(height: SaarthiSpace.lg),
                                 ],

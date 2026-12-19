@@ -14,7 +14,8 @@ import '../../core/conversation_language.dart';
 import '../../core/design_tokens.dart';
 import '../../core/saarthi_bridge.dart';
 import '../../core/saarthi_glass.dart';
-import '../../core/settings_store.dart';
+import '../onboarding/onboarding_screen.dart' show kOnboardingDoneKey;
+import '../../core/vision_always_on.dart';
 import '../../core/speech_to_text.dart';
 import '../../core/starter_curriculum.dart';
 import '../../core/user_profile.dart';
@@ -23,8 +24,9 @@ import '../conversation/conversation_controller.dart';
 import '../conversation/voice_screen_router.dart';
 import '../language/language_picker.dart';
 import '../preferences/preferences_screen.dart';
-import '../voice_session/voice_session_screen.dart';
+import '../voice_session/voice_session_driver.dart';
 import 'action_mode_widgets.dart';
+import 'home_conversation.dart';
 import 'home_scenery.dart';
 import 'main_header_widgets.dart';
 import 'main_talk_widgets.dart';
@@ -32,7 +34,8 @@ import 'main_talk_widgets.dart';
 /// Main (Talk) screen — the single primary screen for the elder.
 /// Holds the big microphone, a box to type in, the Guide | Action switch, and cards for Medicines and
 /// Family. Spare height is shared out equally between the groups.
-/// Every request, spoken or typed, is handled on the full-screen [VoiceSessionScreen].
+/// Every request, spoken or typed, is handled right here: [HomeConversation] shows the words and the
+/// answer under the microphone, in place of the cards.
 class MainScreen extends StatefulWidget {
   const MainScreen({
     super.key,
@@ -83,11 +86,18 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _overlayEnabled = true;
   bool _routeArgsChecked = false;
 
+  /// This screen started the open conversation, so it must end it when it goes away.
+  bool _ownsConversation = false;
+
+  VoiceSessionDriver get _voice => _controller.voice;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initController();
+    _voice.addListener(_onVoiceChanged);
+    _textController.addListener(_onTyping);
     _controller.prewarm();
     _familyHost = FamilySessionHost(
       contextProvider: _currentContext,
@@ -96,6 +106,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     );
     _refreshPermissions();
     unawaited(ActionMode.refresh());
+    unawaited(VisionAlwaysOn.ensure(setupDoneKey: kOnboardingDoneKey));
     if (widget.familyConnected == null) {
       unawaited(CompanionBridge.refreshLocalFamilyConnected());
     }
@@ -183,6 +194,8 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _voice.removeListener(_onVoiceChanged);
+    if (_ownsConversation) _voice.end();
     _controller.detachHost(_currentContext);
     if (_ownsController) _controller.dispose();
     _familyHost?.dispose();
@@ -192,6 +205,8 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // `inactive` is not enough: a permission dialog or the notification shade causes it.
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _endVoice(appInBackground: true);
     if (state == AppLifecycleState.resumed) {
       _controller.onAppResumed();
       _refreshPermissions();
@@ -207,18 +222,45 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     unawaited(_openVoice(text: request, fromVoice: true));
   }
 
-  /// The one way into the voice screen. Without [text] it listens at once; with [text] it answers
-  /// that request. An open voice screen takes the request instead of a second copy opening.
+  /// The one way to start a request. Without [text] it listens at once; with [text] it answers that
+  /// request. An open conversation takes the request instead of a second one starting.
   Future<void> _openVoice({String? text, bool fromVoice = false, bool keepTask = false}) async {
     if (!keepTask) _controller.setTask();
-    final voice = _controller.voice;
     final request = text?.trim() ?? '';
-    final alreadyOpen = voice.isOpen;
-    if (!alreadyOpen) voice.open(listen: request.isEmpty, typed: request.isNotEmpty && !fromVoice);
-    if (request.isNotEmpty) voice.submit(request, fromVoice: fromVoice);
-    if (alreadyOpen) return;
-    await Navigator.of(context).push(voiceSessionRoute(_controller));
-    if (mounted) voice.takeAfterClose()?.call();
+    if (!_voice.isOpen) {
+      _ownsConversation = true;
+      _voice.open(listen: request.isEmpty, typed: request.isNotEmpty && !fromVoice);
+    }
+    if (request.isNotEmpty) _voice.submit(request, fromVoice: fromVoice);
+  }
+
+  void _onVoiceChanged() {
+    if (!mounted) return;
+    if (_voice.isOpen && _voice.closeRequested) {
+      _endVoice();
+      _voice.takeAfterClose()?.call();
+      return;
+    }
+    setState(() {});
+  }
+
+  void _endVoice({bool appInBackground = false}) {
+    _ownsConversation = false;
+    _voice.end(appInBackground: appInBackground);
+    if (mounted) setState(() {});
+  }
+
+  /// Typing instead of talking: the open microphone would only hear the room.
+  void _onTyping() {
+    if (_textController.text.isNotEmpty && _voice.isOpen && _voice.state.isMicOpen) _endVoice();
+  }
+
+  void _tapTalk() => _voice.isOpen ? _voice.tapOrb() : unawaited(_openVoice());
+
+  Future<void> _openMissingPermission() async {
+    final status = await SaarthiBridge.getPermissionsStatus();
+    final overlayReady = status['overlay'] ?? false;
+    await (overlayReady ? SaarthiBridge.openAccessibilitySettings() : SaarthiBridge.openOverlaySettings());
   }
 
   Future<void> _refreshPermissions() async {
@@ -250,12 +292,14 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _openMedicines() async {
+    _endVoice();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const MedicinesScreen()),
     );
   }
 
   Future<void> _openFamily(AppLanguage lang) async {
+    _endVoice();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FamilyPairScreen(
@@ -274,6 +318,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _openSettings() async {
+    _endVoice();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const PreferencesScreen()),
     );
@@ -294,9 +339,14 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: appLanguage,
-      builder: (context, lang, _) => Scaffold(
-        backgroundColor: SaarthiGlass.of(context).backdrop.first,
-        body: SafeArea(
+      builder: (context, lang, _) => PopScope(
+        canPop: !_voice.isOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _endVoice();
+        },
+        child: Scaffold(
+          backgroundColor: SaarthiGlass.of(context).backdrop.first,
+          body: SafeArea(
           bottom: false,
           child: LayoutBuilder(
             builder: (context, box) => SingleChildScrollView(
@@ -309,6 +359,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -334,37 +385,51 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   List<Widget> _groups(AppLanguage lang, bool hasActionMode) {
     final needsSetup = !_a11yEnabled || !_overlayEnabled;
+    final talking = _voice.isOpen;
     return [
       MainTopBar(lang: lang, onSettings: _openSettings),
       _statusRow(lang, ready: !needsSetup),
       MainGreetingHeader(lang: lang, hour: (widget.now ?? DateTime.now)().hour),
       if (needsSetup) MainSetupCard(lang: lang, a11yOff: !_a11yEnabled, overlayOff: !_overlayEnabled),
-      Center(child: MainTalkButton(lang: lang, onTap: () => unawaited(_openVoice()))),
-      MainTypeBox(lang: lang, controller: _textController, onSubmit: _submitTyped),
-      if (hasActionMode) ActionModeToggle(lang: lang),
-      ValueListenableBuilder<bool>(
-        valueListenable: CompanionBridge.familyConnected,
-        builder: (context, connected, _) => MainDestinationCards(
+      Center(
+        child: MainTalkButton(
           lang: lang,
-          familyConnected: widget.familyConnected ?? connected,
-          onMedicines: _openMedicines,
-          onFamily: () => _openFamily(lang),
+          onTap: _tapTalk,
+          level: SaarthiBridge.voiceLevel,
+          session: talking ? _voice.state : null,
         ),
       ),
+      if (talking)
+        HomeConversation(
+          lang: lang,
+          voice: _voice,
+          partial: SaarthiBridge.voicePartial,
+          onOfflineGuide: (prompt) => _voice.startPrepared(_controller.offlineReply(prompt)),
+          onFixPermission: () => unawaited(_openMissingPermission()),
+          onClose: _endVoice,
+        ),
+      MainTypeBox(lang: lang, controller: _textController, onSubmit: _submitTyped),
+      if (hasActionMode) ActionModeToggle(lang: lang),
+      if (!talking)
+        ValueListenableBuilder<bool>(
+          valueListenable: CompanionBridge.familyConnected,
+          builder: (context, connected, _) => MainDestinationCards(
+            lang: lang,
+            familyConnected: widget.familyConnected ?? connected,
+            onMedicines: _openMedicines,
+            onFamily: () => _openFamily(lang),
+          ),
+        ),
     ];
   }
 
-  Widget _statusRow(AppLanguage lang, {required bool ready}) => ValueListenableBuilder<SaarthiSettings>(
-        valueListenable: SettingsStore.current,
-        builder: (context, settings, _) => Wrap(
-          key: const Key('main_status_row'),
-          spacing: SaarthiSpace.sm,
-          runSpacing: SaarthiSpace.sm,
-          children: [
-            MainLanguageChip(lang: lang, onTap: () => showLanguagePicker(context)),
-            MainStatusPill(lang: lang, ready: ready),
-            if (settings.smartSight) MainSmartSightChip(lang: lang),
-          ],
-        ),
+  Widget _statusRow(AppLanguage lang, {required bool ready}) => Wrap(
+        key: const Key('main_status_row'),
+        spacing: SaarthiSpace.sm,
+        runSpacing: SaarthiSpace.sm,
+        children: [
+          MainLanguageChip(lang: lang, onTap: () => showLanguagePicker(context)),
+          MainStatusPill(lang: lang, ready: ready),
+        ],
       );
 }

@@ -220,6 +220,8 @@ class ActionRun(BaseModel):
 
     run_id: str
     goal: str
+    # The user's own words, when [goal] is a plainer restatement of them.
+    spoken: str | None = None
     language: str = "en"
     vision_consent: bool = False
     status: Literal["running", "awaiting_result", "done", "stopped", "failed"] = "running"

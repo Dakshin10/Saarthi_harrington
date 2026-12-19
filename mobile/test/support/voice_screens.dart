@@ -6,16 +6,16 @@ import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
 import 'package:saarthi/features/voice_session/voice_session_copy.dart';
 import 'package:saarthi/features/voice_session/voice_session_driver.dart';
-import 'package:saarthi/features/voice_session/voice_session_screen.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 
-/// The voice screen while it listens. The online check never answers, so it stays there.
+/// The main screen while Saarthi listens. The online check never answers, so it stays there.
 Widget voiceListening(AppLanguage lang) {
   final controller = ConversationController(connectivityChecker: () => Completer<bool>().future);
   controller.voice.open(listen: true);
-  return VoiceSessionScreen(controller: controller);
+  return MainScreen(accessibilityEnabled: true, familyPolling: false, controller: controller);
 }
 
-/// The voice screen asking a yes/no question.
+/// The main screen asking a yes/no question.
 Widget voiceConfirming(AppLanguage lang) {
   final controller = ConversationController(connectivityChecker: () async => true);
   controller.voice.open(listen: false, typed: true);
@@ -25,10 +25,10 @@ Widget voiceConfirming(AppLanguage lang) {
     isYesNo: true,
     launch: () async => true,
   ));
-  return VoiceSessionScreen(controller: controller);
+  return MainScreen(accessibilityEnabled: true, familyPolling: false, controller: controller);
 }
 
-/// The voice screen in Action Mode, with the plan showing just before Saarthi opens the other app.
+/// The main screen in Action Mode, with the plan showing just before Saarthi opens the other app.
 /// Turns Action Mode on; call ActionMode.reset() afterwards.
 Widget voiceStartingAction(AppLanguage lang) {
   ActionMode.available.value = true;
@@ -41,12 +41,12 @@ Widget voiceStartingAction(AppLanguage lang) {
     sentence: ActionModeDisclosure.starting(lang),
     launch: () => Completer<bool>().future,
   ));
-  return VoiceSessionScreen(controller: controller);
+  return MainScreen(accessibilityEnabled: true, familyPolling: false, controller: controller);
 }
 
-/// The voice screen without internet, with the quick guides.
+/// The main screen without internet, with the quick guides.
 Widget voiceOfflineScreen(AppLanguage lang) {
   final controller = ConversationController(connectivityChecker: () async => false);
   controller.voice.open(listen: true);
-  return VoiceSessionScreen(controller: controller);
+  return MainScreen(accessibilityEnabled: true, familyPolling: false, controller: controller);
 }

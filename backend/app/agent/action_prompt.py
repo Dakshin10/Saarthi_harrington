@@ -44,19 +44,30 @@ SYSTEM_PREFIX = (
 )
 
 
+def vision_may_help(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    """Gemini may look at the screen when the list of elements cannot name everything on it."""
+    if not run.vision_consent:
+        return False
+    nameless = any(e.visible and e.clickable and not (e.text or e.desc or "").strip()
+                   for e in snap.elements)
+    return nameless or is_tree_sparse(snap)
+
+
 def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) -> str:
     done_lines = [f"{s.get('action')}:{s.get('label', '')[:40]}" for s in run.executed[-5:]]
     steer = [sanitize_untrusted_text(s, max_len=120) for s in run.steering[-3:]]
-    sparse = is_tree_sparse(snap)
     err = f"\nPREVIOUS ATTEMPT ERROR: {retry_error}. Fix it." if retry_error else ""
+    own = (f"User's own words: {sanitize_untrusted_text(run.spoken, max_len=300)}\n"
+           if run.spoken else "")
     return (
         f"Goal: {sanitize_untrusted_text(run.goal, max_len=300)}\n"
+        f"{own}"
         f"Language: {language_label(run.language)}\n"
         f"App package: {snap.package}\n"
         f"IME visible: {snap.keyboard_visible} | Can scroll down: {snap.can_scroll_down}\n"
         f"Steps done so far (last 5): {done_lines}\n"
         f"User corrections (latest last): {steer}\n"
-        f"Vision available: {sparse and run.vision_consent}\n"
+        f"Vision available: {vision_may_help(run, snap)}\n"
         f"Elements (id|role|text|flags|[l,t,r,b]):\n"
         f"{format_compact_snapshot(snap, goal=run.goal, max_items=40)}"
         f"{err}"

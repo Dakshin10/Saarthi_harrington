@@ -1,7 +1,8 @@
 """Dialer and search requests that one Android intent can open, with no model call.
 
 - DIAL: the phone's dialer with the number typed in. The user presses the call button.
-- SEARCH: the results page of YouTube, Google Maps or the web for the user's own words.
+- SEARCH: the results page of YouTube, Google Maps, the Play Store or the web for the user's own
+  words.
 
 Both only open a page. Whole sentences must match: a longer request goes to the model.
 """
@@ -13,6 +14,7 @@ from typing import Any
 YOUTUBE = "com.google.android.youtube"
 MAPS = "com.google.android.apps.maps"
 CHROME = "com.android.chrome"
+PLAY_STORE = "com.android.vending"
 
 # Short numbers are emergency and service lines: never prefilled from a possible mishearing.
 _NUMBER = re.compile(r"(?<![\d+])\+?\d(?:[\s-]?\d){6,14}(?!\d)")
@@ -25,6 +27,7 @@ _DIAL_FILLER = frozenset(
 )
 
 _APPS: tuple[tuple[str, str], ...] = (
+    (r"(?:google )?play ?store|प्ले स्टोर|பிளே ஸ்டோர்", PLAY_STORE),
     (r"you ?tube|यूट्यूब|யூடியூப்|யூட்யூப்|யூடியூப(?=ில்)", YOUTUBE),
     (r"(?:google )?maps?|गूगल मैप्स?|मैप्स?|கூகுள் மேப்ஸ்?|மேப்ஸ்?", MAPS),
     (r"(?:google )?chrome|google|the (?:web|internet)|क्रोम|गूगल|குரோம்|கூகுள்", CHROME),

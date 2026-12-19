@@ -35,6 +35,10 @@ object PhoneApps {
             "com.google.android.apps.nbu.files", "com.google.android.documentsui", "com.sec.android.app.myfiles",
             "com.android.filemanager", "com.coloros.filemanager",
         ),
+        listOf(
+            "com.google.android.keep", "com.samsung.android.app.notes", "com.android.notes",
+            "com.coloros.note",
+        ),
     )
 
     /** [packageName] first, then the other apps that do the same job. Denied apps are never offered. */

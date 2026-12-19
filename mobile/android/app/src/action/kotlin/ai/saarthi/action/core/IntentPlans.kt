@@ -51,6 +51,9 @@ object IntentPlans {
     const val YOUTUBE = "com.google.android.youtube"
     const val MAPS = "com.google.android.apps.maps"
     const val CHROME = "com.android.chrome"
+    const val PLAY_STORE = "com.android.vending"
+    const val TEXT_SIZE_PAGE = "android.settings.TEXT_READING_SETTINGS"
+    const val DISPLAY_PAGE = "android.settings.DISPLAY_SETTINGS"
     private const val MAX_QUERY = 100
 
     /** At least 7 digits: short numbers are emergency and service lines. No codes (* or #). */
@@ -67,7 +70,8 @@ object IntentPlans {
         "android.settings.WIFI_SETTINGS",
         "android.settings.WIRELESS_SETTINGS",
         "android.settings.BLUETOOTH_SETTINGS",
-        "android.settings.DISPLAY_SETTINGS",
+        DISPLAY_PAGE,
+        TEXT_SIZE_PAGE,
         "android.settings.SOUND_SETTINGS",
         "android.settings.ACCESSIBILITY_SETTINGS",
         "android.settings.LOCATION_SOURCE_SETTINGS",
@@ -168,6 +172,7 @@ object IntentPlans {
             YOUTUBE -> IntentPlan(ACTION_SEARCH, extras = mapOf(EXTRA_QUERY to query), packageName = YOUTUBE)
             MAPS -> IntentPlan(ACTION_VIEW, data = "geo:0,0?q=$encoded", packageName = MAPS)
             CHROME -> IntentPlan(ACTION_VIEW, data = "https://www.google.com/search?q=$encoded", packageName = CHROME)
+            PLAY_STORE -> IntentPlan(ACTION_VIEW, data = "market://search?q=$encoded", packageName = PLAY_STORE)
             else -> null
         }
     }

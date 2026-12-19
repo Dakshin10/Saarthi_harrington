@@ -20,19 +20,18 @@ import 'package:saarthi/core/design_tokens.dart';
 import 'package:saarthi/core/settings_store.dart';
 import 'package:saarthi/core/user_profile.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
+import 'package:saarthi/features/main/destination_icons.dart';
+import 'package:saarthi/features/main/home_conversation.dart';
 import 'package:saarthi/features/main/home_scenery.dart';
 import 'package:saarthi/features/main/main_header_widgets.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/main/main_talk_widgets.dart';
-import 'package:saarthi/features/voice_session/voice_session_screen.dart';
 import 'package:saarthi/main.dart';
 
 import 'support/type_box.dart';
 
-Color? familyDot(WidgetTester tester) {
-  final dot = tester.widget<Container>(find.byKey(const Key('main_family_status_dot')));
-  return (dot.decoration! as BoxDecoration).color;
-}
+Color familyIconColor(WidgetTester tester) =>
+    tester.widget<DestinationIcon>(find.byKey(const Key('main_family_icon'))).color;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -151,7 +150,7 @@ void main() {
     expect(find.text('சாரதியிடம் பேசுங்கள்'), findsOneWidget);
   });
 
-  testWidgets('A typed request opens the voice screen, and the main screen is clean after the guide starts',
+  testWidgets('A typed request is answered on the main screen, which is clean after the guide starts',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -165,11 +164,12 @@ void main() {
     await tester.enterText(find.byKey(const Key('main_type_field')), 'WhatsApp font size');
     await tester.tap(find.byKey(const Key('main_send_btn')));
     await tester.pump();
-    expect(find.byType(VoiceSessionScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(HomeConversation), findsOneWidget);
+    expect(find.byType(MainTalkButton), findsOneWidget, reason: 'the request is handled on this screen');
     await tester.pumpAndSettle();
 
     expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
-    expect(find.byType(VoiceSessionScreen), findsNothing);
+    expect(find.byType(HomeConversation), findsNothing);
     expect(find.byType(MainScreen), findsOneWidget);
     expect(find.text('WhatsApp font size'), findsNothing);
     expect(find.text('Start Guidance'), findsNothing);
@@ -364,7 +364,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(familyDot(tester), kFamilyDisconnectedLight);
+    expect(familyIconColor(tester), kFamilyDisconnectedLight);
     expect(find.bySemanticsLabel('Family, Not connected'), findsOneWidget);
 
     await tester.pumpWidget(
@@ -379,7 +379,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(familyDot(tester), SaarthiPalette.light.success);
+    expect(familyIconColor(tester), SaarthiPalette.light.success);
     expect(find.bySemanticsLabel('Family, Connected'), findsOneWidget);
   });
 
@@ -396,21 +396,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      familyDot(tester),
+      familyIconColor(tester),
       kFamilyDisconnectedLight,
     );
 
     CompanionBridge.familyConnected.value = true;
     await tester.pump();
     expect(
-      familyDot(tester),
+      familyIconColor(tester),
       SaarthiPalette.light.success,
     );
 
     CompanionBridge.familyConnected.value = false;
     await tester.pump();
     expect(
-      familyDot(tester),
+      familyIconColor(tester),
       kFamilyDisconnectedLight,
     );
   });

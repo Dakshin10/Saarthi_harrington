@@ -26,6 +26,7 @@ class ActionRunCoreTest {
     private var screenNow: SnapshotView? = null
     private var captures = 0
     private var grounded: Pair<Float, Float>? = null
+    private var changeScreenWhileLooking = false
     private val replays = mutableListOf<JSONArray>()
     private lateinit var core: ActionRunCore
 
@@ -46,6 +47,8 @@ class ActionRunCoreTest {
         launcher = RecordingLauncher()
         sent.clear()
         screenNow = chat
+        grounded = null
+        changeScreenWhileLooking = false
         core = ActionRunCore(
             executor = exec,
             screen = {
@@ -58,7 +61,10 @@ class ActionRunCoreTest {
             launcher = launcher,
             scheduler = sched,
             nextSeq = { ++seq },
-            grounder = { _, _, result -> result(grounded) },
+            grounder = { _, _, result ->
+                if (changeScreenWhileLooking) screenNow = chat.copy(packageName = "com.example.other")
+                result(grounded)
+            },
             teachBack = { steps, _ -> replays += steps },
         )
     }
@@ -226,8 +232,26 @@ class ActionRunCoreTest {
     }
 
     @Test
-    fun snapshotOlderThanFiveSecondsIsStale() {
+    fun aSlowAnswerStillRunsWhenTheScreenHasNotChanged() {
         val snap = startRun()
+        sched.advance(6_000)
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertEquals(listOf("tap(540,1056)"), exec.calls)
+    }
+
+    @Test
+    fun aVerySlowAnswerNeverRuns() {
+        val snap = startRun()
+        sched.advance(31_000)
+        core.onServerMessage(command(snap, tap("e2")))
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun aSlowAnswerIsStaleWhenTheScreenChangedMeanwhile() {
+        val snap = startRun()
+        screenNow = chat.copy(elements = chat.elements.dropLast(1))
         sched.advance(6_000)
         core.onServerMessage(command(snap, tap("e2")))
         assertTrue(exec.calls.isEmpty())
@@ -412,6 +436,34 @@ class ActionRunCoreTest {
         core.onServerMessage(command(snap3, vision))
         sched.drain()
         assertEquals("vision_point_outside_safe_area", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun visionTapThatFindsNothingOrAnotherScreenIsNotARefusal() {
+        val vision = JSONObject().put("action", "vision_tap").put("label", "the green play button")
+        core.onServerMessage(command(startRun(vision = true), vision))
+        sched.drain()
+        assertEquals("INVALID", result().getString("outcome"))
+        assertEquals("vision_not_grounded", result().getString("reason_code"))
+
+        setUp()
+        val snap = startRun(vision = true)
+        grounded = 0.5f to 0.24f
+        changeScreenWhileLooking = true
+        core.onServerMessage(command(snap, vision))
+        sched.drain()
+        assertEquals("vision_screen_changed", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun visionNeverTapsAButtonThatNeedsAYes() {
+        val snap = startRun(vision = true)
+        grounded = 0.5f to 0.34f // row 1: Send
+        core.onServerMessage(command(snap, JSONObject().put("action", "vision_tap").put("label", "the green arrow")))
+        sched.drain()
+        assertEquals("vision_needs_confirm", result().getString("reason_code"))
         assertTrue(exec.calls.isEmpty())
     }
 

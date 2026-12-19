@@ -31,8 +31,10 @@ class ActionBackendLink(
         .callTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    /** The run's backend session, once it is open. */
     @Volatile
-    private var sessionId: String? = null
+    var sessionId: String? = null
+        private set
 
     @Volatile
     private var closed = false

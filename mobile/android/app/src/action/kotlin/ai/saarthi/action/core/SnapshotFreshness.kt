@@ -10,11 +10,26 @@ import kotlin.math.abs
  * label plus role. If that fails, the step is not run and the server re-plans.
  */
 object SnapshotFreshness {
-    /** A snapshot older than this is never used to plan or to check a step. */
+    /** Up to this age a plan is trusted to fit the screen. An older one must pass [sameScreen]. */
     const val MAX_AGE_MS = 5_000L
+
+    /** A plan older than this is never used, whatever is on the screen. */
+    const val MAX_PLAN_AGE_MS = 30_000L
 
     fun isStale(view: SnapshotView, nowMs: Long): Boolean =
         nowMs - view.capturedAtMs > MAX_AGE_MS || nowMs < view.capturedAtMs
+
+    /**
+     * May a plan made on [planned] still run after a slow answer? Only when the screen shows the
+     * same things in the same places as when it was planned.
+     */
+    fun sameScreen(planned: SnapshotView, fresh: SnapshotView, nowMs: Long): Boolean =
+        nowMs - planned.capturedAtMs in 0..MAX_PLAN_AGE_MS &&
+            !fresh.sensitive && planned.packageName == fresh.packageName &&
+            shown(planned) == shown(fresh)
+
+    private fun shown(view: SnapshotView) =
+        view.elements.filter { it.visible }.map { listOf(it.role, it.label, it.checked, it.boundsNorm) }
 
     /**
      * The planned element on a fresh capture: the same id with the same label and role, or else

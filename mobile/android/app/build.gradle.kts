@@ -15,6 +15,10 @@ val saarthiOcrModelBaseUrl = (project.findProperty("saarthi.ocrModelBaseUrl") as
 // Selective Cloud Vision: comma list of accepted on-device redaction engine tokens
 // (`<engine_id>@<engine_version>#<model_sha256>`). Empty (the default) = no engine accepted, so no
 // screenshot leaves the phone. Set only for acceptance-test builds once the privacy tests pass.
+// The on-device text blurrer that passed the privacy qualification on the S24 FE (VISUAL_GROUNDING.md 9.5).
+// Debug builds accept exactly this engine and these model files. Release builds accept none by default.
+val qualifiedRedactionEngine =
+    "ppocrv5-ncnn-mobile@paddle3.0.0-v5-fp16#f9c868c8c481f076d6e39a3cd4537ea606e6f0168932d015b13dadfd3b9031a1"
 val saarthiRedactionEnginesAccepted = (project.findProperty("saarthi.redactionEnginesAccepted") as String?)?.trim().orEmpty()
 // Financial apps: "app" = whole-app deny-list, "shadow" (default) = deny-list plus counters of what the
 // screen-level classifier would decide, "screen" = per-screen classification, failing closed (D17).
@@ -130,6 +134,11 @@ android {
         jvmTarget = "17"
     }
     buildTypes {
+        debug {
+            if (saarthiRedactionEnginesAccepted.isEmpty()) {
+                buildConfigField("String", "REDACTION_ENGINES_ACCEPTED", "\"$qualifiedRedactionEngine\"")
+            }
+        }
         release {
             signingConfig = signingConfigs.getByName("debug")
         }

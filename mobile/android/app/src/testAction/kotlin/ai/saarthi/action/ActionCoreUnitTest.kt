@@ -168,6 +168,18 @@ class SnapshotFreshnessTest {
     }
 
     @Test
+    fun anOldPlanFitsOnlyTheVerySameScreen() {
+        val old = view("a", "p", el("e0", "Ravi", row = 1), at = 1_000)
+        val now = view("b", "p", el("e0", "Ravi", row = 1), at = 9_000)
+        assertTrue(SnapshotFreshness.sameScreen(old, now, 9_000))
+        assertFalse(SnapshotFreshness.sameScreen(old, now.copy(packageName = "q"), 9_000))
+        assertFalse(SnapshotFreshness.sameScreen(old, now.copy(sensitive = true), 9_000))
+        assertFalse(SnapshotFreshness.sameScreen(old, view("b", "p", el("e0", "Ravi", row = 2)), 9_000))
+        assertFalse(SnapshotFreshness.sameScreen(old, now, 31_001))
+        assertFalse(SnapshotFreshness.sameScreen(old, now, 999))
+    }
+
+    @Test
     fun staleness() {
         val s = view("f", "p", at = 1_000)
         assertFalse(SnapshotFreshness.isStale(s, 5_000))

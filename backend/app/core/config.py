@@ -233,6 +233,8 @@ class Settings(BaseSettings):
     action_step_budget: int = 12
     action_loop_repeat_limit: int = 3
     action_step_timeout_seconds: float = 15.0
+    # One call that restates a naturally worded request; on a timeout the user's words are used.
+    action_understand_timeout_seconds: float = 6.0
     action_run_wall_clock_seconds: float = 240.0
 
 

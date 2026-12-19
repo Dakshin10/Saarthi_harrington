@@ -3,41 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
 import '../../core/design_tokens.dart';
-import '../../core/saarthi_flower.dart';
 import '../../core/saarthi_glass.dart';
-import '../../core/saarthi_ui.dart';
 import 'voice_session_copy.dart';
 import 'voice_session_types.dart';
-
-/// Wordmark and tagline on the left, Close (X) on the right.
-class VoiceSessionTopBar extends StatelessWidget {
-  const VoiceSessionTopBar({super.key, required this.lang, required this.onClose});
-
-  final AppLanguage lang;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(child: SaarthiWordmark(label: saarthiName(lang), tagline: saarthiTagline(lang))),
-          const SizedBox(width: SaarthiSpace.md),
-          SaarthiRoundButton(
-            key: const Key('voice_session_close'),
-            icon: Icons.close_rounded,
-            tooltip: pickLang(
-              lang,
-              en: 'Close voice screen',
-              ta: 'குரல் திரையை மூடு',
-              hi: 'आवाज़ स्क्रीन बंद करें',
-              kn: 'ಧ್ವನಿ ಪರದೆ ಮುಚ್ಚಿ', // NEEDS NATIVE REVIEW
-              te: 'వాయిస్ స్క్రీన్ మూసివేయండి', // NEEDS NATIVE REVIEW
-              ml: 'വോയിസ് സ്ക്രീൻ അടയ്ക്കുക', // NEEDS NATIVE REVIEW
-            ),
-            onPressed: onClose,
-          ),
-        ],
-      );
-}
 
 /// The stage the person should see: a closed mic never says "Listening".
 VoiceSessionStage visibleVoiceStage(VoiceSessionState state) {
@@ -104,85 +72,20 @@ String voiceStageLabel(VoiceSessionStage stage, AppLanguage lang) => switch (sta
         ),
     };
 
-/// "Listening…", "Understanding…", "Speaking…" in a pill with a live waveform. While a question
-/// waits for a spoken answer it says so.
-class VoiceStatusPill extends StatelessWidget {
-  const VoiceStatusPill({super.key, required this.state, required this.lang});
+/// What Saarthi is doing now. While a question waits for a spoken answer it says so.
+String voiceStatusText(VoiceSessionState state, AppLanguage lang) => state.choices.isNotEmpty && state.isMicOpen
+    ? _stillListening(lang)
+    : voiceStageLabel(visibleVoiceStage(state), lang);
 
-  final VoiceSessionState state;
-  final AppLanguage lang;
-
-  @override
-  Widget build(BuildContext context) {
-    final stage = visibleVoiceStage(state);
-    final moving = stage == VoiceSessionStage.listening || stage == VoiceSessionStage.speaking;
-    final answering = state.choices.isNotEmpty && state.isMicOpen;
-    // The flower already reads this to a screen reader.
-    return ExcludeSemantics(
-      child: SaarthiStatusPill(
-        active: moving,
-        child: Text(
-          answering ? _stillListening(lang) : voiceStageLabel(stage, lang),
-          key: const Key('voice_session_orb_label'),
-          style: saarthiStatusStyle(SaarthiPalette.of(context)),
-        ),
-      ),
+String _stillListening(AppLanguage lang) => pickLang(
+      lang,
+      en: 'Still listening… You can say your answer.',
+      ta: 'கேட்டுக்கொண்டிருக்கிறேன்… பதிலைச் சொல்லலாம்.',
+      hi: 'अभी सुन रही हूँ… आप जवाब बोल सकते हैं।',
+      kn: 'ಇನ್ನೂ ಕೇಳುತ್ತಿದ್ದೇನೆ… ಉತ್ತರ ಹೇಳಬಹುದು.', // NEEDS NATIVE REVIEW
+      te: 'ఇంకా వింటున్నాను… సమాధానం చెప్పవచ్చు.', // NEEDS NATIVE REVIEW
+      ml: 'ഇപ്പോഴും കേൾക്കുന്നു… ഉത്തരം പറയാം.', // NEEDS NATIVE REVIEW
     );
-  }
-
-  static String _stillListening(AppLanguage lang) => pickLang(
-        lang,
-        en: 'Still listening… You can say your answer.',
-        ta: 'கேட்டுக்கொண்டிருக்கிறேன்… பதிலைச் சொல்லலாம்.',
-        hi: 'अभी सुन रही हूँ… आप जवाब बोल सकते हैं।',
-        kn: 'ಇನ್ನೂ ಕೇಳುತ್ತಿದ್ದೇನೆ… ಉತ್ತರ ಹೇಳಬಹುದು.', // NEEDS NATIVE REVIEW
-        te: 'ఇంకా వింటున్నాను… సమాధానం చెప్పవచ్చు.', // NEEDS NATIVE REVIEW
-        ml: 'ഇപ്പോഴും കേൾക്കുന്നു… ഉത്തരം പറയാം.', // NEEDS NATIVE REVIEW
-      );
-}
-
-/// The flower: it shows what Saarthi is doing, follows the voice through [level], and works as the
-/// microphone button.
-class VoiceSessionOrb extends StatelessWidget {
-  const VoiceSessionOrb({
-    super.key,
-    required this.state,
-    required this.lang,
-    required this.level,
-    required this.onTap,
-    this.size = 132,
-  });
-
-  final VoiceSessionState state;
-  final AppLanguage lang;
-  final ValueListenable<double> level;
-  final VoidCallback onTap;
-  final double size;
-
-  BloomMood get _mood => switch (visibleVoiceStage(state)) {
-        VoiceSessionStage.listening || VoiceSessionStage.choosing => BloomMood.listening,
-        VoiceSessionStage.understanding || VoiceSessionStage.launching => BloomMood.thinking,
-        VoiceSessionStage.speaking => BloomMood.speaking,
-        VoiceSessionStage.idle || VoiceSessionStage.ended => BloomMood.idle,
-      };
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        liveRegion: true,
-        label: voiceStageLabel(visibleVoiceStage(state), lang),
-        child: InkResponse(
-          key: const Key('voice_session_orb'),
-          radius: size * 0.7,
-          onTap: onTap,
-          child: Padding(
-            // Room for the rings above and below the flower.
-            padding: EdgeInsets.fromLTRB(size * 0.2, size * 0.2, size * 0.2, size * 0.3),
-            child: SaarthiBloom(size: size, mood: _mood, level: level, assemble: false),
-          ),
-        ),
-      );
-}
 
 /// Live caption while listening, or final heard text once captured.
 class VoiceSessionCaption extends StatelessWidget {
@@ -202,7 +105,6 @@ class VoiceSessionCaption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
-    final glass = SaarthiGlass.of(context);
     return ValueListenableBuilder<String>(
       valueListenable: partial,
       builder: (context, live, _) {
@@ -218,17 +120,12 @@ class VoiceSessionCaption extends StatelessWidget {
           te: 'మీ భాషలో చెప్పండి…',
           ml: 'നിങ്ങളുടെ ഭാഷയിൽ പറയൂ…',
         );
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: SaarthiSpace.lg),
-          decoration: glass.paneBox(radius: 22, colors: glass.bubble),
-          child: Semantics(
-            liveRegion: true,
-            child: Text(
-              text.isEmpty ? hint : text,
-              key: const Key('voice_session_caption'),
-              style: TextStyle(fontSize: 20, height: 1.35, color: text.isEmpty ? p.inkMuted : p.ink),
-            ),
+        return Semantics(
+          liveRegion: true,
+          child: Text(
+            text.isEmpty ? hint : text,
+            key: const Key('voice_session_caption'),
+            style: TextStyle(fontSize: 18, height: 1.35, color: p.inkMuted),
           ),
         );
       },
@@ -284,7 +181,7 @@ class VoiceSessionChoices extends StatelessWidget {
   }
 }
 
-/// Offline notice and quick-guide cards shown on the voice screen when internet is unavailable.
+/// Offline notice and quick-guide cards shown when internet is unavailable.
 class VoiceSessionOfflinePanel extends StatelessWidget {
   const VoiceSessionOfflinePanel({super.key, required this.lang, required this.onSelect});
 
@@ -364,35 +261,26 @@ class VoiceSessionOfflinePanel extends StatelessWidget {
 
 /// Saarthi's latest words, in large text.
 class VoiceSessionPrompt extends StatelessWidget {
-  const VoiceSessionPrompt({super.key, required this.lang, required this.text, this.textAlign = TextAlign.start});
+  const VoiceSessionPrompt({super.key, required this.text, this.textAlign = TextAlign.start});
 
-  final AppLanguage lang;
   final String text;
   final TextAlign textAlign;
 
   @override
-  Widget build(BuildContext context) {
-    final p = SaarthiPalette.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: Text(
-        text.isNotEmpty
-            ? text
-            : pickLang(
-                lang,
-                en: 'How can I help you?',
-                ta: 'நான் என்ன உதவி செய்யட்டும்?',
-                hi: 'मैं आपकी क्या मदद कर सकती हूँ?',
-                kn: 'ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?', // NEEDS NATIVE REVIEW
-                te: 'నేను మీకు ఎలా సహాయం చేయగలను?', // NEEDS NATIVE REVIEW
-                ml: 'ഞാൻ നിങ്ങളെ എങ്ങനെ സഹായിക്കാം?', // NEEDS NATIVE REVIEW
-              ),
-        key: const Key('voice_session_prompt'),
-        textAlign: textAlign,
-        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, height: 1.3, color: p.ink),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: Text(
+          text,
+          key: const Key('voice_session_prompt'),
+          textAlign: textAlign,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+            color: SaarthiPalette.of(context).ink,
+          ),
+        ),
+      );
 }
 
 /// Opens the permission that stopped a guide from starting.

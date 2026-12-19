@@ -456,6 +456,40 @@ async def test_vision_rung_only_with_consent_and_sparse_tree(
     assert (st.directive or {})["reason_code"] == "model_invalid"
 
 
+async def test_vision_may_look_at_a_screen_with_a_nameless_button(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shown = [el(f"e{i}", name) for i, name in enumerate(("Home", "Search", "Library", "Shorts"))]
+    reply = {"action": "tap", "target_description": "the play icon", "reason": "r"}
+    scripted(monkeypatch, reply)
+    nameless = screen("player", "com.example.player", *shown, el("e9", None))
+    st = await start(new_state(visual=True), "press play", nameless, vision_consent=True)
+    assert (st.directive or {})["rung"] == "vision"
+
+    scripted(monkeypatch, reply, reply)
+    named = screen("player2", "com.example.player", *shown)
+    st = await start(new_state(visual=True), "press play", named, vision_consent=True)
+    assert (st.directive or {})["reason_code"] == "model_invalid"
+
+
+async def test_vision_that_found_nothing_is_not_asked_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reply = {"action": "tap", "target_description": "the play icon", "reason": "r"}
+    scripted(monkeypatch, reply)
+    st = await start(new_state(visual=True), "press play", SPARSE, vision_consent=True)
+    run = st.action_run or {}
+    scripted(monkeypatch, {"action": "back", "say": "Going back"})
+    st = st.model_copy(update={
+        "event_type": "ACTION_RESULT", "snapshot": SPARSE,
+        "action_event": {"run_id": run["run_id"], "command_id": run["pending_command_id"],
+                         "outcome": "INVALID", "executed": 0,
+                         "reason_code": "vision_not_grounded"}})
+    out = await action_agent_node(st)
+    assert out["action_run"]["vision_consent"] is False
+    assert out["action_run"]["pending_steps"][0]["action"] == "back"
+
+
 # --- loop discipline -----------------------------------------------------------------------
 
 

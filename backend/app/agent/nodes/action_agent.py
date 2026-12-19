@@ -18,12 +18,12 @@ from __future__ import annotations
 import inspect
 import time
 import uuid
-from datetime import date
 from typing import Any
 
-from app.agent.action_apps import named_app_for
+from app.agent.action_apps import named_app_for, only_opens
 from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
 from app.agent.action_intents import FINISHED_KINDS, match_intent
+from app.agent.action_known import local_day, recipe_plan_for, rung_knows
 from app.agent.action_messages import msg
 from app.agent.action_messaging import (
     MessagingMove,
@@ -31,7 +31,7 @@ from app.agent.action_messaging import (
     open_picker_step,
     parse_message_goal,
 )
-from app.agent.action_prompt import SYSTEM_PREFIX, build_prompt
+from app.agent.action_prompt import SYSTEM_PREFIX, build_prompt, vision_may_help
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
     ActionChunkStep,
@@ -46,6 +46,8 @@ from app.agent.action_settings import (
     switch_as_asked,
     switch_name,
 )
+from app.agent.action_text_size import match_text_size, open_text_size_step, text_size_next
+from app.agent.action_understanding import understand
 from app.agent.action_wording import (
     app_name,
     messaging_sentence,
@@ -54,7 +56,6 @@ from app.agent.action_wording import (
 )
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
-from app.agent.nodes.vision_fallback import is_tree_sparse
 from app.agent.schemas import Element, ScreenSnapshot
 from app.agent.state import SessionState
 from app.core.config import get_settings
@@ -159,16 +160,6 @@ def _intent_label(kind: str, spec: dict[str, Any]) -> str:
 # --- Rung 1: intent ---------------------------------------------------------------------------
 
 
-def _today(event: dict[str, Any]) -> date:
-    raw = event.get("local_date")
-    if isinstance(raw, str):
-        try:
-            return date.fromisoformat(raw[:10])
-        except ValueError:
-            pass
-    return date.today()
-
-
 _EDITOR_WAITS = 2
 
 
@@ -180,29 +171,6 @@ def _find_save_button(snap: ScreenSnapshot) -> Element | None:
 
 
 # --- Rung 2: recipe ---------------------------------------------------------------------------
-
-
-def recipe_plan_for(goal: str) -> dict[str, Any] | None:
-    """A local recipe plan for a known on/off Settings task, or None. Zero model calls."""
-    from app.agent.intent_fidelity import extract_direction
-    from app.agent.nodes.plan import _plan_from_recipe
-    from app.recipes.loader import find_recipe
-
-    try:
-        direction = extract_direction(goal)
-    except Exception:
-        direction = None
-    if direction not in ("on", "off"):
-        return None
-    recipe = find_recipe([goal], app_package="com.android.settings")
-    if recipe is None:
-        return None
-    plan = _plan_from_recipe(recipe, goal)
-    if plan is None:
-        return None
-    data = plan.model_dump()
-    data["_direction"] = direction
-    return data
 
 
 def _matches(el: Element, labels: list[str]) -> bool:
@@ -479,7 +447,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
         return _done(run, "done", "switch_set", run.language)
     settings = get_settings()
-    vision_ok = is_tree_sparse(snap) and run.vision_consent
+    vision_ok = vision_may_help(run, snap)
     err: str | None = None
     for attempt in range(2):
         prompt = build_prompt(run, snap, err)
@@ -519,7 +487,8 @@ def _start_run(state: SessionState, event: dict[str, Any]) -> ActionRun:
         run_id=f"run_{uuid.uuid4().hex[:10]}",
         goal=goal,
         language=language,
-        vision_consent=bool(event.get("vision_consent")) and bool(state.prefs.visual_fallback),
+        # The phone's current choice; /vision/ground checks the stored consent again.
+        vision_consent=bool(event.get("vision_consent")),
         started_at=time.time(),
     )
 
@@ -559,11 +528,14 @@ def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dic
 def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
     """One switch or page of the phone's Settings; None hands over to the next rung."""
     goal = None if run.setting_off or run.recipe_plan is not None else match_setting(run.goal)
-    if goal is None:
+    size = None if run.setting_off or goal is not None else match_text_size(run.goal)
+    if goal is None and size is None:
         return None
     if first:
-        return _command(run, snap, "recipe", [open_page_step(goal)])
-    move = setting_next(goal, snap, run.executed)
+        opening = open_text_size_step() if goal is None else open_page_step(goal)
+        return _command(run, snap, "recipe", [opening])
+    move = (setting_next(goal, snap, run.executed) if goal is not None
+            else text_size_next(size, snap, run.executed))
     if move is None:
         run.setting_off = True
         log.info("action_setting_miss", step=run.step_count)
@@ -573,7 +545,8 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
     if move.kind == "unsure" or move.step is None:
         return _done(run, "failed", "switch_not_confirmed", run.language,
                      speech=msg("unknown", run.language))
-    say = goal.direction and setting_sentence(goal.topic.name, goal.direction, run.language)
+    say = (setting_sentence(goal.topic.name, goal.direction, run.language)
+           if goal is not None and goal.direction else None)
     return _command(run, snap, "recipe", [move.step], say)
 
 
@@ -596,10 +569,23 @@ def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str,
     return None
 
 
+def _open_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """"Open my photos": finished as soon as an app is on the screen."""
+    package = only_opens(run.goal)
+    if package is None:
+        return None
+    if first:
+        return _command(run, snap, "intent", [WireStep(action="open_app", package=package)])
+    if [s["action"] for s in run.executed] != ["open_app"] or "launcher" in snap.package:
+        return None
+    return _done(run, "done", "app_opened", run.language)
+
+
 def _bounds_itself(run: ActionRun) -> bool:
     """Rungs that stay on one screen on purpose and count their own steps."""
     return (not run.sum_off and match_sum(run.goal) is not None) or (
-        not run.setting_off and run.recipe_plan is None and match_setting(run.goal) is not None)
+        not run.setting_off and run.recipe_plan is None
+        and (match_setting(run.goal) is not None or match_text_size(run.goal) is not None))
 
 
 async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
@@ -607,7 +593,7 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
     settings = get_settings()
     # Rung 1: intent (only as the first move of a run).
     if first:
-        match = match_intent(run.goal, _today(event), run.language)
+        match = match_intent(run.goal, local_day(event), run.language)
         if match is not None:
             if match.question:
                 return _done(run, "ask_user", "intent_needs_detail", run.language,
@@ -624,6 +610,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             return opening
         if plan is None and (sending := _messaging_rung(run, snap, first=True)) is not None:
             return sending
+        if plan is None and (opened := _open_rung(run, snap, first=True)) is not None:
+            return opened
         app = named_app_for(run.goal) if plan is None else None
         if app is not None and app != snap.package:
             return _command(run, snap, "intent", [WireStep(action="open_app", package=app)])
@@ -646,6 +634,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
         return own
     if not first and (move := _messaging_rung(run, snap, first=False)) is not None:
         return move
+    if not first and (opened := _open_rung(run, snap, first=False)) is not None:
+        return opened
     # After an intent opened a prefilled editor: the only step left is Save (confirmed).
     if run.intent_used and not first:
         last = run.executed[-1]["action"] if run.executed else ""
@@ -705,6 +695,12 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         if snap is None:
             return _done(run, "failed", "no_screen", run.language)
         run.signatures.append(_signature(snap))
+        if not rung_knows(run.goal, local_day(event), run.language):
+            goal = await understand(run.goal, run.language)
+            if is_refused_intent(goal):
+                return _done(run, "refused", "refused_intent", run.language)
+            if goal != run.goal:
+                run = run.model_copy(update={"goal": goal, "spoken": run.goal})
         return await _next_decision(run, snap, event, first=True)
 
     if run is None:
@@ -770,6 +766,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     run.status = "running"
     if outcome == "INVALID":
         run.invalid_streak += 1
+        if str(event.get("reason_code") or "") == "vision_not_grounded":
+            run.vision_consent = False  # vision cannot help in this run: choose a named element
         if run.invalid_streak >= 3:
             return _done(run, "failed", "invalid_repeated", lang)
     else:

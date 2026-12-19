@@ -32,6 +32,40 @@ _ABOUT_THE_APP = re.compile(
 )
 
 
+# "Open my photos": opening the app is the whole task. The phone opens its own maker's app when the
+# one named here is not installed (PhoneApps.kt).
+_EVERYDAY_APPS = {
+    "photos": "com.google.android.apps.photos",
+    "gallery": "com.google.android.apps.photos",
+    "contacts": "com.google.android.contacts",
+    "camera": "com.android.camera2",
+    "clock": "com.google.android.deskclock",
+    "calculator": "com.google.android.calculator",
+    "messages": "com.google.android.apps.messaging",
+    "files": "com.google.android.apps.nbu.files",
+    "my files": "com.google.android.apps.nbu.files",
+    "notes": "com.google.android.keep",
+    "samsung notes": "com.samsung.android.app.notes",
+    "google keep": "com.google.android.keep",
+    "play store": "com.android.vending",
+    "google play store": "com.android.vending",
+    "chrome": "com.android.chrome",
+    "google maps": "com.google.android.apps.maps",
+    "maps": "com.google.android.apps.maps",
+    "youtube": "com.google.android.youtube",
+    "whatsapp": "com.whatsapp",
+}
+_OPEN_ONLY = re.compile(
+    r"(?:please |can you |could you )?(?:open|show|start|launch) (?:me )?(?:the |my )?"
+    r"(?P<app>[a-z ]+?)(?: app)?(?: please)?", re.IGNORECASE)
+
+
+def only_opens(goal: str) -> str | None:
+    """Package when opening one everyday app is all the goal asks for, or None."""
+    found = _OPEN_ONLY.fullmatch(" ".join(goal.split()).strip(" .?!"))
+    return _EVERYDAY_APPS.get(found.group("app").lower()) if found else None
+
+
 def named_app_for(goal: str) -> str | None:
     """Package of the app the goal plainly names, or None."""
     text = goal.lower()

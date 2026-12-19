@@ -25,6 +25,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.integrations.groq_client import GroqRateLimitedError
 from app.llm import get_llm_client
+from app.nav.goal_post import goal_post_for
 from app.safety.policy import veto_step_reason
 
 log = get_logger(__name__)
@@ -381,7 +382,7 @@ def build_plan_from_intent_response(
         app_package=app_package,
         steps=plan_steps,
         completion_check=completion_check,
-        goal_post=completion_check,
+        goal_post=goal_post_for(completion_check, len(plan_steps)),
     )
 
     if not is_candidate_compatible(

@@ -30,6 +30,7 @@ import ai.saarthi.perception.PerceptionDiagnostics
 import ai.saarthi.perception.PerceptionResolution
 import ai.saarthi.perception.PerceptionStageTimings
 import ai.saarthi.perception.PixelFrame
+import ai.saarthi.perception.ScreenGrounder
 import ai.saarthi.perception.StaleReason
 import ai.saarthi.perception.VisualStateGate
 import ai.saarthi.settings.NativeSettings
@@ -442,6 +443,8 @@ class SaarthiAccessibilityService : AccessibilityService() {
             }
         }
         override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
+        override fun groundOnScreen(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) =
+            groundForMode(request, onPoint)
         override fun startGuidedReplay(stepsJson: String, language: String, completionText: String) {
             startGuidance(stepsJson = stepsJson, language = language, completionText = completionText)
         }
@@ -4095,17 +4098,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val consent = NativeSettings.cloudVisionConsent(this)
         if (!consent.granted || !consent.serverEnabled) return null
         val engine = ocrEngine.takeIf { it.verifiedForRedaction }
-        val screenPolicy = ScreenRiskClassifier.classify(
-            ScreenRiskClassifier.Evidence(
-                observation = frame.observation,
-                nodes = rawNodesOf(snap),
-                ocr = ocr,
-                ocrEngineVerified = engine != null,
-                financialPackages = SafetyConfigCache.sensitivePackages,
-                // "pin" is handled by SensitiveTerms (it skips "PIN code" address fields).
-                extraSensitiveKeywords = SafetyConfigCache.sensitiveKeywords - "pin",
-            ),
-        )
+        val screenPolicy = classifyForCloud(frame, snap, ocr, engine != null)
         count("visual_policy:${screenPolicy.decision.name.lowercase()}")
         val liveScreen = { liveScreenFor(frame.observation) }
         val client = backendClient ?: return null
@@ -4187,6 +4180,128 @@ class SaarthiAccessibilityService : AccessibilityService() {
             // The device's own checked state for the control Gemini points at (state conflicts fail safe).
             deviceChecked = { c -> c.a11yNodeId?.let { id -> redacted.elements.firstOrNull { it.id == id }?.checked } },
             onStateDecision = onStateDecision,
+        )
+    }
+
+    /**
+     * One described control for the optional flavor ([ai.saarthi.mode.ModeHost.groundOnScreen]). Captured
+     * without Saarthi's overlays; every gate of the guide's cloud stage applies. Any problem gives null.
+     */
+    private fun groundForMode(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) {
+        val consent = NativeSettings.cloudVisionConsent(this)
+        val snap = snapshotSource?.capture(lastWindowStateClass, now())
+        val redacted = snap?.let(::redactForBackend)
+        val allowed = consent.granted && consent.serverEnabled && redacted?.isSensitive == false
+        if (!allowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            count("action_ground:unavailable")
+            onPoint(null)
+            return
+        }
+        val obs = observationFor(snap, overlayInFrame = false)
+        captureCleanScreen(
+            appWindowIdFor(snap),
+            object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    val bmp = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                    buffer.close()
+                    if (bmp == null) {
+                        onPoint(null)
+                        return
+                    }
+                    serviceScope.launch(Dispatchers.Default) {
+                        val point = runCatching { groundInFrame(request, snap, redacted, frameOf(bmp, obs)) }
+                            .onFailure { count("action_ground:error") }
+                            .getOrNull()
+                        withContext(Dispatchers.Main) { onPoint(point) }
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    count("action_ground:screenshot_failed")
+                    onPoint(null)
+                }
+            },
+            onTransparentNs = {},
+            onDropped = { reason ->
+                count("action_ground:$reason")
+                onPoint(null)
+            },
+        )
+    }
+
+    private fun frameOf(bmp: Bitmap, obs: ObservationId): PixelFrame {
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        return PixelFrame(bmp.width, bmp.height, px, obs).also { bmp.recycle() }
+    }
+
+    private var modeGroundSession: String? = null
+    private var modeGroundCalls = 0
+
+    /** Worker thread. */
+    private fun groundInFrame(
+        request: ai.saarthi.mode.GroundRequest,
+        snap: ScreenSnapshot,
+        redacted: RedactedSnapshot,
+        frame: PixelFrame,
+    ): Pair<Float, Float>? {
+        if (modeGroundSession != request.sessionId) {
+            modeGroundSession = request.sessionId
+            modeGroundCalls = 0
+        }
+        val client = BackendClient(request.backendUrl, TokenStore()).apply { setDeviceJwt(request.deviceJwt) }
+        val grounder = ScreenGrounder(
+            pipeline = visualPipeline,
+            ocrEngine = { ocrEngine },
+            classify = { f, ocr, verified -> classifyForCloud(f, snap, ocr, verified) },
+            gate = { policy -> cloudGateInputs(policy, modeGroundCalls) },
+            consentStillGranted = { NativeSettings.cloudVisionConsent(this).granted },
+            liveScreen = ::liveScreenFor,
+            count = ::count,
+        )
+        return grounder.ground(
+            ScreenGrounder.Request(
+                description = request.description,
+                goal = request.goal,
+                language = request.language,
+                taskKey = "a${request.sessionId.takeLast(12).filter { it.isLetterOrDigit() }}",
+                expectedScripts = OcrScriptRouter.scriptsForLanguage(request.language),
+                nowMs = now(),
+            ),
+            frame,
+            AccessibilityCandidates.fromSnapshot(redacted, frame.observation),
+        ) { payload ->
+            modeGroundCalls++
+            VisionGroundHttpTransport(client, request.sessionId).ground(payload)
+        }
+    }
+
+    private fun classifyForCloud(frame: PixelFrame, snap: ScreenSnapshot, ocr: OcrResult.Success?, verified: Boolean) =
+        ScreenRiskClassifier.classify(
+            ScreenRiskClassifier.Evidence(
+                observation = frame.observation,
+                nodes = rawNodesOf(snap),
+                ocr = ocr,
+                ocrEngineVerified = verified,
+                financialPackages = SafetyConfigCache.sensitivePackages,
+                // "pin" is handled by SensitiveTerms (it skips "PIN code" address fields).
+                extraSensitiveKeywords = SafetyConfigCache.sensitiveKeywords - "pin",
+            ),
+        )
+
+    private fun cloudGateInputs(policy: ScreenRiskClassifier.Result, escalations: Int): CloudVisionGate.Inputs {
+        val consent = NativeSettings.cloudVisionConsent(this)
+        return CloudVisionGate.Inputs(
+            consentGranted = consent.granted,
+            consentDisclosureVersion = consent.disclosureVersion,
+            serverCloudEnabled = consent.serverEnabled,
+            sdkInt = Build.VERSION.SDK_INT,
+            sensitiveScreen = false,
+            secureWindow = false,
+            networkAvailable = true,
+            taskEscalations = escalations,
+            screenPolicy = policy,
         )
     }
 

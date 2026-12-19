@@ -1,26 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
+import '../../core/cloud_vision_consent.dart';
 import '../../core/design_tokens.dart';
 import '../../core/saarthi_bridge.dart';
 
 /// Consent step rendered inline inside [OnboardingScreen].
-/// Preserves the exact plain-language copy, Read Aloud button, and OFF-by-default toggles.
+/// Preserves the exact plain-language copy, Read Aloud button, and the OFF-by-default tracing toggle. What vision
+/// sends is stated in full, because agreeing here is the only time Saarthi asks.
 class OnboardingConsentStep extends StatelessWidget {
   const OnboardingConsentStep({
     super.key,
     required this.lang,
     required this.consentTrace,
-    required this.visualFallback,
     required this.onTraceChanged,
-    required this.onVisualFallbackChanged,
   });
 
   final AppLanguage lang;
   final bool consentTrace;
-  final bool visualFallback;
   final ValueChanged<bool> onTraceChanged;
-  final ValueChanged<bool> onVisualFallbackChanged;
 
   static String title(AppLanguage lang) => pickLang(
         lang,
@@ -68,16 +66,6 @@ class OnboardingConsentStep extends StatelessWidget {
         ml: 'ഗൈഡുകൾ മെച്ചപ്പെടുത്താൻ സഹായിക്കൂ (ഓപ്ഷണൽ, സാധാരണ ഓഫ്)',
       );
 
-  String _visionLabel(AppLanguage lang) => pickLang(
-        lang,
-        en: 'Smart sight: let Saarthi look at your screen on this phone for hard apps (optional, off by default)',
-        ta: 'ஸ்மார்ட் பார்வை: கடினமான ஆப்களுக்கு சாரதி இந்த ஃபோனிலேயே திரையைப் பார்க்கட்டும் (விருப்பம், இயல்பாக அணைவு)',
-        hi: 'स्मार्ट दृष्टि: कठिन ऐप्स के लिए सारथी को इसी फ़ोन पर स्क्रीन देखने दें (वैकल्पिक, डिफ़ॉल्ट बंद)',
-        kn: 'ಸ್ಮಾರ್ಟ್ ದೃಷ್ಟಿ: ಕಷ್ಟದ ಆಪ್‌ಗಳಿಗಾಗಿ ಸಾರಥಿ ಈ ಫೋನ್‌ನಲ್ಲೇ ನಿಮ್ಮ ಸ್ಕ್ರೀನ್ ನೋಡಲಿ (ಐಚ್ಛಿಕ, ಸಾಮಾನ್ಯವಾಗಿ ಆಫ್)',
-        te: 'స్మార్ట్ దృష్టి: కష్టమైన యాప్‌ల కోసం సారథి ఈ ఫోన్‌లోనే మీ స్క్రీన్ చూడనివ్వండి (ఐచ్ఛికం, సాధారణంగా ఆఫ్)',
-        ml: 'സ്മാർട്ട് കാഴ്ച: ബുദ്ധിമുട്ടുള്ള ആപ്പുകൾക്കായി സാരഥി ഈ ഫോണിൽ തന്നെ സ്ക്രീൻ നോക്കട്ടെ (ഓപ്ഷണൽ, സാധാരണ ഓഫ്)',
-      );
-
   String _readAloudLabel(AppLanguage lang) => pickLang(
         lang,
         en: 'Read Aloud',
@@ -107,7 +95,7 @@ class OnboardingConsentStep extends StatelessWidget {
         const SizedBox(height: SaarthiSpace.md),
         OutlinedButton.icon(
           key: const Key('consent_read_aloud_btn'),
-          onPressed: () => SaarthiBridge.speak('${title(lang)}. ${summaryBody(lang)}', lang.code),
+          onPressed: () => SaarthiBridge.speak('${title(lang)}. ${summaryBody(lang)} ${CloudVisionDisclosure.body(lang)}', lang.code),
           icon: const Icon(Icons.volume_up_rounded),
           label: Text(_readAloudLabel(lang), style: const TextStyle(fontSize: SaarthiType.label)),
         ),
@@ -118,11 +106,19 @@ class OnboardingConsentStep extends StatelessWidget {
           onChanged: onTraceChanged,
           title: Text(_traceLabel(lang), style: TextStyle(fontSize: SaarthiType.body, color: p.ink)),
         ),
-        SwitchListTile(
-          key: const Key('consent_vision_switch'),
-          value: visualFallback,
-          onChanged: onVisualFallbackChanged,
-          title: Text(_visionLabel(lang), style: TextStyle(fontSize: SaarthiType.body, color: p.ink)),
+        const SizedBox(height: SaarthiSpace.md),
+        // Vision is part of Saarthi, so there is nothing to switch here: this says what it sends.
+        Container(
+          key: const Key('consent_vision_notice'),
+          padding: const EdgeInsets.all(SaarthiSpace.md),
+          decoration: BoxDecoration(
+            color: p.card,
+            borderRadius: BorderRadius.circular(SaarthiSpace.md),
+          ),
+          child: Text(
+            CloudVisionDisclosure.body(lang),
+            style: TextStyle(fontSize: SaarthiType.body, height: 1.45, color: p.ink),
+          ),
         ),
       ],
     );

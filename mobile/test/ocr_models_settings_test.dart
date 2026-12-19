@@ -68,6 +68,7 @@ void main() {
   });
 
   testWidgets('Local Smart Sight and Cloud Vision switches are separate; Wi-Fi defaults ON', (tester) async {
+    SharedPreferences.setMockInitialValues({'settings_smart_sight': false, 'cloud_vision_consent': false});
     await tester.pumpWidget(const MaterialApp(home: PreferencesScreen()));
     await tester.pumpAndSettle();
 
@@ -88,6 +89,7 @@ void main() {
   });
 
   testWidgets('Download, Delete, and Smart Sight revocation invoke bridge methods', (tester) async {
+    SharedPreferences.setMockInitialValues({'settings_smart_sight': false});
     await tester.pumpWidget(
       MaterialApp(home: PreferencesScreen(onSmartSightConsent: (_) async {})),
     );

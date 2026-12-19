@@ -279,7 +279,7 @@ class ConversationController implements VoiceSessionHost {
       language.code,
       api.activeBase,
       api.deviceJwt,
-      CloudVisionConsentStore.current.value.granted,
+      CloudVisionConsentStore.current.value.granted && SettingsStore.current.value.smartSight,
     );
   }
 
