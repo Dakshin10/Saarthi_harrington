@@ -110,6 +110,17 @@ class ActionModeDisclosure {
         ml: 'നിങ്ങൾ ചെയ്തുതരൂ',
       );
 
+  /// Said once, before Saarthi leaves its own screen to start.
+  static String starting(AppLanguage lang) => pickLang(
+        lang,
+        en: 'Okay, I will do it.',
+        ta: 'சரி, நானே செய்கிறேன்.',
+        hi: 'ठीक है, मैं करता हूँ।',
+        kn: 'ಸರಿ, ನಾನೇ ಮಾಡುತ್ತೇನೆ.',
+        te: 'సరే, నేనే చేస్తాను.',
+        ml: 'ശരി, ഞാൻ ചെയ്യാം.',
+      );
+
   static String title(AppLanguage lang) => pickLang(
         lang,
         en: 'Let Saarthi tap for you?',

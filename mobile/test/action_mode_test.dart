@@ -10,8 +10,15 @@ import 'package:saarthi/features/voice_session/voice_session_driver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeApi extends SaarthiBackendApi {
+  int planned = 0;
+
   @override
-  Future<GuidancePlan> sendUtterance(String message, AppLanguage lang) async => GuidancePlan(
+  Future<void> prewarmSession(AppLanguage lang) async {}
+
+  @override
+  Future<GuidancePlan> sendUtterance(String message, AppLanguage lang) async {
+    planned++;
+    return GuidancePlan(
         replyText: 'Ready.',
         appPackage: 'com.whatsapp',
         steps: const [],
@@ -19,6 +26,7 @@ class _FakeApi extends SaarthiBackendApi {
         launchTargetOnStart: true,
         goal: 'Goal of $message',
       );
+  }
 }
 
 void main() {
@@ -151,15 +159,19 @@ void main() {
       availableWith(consent: true);
       await ActionMode.refresh();
       ActionMode.select(AssistMode.action);
-      final controller = ConversationController(backendApi: _FakeApi());
+      final api = _FakeApi();
+      final controller = ConversationController(backendApi: api);
       final goals = <String>[];
       ActionMode.startRun = (g, l, u, j, v) async {
         goals.add(g);
         return true;
       };
-      await controller.reply('send good morning to Ravi', fromVoice: true, progress: progress);
-      expect(await controller.startFloatingGuidance(plan), isTrue);
+      final reply = await controller.reply('send good morning to Ravi', fromVoice: true, progress: progress);
+      expect(goals, isEmpty, reason: 'the run starts when the voice screen launches it');
+      expect(reply.sentence, 'Okay, I will do it.');
+      expect(await reply.launch!(), isTrue);
       expect(goals, ['send good morning to Ravi']);
+      expect(api.planned, 0, reason: 'a guide plan (or its question) must never hold back an action run');
       expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
     });
 
@@ -169,8 +181,8 @@ void main() {
       ActionMode.select(AssistMode.action);
       ActionMode.startRun = (g, l, u, j, v) async => false;
       final controller = ConversationController(backendApi: _FakeApi());
-      await controller.reply('send good morning to Ravi', fromVoice: true, progress: progress);
-      await controller.startFloatingGuidance(plan);
+      final reply = await controller.reply('send good morning to Ravi', fromVoice: true, progress: progress);
+      expect(await reply.launch!(), isTrue);
       expect(calls.where((c) => c.method == 'startGuidance'), hasLength(1));
     });
   });

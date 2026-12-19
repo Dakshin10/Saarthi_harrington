@@ -254,7 +254,33 @@ class ConversationController implements VoiceSessionHost {
     progress.onBackendStart();
     await SaarthiBridge.stopActiveGuidance();
     _lastUtterance = text;
+    if (ActionMode.active) return _actionReply(text);
     return _replyForPlan(await api.sendUtterance(text, language), text);
+  }
+
+  /// "Do it for me" (action build, consent given, mode chosen): the phone does the task itself, so
+  /// the guide planner is not asked first. If the run cannot start, Saarthi guides instead.
+  VoiceReply _actionReply(String goal) => VoiceReply(
+        sentence: ActionModeDisclosure.starting(language),
+        launch: () async => await _startAction(goal) || await _guideInstead(goal),
+        launchNeedsPermission: true,
+      );
+
+  Future<bool> _startAction(String goal) async {
+    if (api.activeBase == null || api.deviceJwt == null) await api.prewarmSession(language);
+    return ActionMode.start(
+      goal,
+      language.code,
+      api.activeBase,
+      api.deviceJwt,
+      CloudVisionConsentStore.current.value.granted,
+    );
+  }
+
+  Future<bool> _guideInstead(String text) async {
+    final plan = await api.sendUtterance(text, language);
+    if (plan.steps.isNotEmpty || plan.launchTargetOnStart) return startFloatingGuidance(plan);
+    return false;
   }
 
   /// One of the quick guides that work without internet.
@@ -295,20 +321,6 @@ class ConversationController implements VoiceSessionHost {
   }
 
   Future<bool> startFloatingGuidance(GuidancePlan plan) async {
-    // "Do it for me" (action build, consent given, mode chosen): Saarthi taps; else guide as usual.
-    if (ActionMode.active) {
-      final goal = (_lastUtterance ?? plan.goal ?? '').trim();
-      if (goal.isNotEmpty &&
-          await ActionMode.start(
-            goal,
-            conversationLanguage.value.code,
-            api.activeBase,
-            api.deviceJwt,
-            CloudVisionConsentStore.current.value.granted,
-          )) {
-        return true;
-      }
-    }
     final label = _taskLabelFor(plan);
     final taskId = _activeTask?.id;
     final started = await SaarthiBridge.startGuidance(
