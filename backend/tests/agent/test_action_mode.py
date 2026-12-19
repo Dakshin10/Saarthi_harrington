@@ -158,7 +158,9 @@ LAUNCHER = screen(
 )
 
 
-async def test_recipe_opens_its_app_instead_of_tapping_a_launcher_label(no_model: list[str]) -> None:
+async def test_recipe_opens_its_app_instead_of_tapping_a_launcher_label(
+    no_model: list[str],
+) -> None:
     state = await start(new_state(), "Turn on Wi-Fi", LAUNCHER)
     steps = state.directive["steps"]
     assert [s["action"] for s in steps] == ["open_app"]
@@ -166,7 +168,9 @@ async def test_recipe_opens_its_app_instead_of_tapping_a_launcher_label(no_model
     assert no_model == []
 
 
-async def test_recipe_opens_its_app_again_when_the_first_open_did_not_run(no_model: list[str]) -> None:
+async def test_recipe_opens_its_app_again_when_the_first_open_did_not_run(
+    no_model: list[str],
+) -> None:
     state = await start(new_state(), "Turn on Wi-Fi", LAUNCHER)
     state = await result(state, LAUNCHER, outcome="INVALID", executed=0)
     assert [s["action"] for s in state.directive["steps"]] == ["open_app"]
@@ -463,7 +467,8 @@ async def test_named_app_is_opened_first_without_a_model_call(no_model: list[str
 
 
 @pytest.mark.parametrize("goal", [
-    "Uninstall WhatsApp", "Turn off WhatsApp notifications", "Open the phone", "Send a mail to Ravi",
+    "Uninstall WhatsApp", "Turn off WhatsApp notifications", "Open the phone",
+    "Send a mail to Ravi",
 ])
 def test_named_app_is_not_opened_for_other_goals(goal: str) -> None:
     assert aa.named_app_for(goal) is None

@@ -35,6 +35,7 @@ def named_app_for(goal: str) -> str | None:
     for name, package in LITERAL_APP_PACKAGES:
         if package not in _NAMED_PACKAGES:
             continue
-        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) or (not name.isascii() and name in text):
+        whole_word = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text)
+        if whole_word or (not name.isascii() and name in text):
             return package
     return None

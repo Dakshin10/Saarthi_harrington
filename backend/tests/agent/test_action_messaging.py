@@ -24,7 +24,8 @@ def el(i: int, text: str | None, top: float, *, desc: str | None = None, clickab
 
 
 def snap(*els: Element, package: str = "com.whatsapp") -> ScreenSnapshot:
-    return ScreenSnapshot(snapshot_id="s", package=package, screen_signature="x", elements=list(els))
+    return ScreenSnapshot(
+        snapshot_id="s", package=package, screen_signature="x", elements=list(els))
 
 
 PICKER = snap(
