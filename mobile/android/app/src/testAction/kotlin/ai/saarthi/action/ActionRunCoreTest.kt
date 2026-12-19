@@ -418,6 +418,16 @@ class ActionRunCoreTest {
     }
 
     @Test
+    fun aSlowServerIsAnnouncedOnceBeforeTheRunFails() {
+        startRun()
+        sched.advance(ActionRunCore.WAITING_MS - 1)
+        assertEquals(0, ui.events.count { it == "waiting" })
+        sched.advance(2)
+        sched.advance(5_000)
+        assertEquals(1, ui.events.count { it == "waiting" })
+    }
+
+    @Test
     fun serverSilenceEndsTheRun() {
         startRun()
         sched.advance(ActionRunCore.SERVER_TIMEOUT_MS + 1)

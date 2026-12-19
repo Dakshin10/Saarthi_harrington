@@ -6,7 +6,7 @@ package ai.saarthi.action.core
  * Romanized Tamil ("ta_mixed") uses English (no Tamil script).
  */
 object OverlayText {
-    enum class Key { STOP, YES, NO, BANNER, CONFIRM_TITLE }
+    enum class Key { STOP, YES, NO, BANNER, CONFIRM_TITLE, WAIT }
 
     private val TEXT: Map<Key, Map<String, String>> = mapOf(
         Key.STOP to mapOf(
@@ -48,6 +48,14 @@ object OverlayText {
             "kn" to "ಇದನ್ನು ಮಾಡಲೇ?",
             "te" to "ఇది చేయనా?",
             "ml" to "ഇത് ചെയ്യട്ടെ?",
+        ),
+        Key.WAIT to mapOf(
+            "en" to "One moment.",
+            "ta" to "ஒரு நிமிடம்.",
+            "hi" to "एक क्षण।",
+            "kn" to "ಒಂದು ಕ್ಷಣ.",
+            "te" to "ఒక్క క్షణం.",
+            "ml" to "ഒരു നിമിഷം.",
         ),
     )
 

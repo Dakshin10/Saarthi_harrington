@@ -100,13 +100,18 @@ object ActionCommandMapper {
         return if (longPress) Target.LongPress(x, y, null) else Target.Tap(x, y, null)
     }
 
-    /** The element itself if clickable, else its clickable ancestor. */
+    /**
+     * The element itself if clickable, else its clickable ancestor, else the element when it has a
+     * label: some lists (WhatsApp's contacts) react to touch without being marked clickable. An
+     * unlabelled, unclickable element is never tapped, because no label rule could check it.
+     */
     fun tappable(id: String?, view: SnapshotView): ViewElement? {
         val el = view.element(id) ?: return null
         if (!el.visible) return null
         if (el.clickable) return el
-        val anc = view.element(el.clickableAncestorId) ?: return null
-        return anc.takeIf { it.clickable && it.visible }
+        val anc = view.element(el.clickableAncestorId)
+        if (anc != null) return anc.takeIf { it.clickable && it.visible }
+        return el.takeIf { it.label.isNotBlank() }
     }
 
     fun centre(el: ViewElement, w: Float, h: Float): Pair<Float, Float>? {
@@ -135,7 +140,7 @@ object ActionCommandMapper {
         b.size == 4 && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
 
     private val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
-    private val INTENT_KINDS = setOf("OPEN_CALENDAR_EVENT", "SET_TIMER", "OPEN_SETTINGS")
+    private val INTENT_KINDS = setOf("OPEN_CALENDAR_EVENT", "SET_TIMER", "OPEN_SETTINGS", "SEND_TEXT")
     const val MAX_TEXT = 300
     const val WAIT_MS = 1_200L
 }

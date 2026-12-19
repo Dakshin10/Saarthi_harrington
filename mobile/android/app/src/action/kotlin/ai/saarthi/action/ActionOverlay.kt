@@ -43,6 +43,7 @@ class ActionOverlay(
         if (stop == null) {
             stop = Button(ctx).apply {
                 text = text(OverlayText.Key.STOP)
+                isAllCaps = false
                 textSize = 22f
                 setTextColor(Color.WHITE)
                 minHeight = dp(72)
@@ -52,7 +53,7 @@ class ActionOverlay(
                 setOnClickListener { onStop() }
             }
             // Left edge, middle: clear of most send/next buttons (bottom right) and back arrows (top left).
-            add(stop!!, Gravity.START or Gravity.CENTER_VERTICAL, touchable = true, margin = dp(8))
+            add(stop!!, Gravity.START or Gravity.CENTER_VERTICAL, touchable = true, x = dp(8), y = 0)
         }
         if (banner == null) {
             banner = TextView(ctx).apply {
@@ -61,10 +62,9 @@ class ActionOverlay(
                 setPadding(dp(16), dp(10), dp(16), dp(10))
                 background = rounded(Color.argb(0xE6, 0x1A, 0x23, 0x7E))
             }
-            add(banner!!, Gravity.TOP or Gravity.CENTER_HORIZONTAL, touchable = false, margin = dp(32))
+            add(banner!!, Gravity.TOP or Gravity.CENTER_HORIZONTAL, touchable = false, x = 0, y = dp(32))
         }
-        val head = text(OverlayText.Key.BANNER)
-        banner?.text = if (caption.isBlank()) head else "$head\n$caption"
+        banner?.text = caption.ifBlank { text(OverlayText.Key.BANNER) }
     }
 
     /** True when (x, y) would land on the Stop button. */
@@ -108,37 +108,85 @@ class ActionOverlay(
 
     override fun ask(prompt: ConfirmPrompt, answer: (ConfirmAnswer) -> Unit) {
         dismiss()
-        val box = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(20), dp(24), dp(20))
-            background = rounded(Color.WHITE)
-        }
-        box.addView(TextView(ctx).apply {
-            text = text(OverlayText.Key.CONFIRM_TITLE)
-            textSize = 22f
-            setTextColor(Color.BLACK)
-        })
-        val detail = prompt.speech.ifBlank { prompt.label }
-        if (detail.isNotBlank()) {
-            box.addView(TextView(ctx).apply {
-                text = detail
-                textSize = 20f
-                setTextColor(Color.DKGRAY)
-                setPadding(0, dp(8), 0, dp(16))
-            })
-        }
+        val box = cardBox()
+        box.addView(question(prompt.speech.ifBlank { text(OverlayText.Key.CONFIRM_TITLE) + " " + prompt.label }))
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(bigButton(text(OverlayText.Key.NO), Color.rgb(0x61, 0x61, 0x61)) { answer(ConfirmAnswer.DENIED) })
         row.addView(bigButton(text(OverlayText.Key.YES), Color.rgb(0x2E, 0x7D, 0x32)) { answer(ConfirmAnswer.APPROVED) })
         box.addView(row)
-        card = box
         // Throws if the card cannot be shown: the run treats that as "No".
-        wm.addView(box, params(touchable = true).apply { gravity = Gravity.CENTER })
+        showCard(box)
+    }
+
+    /**
+     * A question or an offer after the run ("Want me to show you how I did that?"). One large
+     * button per option; [onPick] is called at most once, and never after the card is dismissed.
+     */
+    fun offer(text: String, options: List<String>, onPick: (Int) -> Unit) {
+        dismiss()
+        val box = cardBox()
+        box.addView(question(text))
+        options.forEachIndexed { i, option ->
+            box.addView(
+                bigButton(option, Color.rgb(0x1A, 0x23, 0x7E)) {
+                    dismiss()
+                    onPick(i)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { setMargins(0, dp(6), 0, dp(6)) }
+                },
+            )
+        }
+        runCatching { showCard(box) }
+    }
+
+    private fun cardBox() = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(20), dp(20), dp(20))
+        background = rounded(Color.WHITE)
+    }
+
+    private fun question(value: String) = TextView(ctx).apply {
+        text = value
+        textSize = 24f
+        setTextColor(Color.BLACK)
+        setPadding(dp(4), 0, dp(4), dp(16))
+    }
+
+    /** Below the banner, across the screen. Stop moves under the card so both can be pressed. */
+    private fun showCard(box: View) {
+        val lp = params(touchable = true).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            width = service.resources.displayMetrics.widthPixels - dp(32)
+            y = dp(CARD_TOP_DP)
+        }
+        wm.addView(box, lp)
+        card = box
+        box.post { keepStopClearOf(box) }
+    }
+
+    private fun keepStopClearOf(box: View) {
+        val v = stop ?: return
+        if (!v.isAttachedToWindow || !box.isAttachedToWindow) return
+        val stopAt = IntArray(2).also(v::getLocationOnScreen)
+        val boxAt = IntArray(2).also(box::getLocationOnScreen)
+        val overlap = boxAt[1] + box.height + dp(8) - stopAt[1]
+        if (overlap <= 0) return
+        val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+        lp.y += overlap
+        runCatching { wm.updateViewLayout(v, lp) }
     }
 
     override fun dismiss() {
         card?.let { runCatching { wm.removeView(it) } }
         card = null
+        val v = stop ?: return
+        val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+        if (lp.y == 0) return
+        lp.y = 0
+        runCatching { wm.updateViewLayout(v, lp) }
     }
 
     fun hideAll() {
@@ -151,6 +199,7 @@ class ActionOverlay(
 
     private fun bigButton(label: String, color: Int, onClick: () -> Unit) = Button(ctx).apply {
         text = label
+        isAllCaps = false
         textSize = 20f
         setTextColor(Color.WHITE)
         minHeight = dp(64)
@@ -161,11 +210,11 @@ class ActionOverlay(
         }
     }
 
-    private fun add(view: View, gravity: Int, touchable: Boolean, margin: Int) {
+    private fun add(view: View, gravity: Int, touchable: Boolean, x: Int, y: Int) {
         val lp = params(touchable).apply {
             this.gravity = gravity
-            x = margin
-            y = margin
+            this.x = x
+            this.y = y
         }
         runCatching { wm.addView(view, lp) }
     }
@@ -185,4 +234,9 @@ class ActionOverlay(
     }
 
     private fun dp(v: Int): Int = (v * density).toInt()
+
+    private companion object {
+        /** Clear of the banner and of most app bars. */
+        const val CARD_TOP_DP = 112
+    }
 }

@@ -23,6 +23,12 @@ from typing import Any
 
 from app.agent.action_apps import named_app_for
 from app.agent.action_intents import match_intent
+from app.agent.action_messaging import (
+    MessagingMove,
+    messaging_next,
+    open_picker_step,
+    parse_message_goal,
+)
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
     ActionChunkStep,
@@ -30,6 +36,7 @@ from app.agent.action_schemas import (
     ActionRun,
     WireStep,
 )
+from app.agent.action_wording import messaging_sentence, step_sentence
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
 from app.agent.nodes.vision_fallback import is_tree_sparse
@@ -65,6 +72,10 @@ _SYSTEM_PREFIX = (
     "Never touch payment, banking, password, PIN or OTP controls. Never press a call button: "
     "calls stop at the dialer and the user presses call. Before sending a message, deleting, "
     "installing or changing security settings, set risk to medium.\n"
+    "To message someone: open the app's search, type the person's name, tap the chat whose name "
+    "matches, type the message into the message field, then tap Send (risk medium). If several "
+    "names match, use ask_user. The user's own chat (\"myself\") is the one marked (You): "
+    "search for (You). Never send to a chat whose name you have not seen on screen.\n"
     "If the goal is unclear or a choice is the user's (which contact, which date), use "
     "ask_user. If the tree has no usable element for the target, leave element_id empty and "
     "describe the target in target_description.\n"
@@ -259,7 +270,10 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
 
 
 def _command(run: ActionRun, snap: ScreenSnapshot, rung: str, steps: list[WireStep],
-             speech: str) -> dict[str, Any]:
+             speech: str | None = None) -> dict[str, Any]:
+    """[speech] is the model's own sentence; other rungs get a sentence made for the step."""
+    if speech is None:
+        speech = step_sentence(steps[0].model_dump(), run.language) or msg("acting", run.language)
     run.command_seq += 1
     run.pending_command_id = f"{run.run_id}.c{run.command_seq}"
     run.pending_snapshot_id = snap.snapshot_id
@@ -300,14 +314,14 @@ def _today(event: dict[str, Any]) -> date:
     return date.today()
 
 
+_EDITOR_WAITS = 2
+
+
 def _find_save_button(snap: ScreenSnapshot) -> Element | None:
-    for el in snap.elements:
-        if not (el.clickable and el.visible):
-            continue
-        lbl = _label(el).lower()
-        if lbl in _SAVE_LABELS:
-            return el
-    return None
+    """The element that says "Save". Samsung's Calendar puts that label inside an unlabelled button:
+    the phone presses the button around it, and can still check the label on the live screen."""
+    return next((e for e in snap.elements if e.visible and _label(e).lower() in _SAVE_LABELS
+                 and (e.clickable or e.clickable_ancestor_id)), None)
 
 
 # --- Rung 2: recipe ---------------------------------------------------------------------------
@@ -637,6 +651,38 @@ def _start_run(state: SessionState, event: dict[str, Any]) -> ActionRun:
     )
 
 
+def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """Rungs 1 and 2 for "send <message> to <person> on WhatsApp"; None hands over to the model."""
+    goal = None if run.messaging_off else parse_message_goal(run.goal)
+    if goal is None:
+        return None
+    if first:
+        return _command(run, snap, "intent", [open_picker_step(goal)])
+    if run.executed and run.executed[-1].get("label") == "Send":
+        again = messaging_next(goal, snap)
+        if again is not None and again.step is not None and again.step.label == "Send":
+            return _done(run, "failed", "send_not_confirmed", run.language,
+                         speech=msg("unknown", run.language))
+        return _done(run, "done", "message_sent", run.language,
+                     speech=messaging_sentence("sent", run.language, goal.who, to_self=False))
+    waits = sum(1 for s in run.executed if s["action"] == "wait")
+    move = messaging_next(goal, snap, waits=waits)
+    if move is None and snap.package != goal.package and waits < _EDITOR_WAITS:
+        move = MessagingMove(WireStep(action="wait"), say="finding")  # WhatsApp is still opening
+    if move is None:
+        run.messaging_off = True
+        log.info("action_messaging_miss", step=run.step_count)
+        return None
+
+    def say(code: str) -> str:
+        return messaging_sentence(code, run.language, goal.who, to_self=goal.to_self)
+
+    if move.ask is not None:
+        return _done(run, "ask_user", move.ask, run.language, speech=say(move.ask), chip_list=[])
+    assert move.step is not None
+    return _command(run, snap, "recipe", [move.step], say(move.say) if move.say else None)
+
+
 async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
                          first: bool) -> dict[str, Any]:
     settings = get_settings()
@@ -649,35 +695,42 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                              speech=match.question, chip_list=match.options)
             run.intent_used = True
             run.intent_kind = match.kind
+            run.intent_spec = match.spec
             return _command(run, snap, "intent",
                             [WireStep(action="open_intent", intent=match.spec,
-                                      label=str(match.spec.get("title") or match.kind))],
-                            msg("acting", run.language))
+                                      label=str(match.spec.get("title") or match.kind))])
         plan = recipe_plan_for(run.goal)
+        if plan is None and (sending := _messaging_rung(run, snap, first=True)) is not None:
+            return sending
         app = named_app_for(run.goal) if plan is None else None
         if app is not None and app != snap.package:
-            return _command(run, snap, "intent", [WireStep(action="open_app", package=app)],
-                            msg("acting", run.language))
+            return _command(run, snap, "intent", [WireStep(action="open_app", package=app)])
         if plan is not None:
             run.recipe_plan = plan
             open_step = recipe_open_step(run)
             # Outside the recipe's own app, its labels may match something unrelated (a launcher
             # lists every icon, hidden pages included), so the app is opened first.
             if open_step is not None and not _in_recipe_app(run, snap):
-                return _command(run, snap, "recipe", [open_step], msg("acting", run.language))
+                return _command(run, snap, "recipe", [open_step])
             nxt = recipe_next(run, snap)
             if nxt is not None and nxt[0] == "done":
                 return _done(run, "done", "already_satisfied", run.language)
             if nxt is not None and isinstance(nxt[1], WireStep):
-                return _command(run, snap, "recipe", [nxt[1]], msg("acting", run.language))
+                return _command(run, snap, "recipe", [nxt[1]])
             if open_step is not None:
-                return _command(run, snap, "recipe", [open_step], msg("acting", run.language))
+                return _command(run, snap, "recipe", [open_step])
+    if not first and (move := _messaging_rung(run, snap, first=False)) is not None:
+        return move
     # After an intent opened a prefilled editor: the only step left is Save (confirmed).
     if run.intent_used and not first:
         if run.intent_kind == "SET_TIMER" and run.executed:
             return _done(run, "done", "intent_done", run.language)  # the timer starts itself
         last = run.executed[-1]["action"] if run.executed else ""
         if last == "tap" and run.executed[-1].get("rung") == "intent_save":
+            # "Save" is still there: the editor, or its "save or discard?" question, did not close.
+            if _find_save_button(snap) is not None:
+                return _done(run, "failed", "save_not_confirmed", run.language,
+                             speech=msg("unknown", run.language))
             return _done(run, "done", "intent_saved", run.language)
         save = _find_save_button(snap)
         if save is not None:
@@ -688,16 +741,22 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             run.pending_rung = "intent_save"
             cmd["action_run"] = run.model_dump()
             return cmd
+        # The editor opens with an animation: look again before paying for a model call.
+        waits = sum(1 for s in run.executed if s["action"] == "wait")
+        if waits < _EDITOR_WAITS and len(run.executed) == waits + 1:
+            return _command(run, snap, "intent", [WireStep(action="wait")],
+                            step_sentence({"action": "open_intent", "intent": run.intent_spec},
+                                          run.language))
     # Rung 2: recipe, while it keeps matching the live screen.
     if run.recipe_plan is not None and not first:
         open_step = recipe_open_step(run)
         if open_step is not None and not run.executed and not _in_recipe_app(run, snap):
-            return _command(run, snap, "recipe", [open_step], msg("acting", run.language))
+            return _command(run, snap, "recipe", [open_step])
         nxt = recipe_next(run, snap)
         if nxt is not None and nxt[0] == "done":
             return _done(run, "done", "recipe_complete", run.language)
         if nxt is not None and isinstance(nxt[1], WireStep):
-            return _command(run, snap, "recipe", [nxt[1]], msg("acting", run.language))
+            return _command(run, snap, "recipe", [nxt[1]])
         log.info("action_recipe_miss", step=run.recipe_step)
         run.recipe_plan = None  # fall through to the tree rung for the rest
     if not settings.action_mode_enabled:

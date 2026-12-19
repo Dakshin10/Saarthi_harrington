@@ -5,14 +5,21 @@ import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ActionUi
+import ai.saarthi.action.core.ChatPrivacy
+import ai.saarthi.action.core.ConfirmAnswer
+import ai.saarthi.action.core.ConfirmPrompt
+import ai.saarthi.action.core.ConfirmPrompter
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.Scheduler
+import ai.saarthi.action.core.SnapshotFreshness
 import ai.saarthi.action.core.SnapshotView
 import ai.saarthi.action.core.ViewElement
 import ai.saarthi.action.core.textOrNull
 import ai.saarthi.action.exec.AndroidIntentLauncher
 import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.ModeHost
+import ai.saarthi.screen.RedactedElement
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -87,6 +94,8 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
     private var link: ActionBackendLink? = null
     private var core: ActionRunCore? = null
     private var language = "en"
+    private var lastArgs: Map<String, Any?> = emptyMap()
+    private var lastSpeech = ""
     private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, main)
 
     val running: Boolean
@@ -100,6 +109,8 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         if (goal.isEmpty() || backendUrl.isNullOrBlank() || jwt.isNullOrBlank()) return false
         language = (args["language"] as? String)?.ifBlank { null } ?: host.language
         val visionConsent = args["visionConsent"] == true
+        lastArgs = args
+        lastSpeech = ""
         stop(silent = true)
 
         val ov = ActionOverlay(service, language) { main.post { core?.stop() } }
@@ -114,9 +125,13 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         link = l
         val c = ActionRunCore(
             executor = executor,
-            screen = { host.captureScreen()?.let(::toView) },
+            screen = {
+                host.captureScreen()?.let(::toView)?.also {
+                    if (it.sensitive) log("action_screen_sensitive", mapOf("reason" to (it.sensitiveReason ?: "otp_or_secret")))
+                }
+            },
             link = { l.send(it) },
-            prompter = ov,
+            prompter = SpokenPrompter(ov),
             ui = Ui(),
             launcher = AndroidIntentLauncher(service),
             scheduler = HandlerScheduler(main),
@@ -155,14 +170,40 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         main.postDelayed({ l?.close() }, delayMs)
     }
 
+    /** The user answered a question: the same request runs again with the answer added. */
+    private fun answer(option: String, reasonCode: String?) {
+        val goal = lastArgs["goal"] as? String ?: return
+        // The server's own date and time questions are worded so that the plain sum parses.
+        val full = if (reasonCode == "intent_needs_detail") "$goal $option" else "$goal ($option)"
+        start(lastArgs + ("goal" to full))
+    }
+
     fun steer(text: String) = core?.steer(text)
 
     fun teachBack() = core?.requestTeachBack()
 
+    /** The confirm card, with its question also read aloud. */
+    private inner class SpokenPrompter(private val card: ActionOverlay) : ConfirmPrompter by card {
+        override fun ask(prompt: ConfirmPrompt, answer: (ConfirmAnswer) -> Unit) {
+            card.ask(prompt, answer)
+            val line = prompt.speech.ifBlank { "${OverlayText.get(OverlayText.Key.CONFIRM_TITLE, language)} ${prompt.label}" }
+            lastSpeech = line
+            host.speak(line, language)
+        }
+    }
+
     private inner class Ui : ActionUi {
         override fun acting(caption: String, speech: String) {
             overlay?.showRun(caption)
-            if (speech.isNotBlank()) host.speak(speech)
+            if (speech.isBlank() || speech == lastSpeech) return // the same line twice is noise
+            lastSpeech = speech
+            host.speak(speech, language)
+        }
+
+        override fun waiting() {
+            val line = OverlayText.get(OverlayText.Key.WAIT, language)
+            overlay?.showRun(line)
+            host.speak(line, language)
         }
 
         override fun ripple(x: Float, y: Float) {
@@ -171,24 +212,52 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
 
         override fun done(done: ActDone) {
             overlay?.hideAll()
-            if (done.speechText.isNotBlank()) host.speak(done.speechText)
+            if (done.speechText.isNotBlank()) host.speak(done.speechText, language)
+            offerNext(done)
             // Kept open for a while so "Show me how I did that" can still ask for the replay.
             closeLinkLater(TEACH_BACK_WINDOW_MS)
         }
 
+        /** Buttons for a question, or for the "Want me to show you how?" offer. */
+        private fun offerNext(done: ActDone) {
+            val ov = overlay ?: return
+            if (done.chips.isEmpty()) return
+            val asks = done.outcome == "ask_user"
+            val options = if (asks) done.chips + OverlayText.get(OverlayText.Key.NO, language) else done.chips
+            ov.offer(done.captionText.ifBlank { done.speechText }, options) { i ->
+                when {
+                    asks && i < done.chips.size -> main.post { answer(done.chips[i], done.reasonCode) }
+                    !asks && i == 0 && done.teachBackAvailable -> teachBack()
+                }
+            }
+            main.postDelayed({ if (overlay === ov && !running) ov.dismiss() }, OFFER_MS)
+        }
+
         override fun stopped(speech: String) {
             overlay?.hideAll()
-            host.speak(speech)
+            host.speak(speech, language)
             // Give the STOP message a moment to leave before the link closes.
             closeLinkLater(3_000)
         }
 
         override fun failed(reasonCode: String) {
             overlay?.hideAll()
-            host.speak(FAILED[language] ?: FAILED.getValue("en"))
+            host.speak(FAILED[language] ?: FAILED.getValue("en"), language)
             closeLinkLater(1_000)
             log("action_failed", mapOf("reason" to reasonCode))
         }
+    }
+
+    private fun hideOthers(label: String?, viewId: String?, pkg: String): String? =
+        ChatPrivacy.mask(label, viewId, pkg, lastArgs["goal"] as? String ?: "")
+
+    /**
+     * The tappable parent, found by place: a label inside a button carries that button's bounds. The
+     * captured id is a position in a list that is filtered later, so it can point at a neighbour.
+     */
+    private fun parentOf(e: RedactedElement, all: List<RedactedElement>): String? {
+        if (e.clickable || e.clickableAncestorId == null) return null
+        return all.firstOrNull { it.clickable && SnapshotFreshness.samePlace(it.boundsNorm, e.boundsNorm) }?.id
     }
 
     private fun toView(c: CapturedScreen): SnapshotView = SnapshotView(
@@ -198,12 +267,12 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
             ViewElement(
                 id = e.id,
                 role = e.role,
-                text = e.text,
-                desc = e.contentDesc,
+                text = hideOthers(e.text, e.viewId, c.snapshot.packageName),
+                desc = hideOthers(e.contentDesc, e.viewId, c.snapshot.packageName),
                 clickable = e.clickable,
                 visible = e.visible,
                 boundsNorm = e.boundsNorm,
-                clickableAncestorId = e.clickableAncestorId,
+                clickableAncestorId = parentOf(e, c.snapshot.elements),
                 scrollable = e.scrollable,
                 checked = e.checked,
             )
@@ -241,6 +310,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
     private companion object {
         const val TAG = "SaarthiAction"
         const val TEACH_BACK_WINDOW_MS = 120_000L
+        const val OFFER_MS = 25_000L
         val FAILED = mapOf(
             "en" to "I could not finish this. Shall I guide you instead?",
             "ta" to "இதை என்னால் முடிக்க முடியவில்லை. உங்களுக்கு வழிகாட்டட்டுமா?",

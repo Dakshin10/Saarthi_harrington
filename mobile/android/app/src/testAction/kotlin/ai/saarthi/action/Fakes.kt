@@ -99,6 +99,10 @@ class RecordingUi : ActionUi {
         events += "done:${done.outcome}"
     }
 
+    override fun waiting() {
+        events += "waiting"
+    }
+
     override fun stopped(speech: String) {
         events += "stopped:$speech"
     }

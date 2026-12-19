@@ -62,7 +62,10 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     the rest is re-planned on the next screen. The phone checks every step again.
     """
     from app.agent.action_schemas import ActionRun
+    from app.agent.action_messaging import parse_message_goal
+    from app.agent.action_wording import confirm_question
     from app.agent.nodes.action_agent import _done, msg
+    from app.agent.schemas import ScreenSnapshot
 
     directive = dict(state.directive or {})
     run = ActionRun.model_validate(state.action_run) if state.action_run else None
@@ -112,9 +115,15 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
         directive["type"] = "CONFIRM_ACTION"
         directive["requires_confirm"] = True
         directive["reason"] = confirm_reason
-        what = str(kept[0].get("label") or "").strip()
-        ask = msg("confirm", lang)
-        directive["speech_text"] = f"{what}. {ask}" if what else ask
+        asked = parse_message_goal(run.goal)
+        directive["speech_text"] = confirm_question(
+            kept[0],
+            ScreenSnapshot.model_validate(snap) if snap else None,
+            lang,
+            calendar=run.intent_spec if run.pending_rung == "intent_save" else None,
+            opened=[s.get("label", "") for s in run.executed] + ([asked.label] if asked else []),
+            handed=asked.message if asked and not run.messaging_off else None,
+        )
         directive["caption_text"] = directive["speech_text"]
     return {"directive": directive, "action_run": run.model_dump()}
 

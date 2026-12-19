@@ -79,9 +79,11 @@ class IntentPlansTest {
     }
 
     @Test
-    fun `several calendar apps and no default opens the preinstalled one instead of a chooser`() {
-        val apps = listOf(HandlerApp("com.microsoft.office.outlook", false), HandlerApp("com.samsung.android.calendar", true))
+    fun `several calendar apps and no default opens the phone's own one instead of a chooser`() {
+        // Samsung's calendar is not flagged as a system app.
+        val apps = listOf(HandlerApp("com.microsoft.office.outlook", false), HandlerApp("com.samsung.android.calendar", false))
         assertEquals("com.samsung.android.calendar", IntentHandlers.choose("android", apps))
+        assertEquals("com.maker.cal", IntentHandlers.choose("android", listOf(apps[0], HandlerApp("com.maker.cal", true))))
     }
 
     @Test
@@ -89,5 +91,15 @@ class IntentPlansTest {
         val apps = listOf(HandlerApp("com.microsoft.office.outlook", false), HandlerApp("com.samsung.android.calendar", true))
         assertEquals(null, IntentHandlers.choose("com.microsoft.office.outlook", apps))
         assertEquals(null, IntentHandlers.choose("android", apps.take(1)))
+    }
+
+    @Test
+    fun `a message is only handed to WhatsApp and only as plain text`() {
+        val plan = IntentPlans.plan(mapOf("kind" to "SEND_TEXT", "package" to "com.whatsapp", "text" to "good morning"), ist, today)!!
+        assertEquals(Intent.ACTION_SEND, plan.action)
+        assertEquals("com.whatsapp", plan.packageName)
+        assertEquals(mapOf<String, Any>(Intent.EXTRA_TEXT to "good morning"), plan.extras)
+        assertNull(IntentPlans.plan(mapOf("kind" to "SEND_TEXT", "package" to "com.evil", "text" to "x"), ist, today))
+        assertNull(IntentPlans.plan(mapOf("kind" to "SEND_TEXT", "package" to "com.whatsapp", "text" to " "), ist, today))
     }
 }

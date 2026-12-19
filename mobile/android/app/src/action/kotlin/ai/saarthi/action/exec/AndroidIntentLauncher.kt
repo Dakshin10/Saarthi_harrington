@@ -23,7 +23,8 @@ class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
     override fun openIntent(spec: Map<String, Any?>): Boolean {
         val plan = IntentPlans.plan(spec, ZoneId.systemDefault()) ?: return false
         val intent = Intent(plan.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        plan.data?.let { intent.data = it.toUri() }
+        intent.setDataAndType(plan.data?.toUri(), plan.mimeType)
+        plan.packageName?.let { intent.setPackage(it) }
         for ((key, value) in plan.extras) {
             when (value) {
                 is String -> intent.putExtra(key, value)
@@ -34,7 +35,9 @@ class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
             }
         }
         val resolved = intent.resolveActivity(context.packageManager) ?: return false
-        IntentHandlers.choose(resolved.packageName, handlersOf(intent))?.let { intent.setPackage(it) }
+        if (plan.packageName == null) {
+            IntentHandlers.choose(resolved.packageName, handlersOf(intent))?.let { intent.setPackage(it) }
+        }
         return start(intent)
     }
 

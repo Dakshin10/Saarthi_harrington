@@ -226,8 +226,12 @@ class ActionRun(BaseModel):
     steering: list[str] = Field(default_factory=list)
     recipe_plan: dict[str, Any] | None = None
     recipe_step: int = 0
+    # The WhatsApp message recipe stops for good once it meets a screen it does not know.
+    messaging_off: bool = False
     intent_used: bool = False
     intent_kind: str | None = None
+    # What the intent prefilled, so the Save question can name it.
+    intent_spec: dict[str, Any] | None = None
     llm_calls: int = 0
     rungs: dict[str, int] = Field(default_factory=dict)
     outcome: str | None = None

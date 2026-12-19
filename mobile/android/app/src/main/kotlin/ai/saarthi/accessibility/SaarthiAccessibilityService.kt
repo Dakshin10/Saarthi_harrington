@@ -436,9 +436,9 @@ class SaarthiAccessibilityService : AccessibilityService() {
     private val modeHost = object : ai.saarthi.mode.ModeHost {
         override val service: AccessibilityService get() = this@SaarthiAccessibilityService
         override val language: String get() = this@SaarthiAccessibilityService.language
-        override fun speak(text: String) {
+        override fun speak(text: String, language: String) {
             if (::ttsSpeaker.isInitialized && text.isNotBlank()) {
-                ttsSpeaker.speak(text, GuidedStrings.localeFor(this@SaarthiAccessibilityService.language))
+                ttsSpeaker.speak(text, GuidedStrings.localeFor(language))
             }
         }
         override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
@@ -466,20 +466,24 @@ class SaarthiAccessibilityService : AccessibilityService() {
         if (cachedSafeTopPx < 0f || cachedNavHeightPx < 0f) refreshCachedInsets()
         val rawNodes = mutableListOf<ScreenNormalizer.RawNode>()
         val rects = mutableListOf<RectF>()
-        collectNodes(
-            node = root,
-            screenW = screenW,
-            screenH = screenH,
-            safeTop = cachedSafeTopPx.coerceAtLeast(0f),
-            safeBottom = screenH - cachedNavHeightPx.coerceAtLeast(0f),
-            clickableAncestorRect = null,
-            clickableAncestorId = null,
-            outNodes = rawNodes,
-            outRects = rects,
-            offscreenNodes = mutableListOf(),
-            offscreenRects = mutableListOf(),
-        )
         val pkg = root.packageName?.toString() ?: return null
+        // All of the app's windows: a small suggestion popup is a window of its own, and reading only
+        // the top one would hide the page under it. Android leaves out windows that cannot be touched.
+        for (window in roots.filter { it.packageName?.toString() == pkg }) {
+            collectNodes(
+                node = window,
+                screenW = screenW,
+                screenH = screenH,
+                safeTop = cachedSafeTopPx.coerceAtLeast(0f),
+                safeBottom = screenH - cachedNavHeightPx.coerceAtLeast(0f),
+                clickableAncestorRect = null,
+                clickableAncestorId = null,
+                outNodes = rawNodes,
+                outRects = rects,
+                offscreenNodes = mutableListOf(),
+                offscreenRects = mutableListOf(),
+            )
+        }
         val local = SensitiveScreenDetector.evaluate(pkg, rawNodes)
         val redacted = ScreenNormalizer.normalizeAndRedact(
             snapshotId = "act_${SystemClock.uptimeMillis()}",

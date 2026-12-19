@@ -32,6 +32,9 @@ interface ActionUi {
 
     fun done(done: ActDone)
 
+    /** The server is taking a while: the user must not be left in silence. */
+    fun waiting()
+
     fun stopped(speech: String)
 
     fun failed(reasonCode: String)
@@ -322,7 +325,10 @@ class ActionRunCore(
         log("action_confirm_shown", mapOf("reason" to reason))
         timers += scheduler.post(CONFIRM_TIMEOUT_MS) { onAnswer(ConfirmAnswer.TIMEOUT) }
         try {
-            prompter.ask(ConfirmPrompt(cmd.commandId, label, cmd.speechText, reason), onAnswer)
+            // Only the server's confirm message carries a question; a step the phone itself stopped
+            // carries a progress sentence, which must not be shown as one.
+            val question = if (cmd.requiresConfirm) cmd.speechText else ""
+            prompter.ask(ConfirmPrompt(cmd.commandId, label, question, reason), onAnswer)
         } catch (_: RuntimeException) {
             onAnswer(ConfirmAnswer.DENIED) // a card that cannot be shown is a "no"
         }
@@ -330,7 +336,8 @@ class ActionRunCore(
 
     private fun execute(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView) {
         state = State.EXECUTING
-        ui.acting(cmd.captionText, cmd.speechText)
+        // After a "yes" the caption is the question that was just answered: not shown again.
+        if (cmd.commandId in confirmed) ui.acting("", "") else ui.acting(cmd.captionText, cmd.speechText)
         runStep(cmd, steps, planned, 0, epoch)
     }
 
@@ -493,6 +500,9 @@ class ActionRunCore(
     private fun armServerTimeout() {
         sentAtMs = scheduler.nowMs()
         val myEpoch = epoch
+        timers += scheduler.post(WAITING_MS) {
+            if (myEpoch == epoch && state == State.AWAITING_SERVER) ui.waiting()
+        }
         timers += scheduler.post(SERVER_TIMEOUT_MS) {
             if (myEpoch == epoch && state == State.AWAITING_SERVER) {
                 fail("server_timeout")
@@ -521,6 +531,7 @@ class ActionRunCore(
         const val STEP_GAP_MS = 350L
         const val SETTLE_MS = 700L
         const val SERVER_TIMEOUT_MS = 30_000L
+        const val WAITING_MS = 3_500L
         private const val PREPARE_POLL_MS = 200L
         private const val PREPARE_TIMEOUT_MS = 4_000L
         private const val MAX_REMEMBERED = 32

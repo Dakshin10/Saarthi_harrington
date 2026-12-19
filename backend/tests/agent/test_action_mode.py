@@ -362,7 +362,7 @@ async def test_tree_rung_chunk_and_confirm_before_send(monkeypatch: pytest.Monke
         "action": "type_text", "element_id": "e0", "text": "good morning", "reason": "type",
         "then": [{"action": "tap", "element_id": "e1", "risk": "medium"}],
     })
-    st = await start(new_state(), "send good morning to Ravi on WhatsApp", CHAT)
+    st = await start(new_state(), "wish Ravi good morning on WhatsApp", CHAT)
     d = st.directive or {}
     # Typing is allowed; Send needs a yes, so the chunk is cut before it.
     assert d["type"] == "ACT_STEP" and [s["action"] for s in d["steps"]] == ["type_text"]
@@ -374,7 +374,7 @@ async def test_send_alone_becomes_confirm_action(monkeypatch: pytest.MonkeyPatch
     st = await start(new_state(language="ta"), "send good morning to Ravi", CHAT)
     d = st.directive or {}
     assert d["type"] == "CONFIRM_ACTION" and d["reason"] == "irreversible_label"
-    assert d["speech_text"].startswith("Send.") and "செய்யட்டுமா" in d["speech_text"]
+    assert d["speech_text"] == "“Send” அழுத்தட்டுமா?"  # no name or message is readable here
 
 
 async def test_call_button_is_never_pressed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -456,7 +456,7 @@ async def test_vision_rung_only_with_consent_and_sparse_tree(
 
 async def test_named_app_is_opened_first_without_a_model_call(no_model: list[str]) -> None:
     # On the phone the launcher listed no WhatsApp icon and the model tapped a widget instead.
-    st = await start(new_state(), "Send good morning to Ravi on WhatsApp", LAUNCHER_PAGE)
+    st = await start(new_state(), "Open WhatsApp and show my chats", LAUNCHER_PAGE)
     step = (st.directive or {})["steps"][0]
     assert (step["action"], step["package"]) == ("open_app", "com.whatsapp")
     assert no_model == []
@@ -473,7 +473,7 @@ async def test_named_app_already_open_goes_straight_to_the_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     scripted(monkeypatch, {"action": "tap", "element_id": "e3", "say": "ok"})
-    st = await start(new_state(), "Send good morning to Ravi on WhatsApp", CHAT)
+    st = await start(new_state(), "Open WhatsApp and show my chats", CHAT)
     assert (st.directive or {})["steps"][0]["action"] == "tap"
 
 
@@ -678,3 +678,78 @@ async def test_recipe_toggle_pairs_switch_on_the_labels_row(no_model: list[str])
     st = await start(new_state(), "turn on wifi", conn)
     step = (st.directive or {})["steps"][0]
     assert step["element_id"] == "e3"  # the Wi-Fi row's switch, not Bluetooth's
+
+
+# --- wording: step sentences and confirm questions --------------------------------------------
+
+
+def _bar(el_id: str, text: str | None, desc: str | None = None) -> Element:
+    return Element(id=el_id, role=ElementRole.text, text=text, desc=desc, clickable=True,
+                   visible=True, region=ScreenRegion.top_center, bounds_norm=[0.1, 0.04, 0.8, 0.09])
+
+
+CHAT_READY = screen(
+    "wa_chat_ready", "com.whatsapp",
+    _bar("e0", None, "Back"),
+    _bar("e1", "Send to…"),
+    el("e2", "Ravi", role=ElementRole.text).model_copy(
+        update={"bounds_norm": [0.1, 0.9, 0.5, 0.97]}),
+    el("e3", "Good morning", role=ElementRole.edit_text).model_copy(
+        update={"bounds_norm": [0.1, 0.9, 0.8, 0.95]}),
+    el("e4", "Send", role=ElementRole.image_button),
+)
+
+
+async def test_send_question_names_the_message_the_person_and_the_app(
+    no_model: list[str],
+) -> None:
+    st = await start(new_state(), "Send good morning to Ravi on WhatsApp", LAUNCHER_PAGE)
+    assert (st.directive or {})["steps"][0]["intent"]["kind"] == "SEND_TEXT"
+    st = await result(st, CHAT_READY)
+    d = st.directive or {}
+    assert d["type"] == "CONFIRM_ACTION"
+    assert d["speech_text"] == "Send “Good morning” to Ravi on WhatsApp?"
+    chat = screen("wa_chat", "com.whatsapp", _bar("e0", "Ravi"),
+                  el("e1", "Message", role=ElementRole.edit_text))
+    for after, expected in ((chat, ("done", "message_sent")),
+                            (CHAT_READY, ("failed", "send_not_confirmed"))):
+        d = (await result(st, after, confirm="approved")).directive or {}
+        assert (d["outcome"], d["reason_code"]) == expected
+
+
+async def test_save_question_names_the_event_and_day(no_model: list[str]) -> None:
+    editor = screen("cal", "com.samsung.android.calendar", el("e0", "Save"))
+    st = await start(new_state(), "Add Mother's birthday on 14 March at 9 am", LAUNCHER_PAGE)
+    assert (st.directive or {})["speech_text"] == "Opening your calendar."
+    st = await result(st, LAUNCHER_PAGE)  # the editor is still opening: look again, no model call
+    assert (st.directive or {})["steps"][0]["action"] == "wait"
+    st = await result(st, editor)
+    d = st.directive or {}
+    assert d["type"] == "CONFIRM_ACTION"
+    assert d["speech_text"] == "Save “Mother's birthday” on 14 March 2027, 9 am?"
+    assert no_model == []
+
+
+async def test_saved_is_only_said_when_the_editor_has_closed(no_model: list[str]) -> None:
+    goal = "Add Mother's birthday on 14 March at 9 am"
+    # Samsung: the word is inside an unlabelled button. The step must carry the word, because an
+    # unlabelled button can only be found again by its position.
+    word = el("e2", "Save").model_copy(update={"clickable": False, "clickable_ancestor_id": "e1"})
+    editor = screen("cal", "com.samsung.android.calendar", el("e1", None), word)
+    st = await result(await start(new_state(), goal, LAUNCHER_PAGE), editor)
+    step = (st.directive or {})["steps"][0]
+    assert (step["element_id"], step["label"]) == ("e2", "Save")
+    discard = screen("cal_q", "com.samsung.android.calendar",
+                     el("e0", "Cancel"), el("e1", "Discard"), el("e2", "Save"))
+    month = screen("cal_m", "com.samsung.android.calendar", el("e0", "March"))
+    for after, expected in ((discard, ("failed", "save_not_confirmed")),
+                            (month, ("done", "intent_saved"))):
+        d = (await result(st, after, confirm="approved")).directive or {}
+        assert (d["outcome"], d["reason_code"]) == expected
+
+
+async def test_steps_without_a_model_are_described_in_the_users_language(
+    no_model: list[str],
+) -> None:
+    st = await start(new_state(language="hi"), "turn on wifi", LAUNCHER_PAGE)
+    assert (st.directive or {})["speech_text"] == "सेटिंग्स खोल रहा हूँ।"

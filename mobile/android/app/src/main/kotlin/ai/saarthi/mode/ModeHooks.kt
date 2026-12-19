@@ -42,7 +42,8 @@ interface ModeHost {
     /** Current spoken language code ("en", "ta", "hi", "kn", "te", "ml", "ta_mixed"). */
     val language: String
 
-    fun speak(text: String)
+    /** Speaks in [language] (the run's own language can differ from the service's). */
+    fun speak(text: String, language: String = this.language)
 
     /** A redacted snapshot of the current screen, built like the guide's own, or null if unreadable. */
     fun captureScreen(): CapturedScreen?
