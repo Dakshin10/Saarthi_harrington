@@ -12,6 +12,8 @@ import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 
+import 'support/type_box.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const hostChannel = MethodChannel('ai.saarthi/host');
@@ -47,8 +49,9 @@ void main() {
       const MaterialApp(home: MainScreen(accessibilityEnabled: true, familyPolling: false)),
     );
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'WhatsApp font size');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     final startCall = calls.lastWhere((c) => c.method == 'startGuidance');
@@ -74,8 +77,9 @@ void main() {
       ),
     );
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'How do I brew coffee?');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Font size'), findsNothing);
@@ -130,8 +134,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'Instagram private account');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     expect(find.text('Instagram settings திறக்கலாமா?'), findsOneWidget);
@@ -279,8 +284,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'Turn on captions in YouTube');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     final startCalls = calls.where((c) => c.method == 'startGuidance').toList();
@@ -312,8 +318,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'WhatsApp font size');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     final startCalls = calls.where((c) => c.method == 'startGuidance').toList();
@@ -370,8 +377,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'show me again');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     final cmd = calls.where((c) => c.method == 'handleVoiceCommand').toList();
@@ -403,8 +411,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'please increase the WhatsApp font size');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     expect(calls.where((c) => c.method == 'handleVoiceCommand'), isEmpty);
@@ -432,8 +441,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'Is WhatsApp safe?');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
@@ -472,8 +482,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'Turn off Wi-Fi');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
 
     final startCalls = calls.where((c) => c.method == 'startGuidance').toList();

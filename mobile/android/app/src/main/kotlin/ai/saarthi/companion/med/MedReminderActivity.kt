@@ -1,11 +1,14 @@
 package ai.saarthi.companion.med
 
 import ai.saarthi.companion.TemplateLines
+import ai.saarthi.overlay.FlowerArt
+import ai.saarthi.overlay.GlassSurfaces
+import ai.saarthi.overlay.SaarthiFlowerView
+import ai.saarthi.overlay.SaarthiFonts
+import ai.saarthi.overlay.SaarthiTokens
 import ai.saarthi.voice.TtsSpeaker
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -34,6 +37,7 @@ class MedReminderActivity : Activity() {
     private var speaker: TtsSpeaker? = null
     private lateinit var lines: TemplateLines
     private lateinit var lang: String
+    private val colors = SaarthiTokens.LIGHT
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,14 +111,16 @@ class MedReminderActivity : Activity() {
     private fun layout(label: String, time: String): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.WHITE)
+        background = GlassSurfaces.backdrop()
         val pad = dp(24)
         setPadding(pad, pad, pad, pad)
-        addView(text(lines.text("med.card.title", lang), 26f, Color.DKGRAY, bold = false))
-        addView(text(label, 40f, Color.BLACK, bold = true))
-        addView(text(lines.text("med.card.time", lang, mapOf("time" to time)), 24f, Color.DKGRAY, bold = false))
-        addView(button(lines.text("med.card.taken", lang), Color.rgb(0x1B, 0x5E, 0x20)) { answer(taken = true) })
-        addView(button(lines.text("med.card.later", lang), Color.rgb(0x42, 0x42, 0x42)) { answer(taken = false) })
+        val flower = SaarthiFlowerView(context).apply { setMood(FlowerArt.Mood.ASKING) }
+        addView(flower, LinearLayout.LayoutParams(dp(FLOWER_VIEW_DP), dp(FLOWER_VIEW_DP)))
+        addView(text(lines.text("med.card.title", lang), 26f, colors.inkMuted, bold = false))
+        addView(text(label, 40f, colors.ink, bold = true))
+        addView(text(lines.text("med.card.time", lang, mapOf("time" to time)), 24f, colors.inkMuted, bold = false))
+        addView(button(lines.text("med.card.taken", lang), primary = true) { answer(taken = true) })
+        addView(button(lines.text("med.card.later", lang), primary = false) { answer(taken = false) })
     }
 
     private fun text(value: String, sp: Float, color: Int, bold: Boolean) = TextView(this).apply {
@@ -122,16 +128,19 @@ class MedReminderActivity : Activity() {
         setTextColor(color)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
         gravity = Gravity.CENTER
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        SaarthiFonts.apply(this, bold)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = dp(16) }
     }
 
-    private fun button(value: String, color: Int, onTap: () -> Unit) = Button(this).apply {
+    private fun button(value: String, primary: Boolean, onTap: () -> Unit) = Button(this).apply {
         text = value
         isAllCaps = false
-        setTextColor(Color.WHITE)
-        setBackgroundColor(color)
+        setTextColor(if (primary) colors.onPrimary else colors.ink)
+        val density = resources.displayMetrics.density
+        background = if (primary) GlassSurfaces.button(density, 48f) else GlassSurfaces.plainButton(density, 48f)
+        stateListAnimator = null
+        SaarthiFonts.apply(this, bold = true)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
         minHeight = dp(96)
         setOnClickListener {
@@ -160,6 +169,9 @@ class MedReminderActivity : Activity() {
         const val EXTRA_DOSE_ID = "dose_id"
         const val EXTRA_SPEAK = "speak"
         private const val CLOSE_AFTER_SPEECH_MS = 2_500L
+
+        /** The flower is about half of this; the rest is room for its light. */
+        private const val FLOWER_VIEW_DP = 200
         private val io = Executors.newSingleThreadExecutor()
 
         @Volatile private var current: WeakReference<MedReminderActivity>? = null

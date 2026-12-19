@@ -2,19 +2,20 @@ import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
 import 'saarthi_fonts.dart';
+import 'saarthi_glass.dart';
 
 /// Legacy colour names kept as aliases onto the light palette so older screens keep compiling.
 /// New code uses `SaarthiPalette.of(context)` (light/dark aware). See docs/DESIGN_SYSTEM.md.
 class SaarthiColors {
-  static const creamBg = Color(0xFFFDF6EE); // = SaarthiPalette.light.bg
-  static const cardWarm = Color(0xFFFFFDFA); // = surface
-  static const peachSoft = Color(0xFFFBEADB); // = card
-  static const peachBorder = Color(0xFFF0DFCF); // = divider (decorative only)
-  static const terracotta = Color(0xFFB3562B); // = primary
-  static const amberGlow = Color(0xFF9A4A1C); // = accentInk (white text on it ≥ 4.5:1)
-  static const highlightGold = Color(0xFFF2A93B); // = accent (never text)
-  static const inkDark = Color(0xFF4A2410); // = ink
-  static const inkMuted = Color(0xFF6B4A36); // = inkMuted
+  static const creamBg = Color(0xFFFAF1EB); // = SaarthiPalette.light.bg
+  static const cardWarm = Color(0xFFFFFAF6); // = surface
+  static const peachSoft = Color(0xFFFBE8DC); // = card
+  static const peachBorder = Color(0xFFF2DFD4); // = divider (decorative only)
+  static const terracotta = Color(0xFFB04E26); // = primary
+  static const amberGlow = Color(0xFF96441C); // = accentInk (white text on it ≥ 4.5:1)
+  static const highlightGold = Color(0xFFF2A356); // = accent (never text)
+  static const inkDark = Color(0xFF4A1B10); // = ink
+  static const inkMuted = Color(0xFF6B473B); // = inkMuted
 }
 
 class SaarthiTheme {
@@ -63,7 +64,8 @@ class SaarthiTheme {
       scaffoldBackgroundColor: p.bg,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       appBarTheme: AppBarTheme(
-        backgroundColor: p.bg,
+        // The page background (SaarthiScaffold) shows through.
+        backgroundColor: Colors.transparent,
         foregroundColor: p.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -125,6 +127,13 @@ class SaarthiTheme {
         backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(SaarthiRadius.card)),
+        titleTextStyle: TextStyle(
+          fontFamily: SaarthiFonts.latin,
+          fontFamilyFallback: SaarthiFonts.fallback,
+          fontSize: SaarthiType.title,
+          fontWeight: SaarthiType.bold,
+          color: p.ink,
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -133,14 +142,16 @@ class SaarthiTheme {
           minimumSize: minButton,
           shape: buttonShape,
           textStyle: buttonText,
-        ),
+        ).copyWith(backgroundBuilder: gradientButtonBackground),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.primary,
-          backgroundColor: p.card,
+          backgroundColor: p.surface,
           minimumSize: minButton,
-          side: BorderSide(color: p.outline, width: 1.5),
+          side: BorderSide(color: p.outline.withValues(alpha: 0.55)),
+          elevation: 2,
+          shadowColor: p.ink.withValues(alpha: 0.25),
           shape: buttonShape,
           textStyle: buttonText,
         ),
@@ -151,6 +162,12 @@ class SaarthiTheme {
           minimumSize: const Size(SaarthiSize.minTarget, SaarthiSize.minTarget),
           textStyle: buttonText,
         ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: p.primary,
+        foregroundColor: p.onPrimary,
+        shape: const StadiumBorder(),
+        extendedTextStyle: buttonText,
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(

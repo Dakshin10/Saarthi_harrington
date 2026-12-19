@@ -432,6 +432,8 @@ class StepCardView(
         const val PRIMARY_CTA_MIN_HEIGHT_DP = 56f
         const val CAPTION_TEXT_SIZE_SP = 18f
         const val CAPTION_MAX_LINES = 4
+        private const val CARD_RADIUS_DP = 28f
+        private const val BUTTON_RADIUS_DP = 28f
     }
 
     private val density = resources.displayMetrics.density
@@ -499,7 +501,7 @@ class StepCardView(
         }
         background = GradientDrawable().apply {
             setColor(oc.tonalBg)
-            cornerRadius = 12f * density
+            cornerRadius = 24f * density
         }
         setOnClickListener { onFlipPosition?.invoke() }
     }
@@ -556,7 +558,7 @@ class StepCardView(
         }
     }
 
-    private val orbRepeatButton: TextView
+    private val orbRepeatButton: View
     private val backButton: Button
     private val nextButton: Button
     private val stopButton: Button
@@ -608,11 +610,7 @@ class StepCardView(
         setPadding(hPad, vPad, hPad, vPad)
         elevation = 14f * density
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        background = GradientDrawable().apply {
-            setColor(oc.cardBg)
-            cornerRadius = 20f * density
-            setStroke((1.5f * density).toInt(), oc.cardBorder)
-        }
+        background = GlassSurfaces.pane(density, CARD_RADIUS_DP)
 
         captionLabel.setPadding(0, 0, 0, (6 * density).toInt())
         addView(captionLabel)
@@ -632,23 +630,15 @@ class StepCardView(
         }
 
         val orbSize = (MIN_TOUCH_TARGET_DP * density).toInt()
-        orbRepeatButton = TextView(context).apply {
-            text = "✦"
+        orbRepeatButton = android.widget.FrameLayout(context).apply {
             contentDescription = "Repeat instruction"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-            setTextColor(SaarthiOverlayTheme.WHITE)
-            gravity = Gravity.CENTER
+            addView(SaarthiFlowerView(context, flowerShare = 0.8f, aura = false))
             layoutParams = LayoutParams(orbSize, orbSize).apply {
                 marginEnd = (8 * density).toInt()
             }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    SaarthiOverlayTheme.ORB_GRADIENT_START,
-                    SaarthiOverlayTheme.ORB_GRADIENT_END,
-                ),
-            ).apply {
+            background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
+                setColor(SaarthiOverlayTheme.WHITE)
                 setStroke((1.5f * density).toInt(), SaarthiOverlayTheme.HIGHLIGHT_GOLD)
             }
             setOnClickListener { onRepeat() }
@@ -775,10 +765,15 @@ class StepCardView(
         }.apply {
             marginStart = startMarginPx
         }
-        background = GradientDrawable().apply {
-            setColor(bgColor)
-            cornerRadius = 14f * density
+        background = if (bgColor == oc.primaryBg) {
+            GlassSurfaces.button(density, BUTTON_RADIUS_DP)
+        } else {
+            GradientDrawable().apply {
+                setColor(bgColor)
+                cornerRadius = BUTTON_RADIUS_DP * density
+            }
         }
+        stateListAnimator = null
         setOnClickListener { onClick() }
     }
 

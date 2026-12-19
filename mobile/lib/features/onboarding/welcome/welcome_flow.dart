@@ -7,10 +7,11 @@ import '../../../companion/family/setup_report.dart' show kVoiceTestDoneKey;
 import '../../../core/app_language.dart';
 import '../../../core/conversation_language.dart';
 import '../../../core/design_tokens.dart';
+import '../../../core/saarthi_flower.dart';
+import '../../../core/saarthi_glass.dart';
 import '../../../core/saarthi_ui.dart';
 import '../../../core/settings_store.dart';
 import '../../../core/user_profile.dart';
-import 'saarthi_bloom.dart';
 import 'welcome_copy.dart';
 import 'welcome_machine.dart';
 import 'welcome_steps.dart';
@@ -360,8 +361,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Scaffold(body: SizedBox.shrink());
-    final p = SaarthiPalette.of(context);
+    if (_loading) return const SaarthiScaffold(body: SizedBox.shrink());
     final lang = _display;
     final compact = MediaQuery.sizeOf(context).height < 720;
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -370,8 +370,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _go(WelcomeMachine.back(_s));
       },
-      child: Scaffold(
-        backgroundColor: p.bg,
+      child: SaarthiScaffold(
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -457,11 +456,15 @@ class _WelcomeFlowState extends State<WelcomeFlow> with WidgetsBindingObserver {
     if (_s.stage == WelcomeStage.language) {
       return SaarthiBloom(key: const ValueKey('bloom_small'), size: compact ? 84 : 104, assemble: false);
     }
-    return SaarthiBloom(
-      key: const ValueKey('bloom_alive'),
-      size: compact ? 120 : 168,
-      mood: mood,
-      semanticLabel: label,
+    return Padding(
+      // Room for the rings around the flower.
+      padding: const EdgeInsets.symmetric(vertical: SaarthiSpace.xl),
+      child: SaarthiBloom(
+        key: const ValueKey('bloom_alive'),
+        size: compact ? 104 : 148,
+        mood: mood,
+        semanticLabel: label,
+      ),
     );
   }
 

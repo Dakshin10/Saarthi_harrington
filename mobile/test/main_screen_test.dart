@@ -16,7 +16,6 @@ import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/core/conversation_language.dart';
 import 'package:saarthi/core/design_tokens.dart';
-import 'package:saarthi/core/saarthi_ui.dart';
 import 'package:saarthi/core/settings_store.dart';
 import 'package:saarthi/core/user_profile.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
@@ -24,6 +23,8 @@ import 'package:saarthi/features/main/main_header_widgets.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/voice_session/voice_session_screen.dart';
 import 'package:saarthi/main.dart';
+
+import 'support/type_box.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -112,6 +113,9 @@ void main() {
 
     expect(find.byKey(const Key('primary_action')), findsOneWidget);
     expect(find.text('Talk to Saarthi'), findsOneWidget);
+    expect(find.byKey(const Key('main_mic_btn')), findsOneWidget);
+    expect(find.byKey(const Key('main_type_field')), findsNothing);
+    await openMainTypeField(tester);
     expect(find.byKey(const Key('main_type_field')), findsOneWidget);
     expect(find.byKey(const Key('main_suggestion_chips')), findsNothing);
     expect(find.byKey(const Key('main_medicines_card')), findsOneWidget);
@@ -152,6 +156,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byKey(const Key('main_type_field')), 'WhatsApp font size');
     await tester.tap(find.byKey(const Key('main_send_btn')));
     await tester.pump();
@@ -257,7 +262,7 @@ void main() {
     expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
   });
 
-  testWidgets('Top greeting includes user name when saved and LandscapeFooter is flush at bottom with spacing',
+  testWidgets('Top greeting includes user name when saved; the mic and keyboard stay at the bottom',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -279,12 +284,13 @@ void main() {
     expect(find.byKey(const Key('main_greeting')), findsOneWidget);
     expect(find.text('Good morning, Lakshmi!'), findsOneWidget);
 
-    expect(find.byType(LandscapeFooter), findsOneWidget);
-    final footerBottom = tester.getBottomLeft(find.byType(LandscapeFooter)).dy;
-    final footerTop = tester.getTopLeft(find.byType(LandscapeFooter)).dy;
+    final mic = tester.getRect(find.byKey(const Key('main_mic_btn')));
+    final keyboard = tester.getRect(find.byKey(const Key('main_keyboard_btn')));
     final cardsBottom = tester.getBottomLeft(find.byKey(const Key('main_medicines_card'))).dy;
-    expect(footerBottom, 844.0);
-    expect(footerTop - cardsBottom, greaterThanOrEqualTo(24.0));
+    expect(mic.bottom, greaterThan(844 - 24));
+    expect(mic.left, lessThan(32));
+    expect(keyboard.right, greaterThan(390 - 32));
+    expect(mic.top, greaterThan(cardsBottom));
 
     await tester.pumpWidget(
       MaterialApp(

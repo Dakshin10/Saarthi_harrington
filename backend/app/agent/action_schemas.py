@@ -104,6 +104,18 @@ class WireStep(BaseModel):
     label: str | None = None
 
 
+class ConfirmDetails(BaseModel):
+    """What the confirm card shows besides the question, so the user can check every part."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["send", "save", "press"]
+    app: str | None = None
+    to: str | None = None
+    body: str | None = None
+    when: str | None = None
+
+
 class ActStepMsg(BaseModel):
     """`action_step` (run now) or `confirm_action` (ask the user first, fail closed)."""
 
@@ -118,6 +130,7 @@ class ActStepMsg(BaseModel):
     steps: list[WireStep] = Field(min_length=1, max_length=MAX_CHUNK_STEPS)
     requires_confirm: bool = False
     reason: str | None = None
+    details: ConfirmDetails | None = None
     speech_text: str
     caption_text: str
 

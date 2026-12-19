@@ -7,23 +7,21 @@ import org.junit.Test
 class ElderOverlayUxAuditTest {
 
     @Test
-    fun overlayTheme_primaryAndOrbForegroundsMeetWcagContrast() {
+    fun overlayTheme_primaryAndButtonForegroundsMeetWcagContrast() {
         val terracottaRatio = SaarthiOverlayTheme.contrastRatio(
             SaarthiOverlayTheme.WHITE,
             SaarthiOverlayTheme.TERRACOTTA,
         )
         assertTrue("Terracotta white contrast=$terracottaRatio", terracottaRatio >= 4.5)
 
-        val orbStartRatio = SaarthiOverlayTheme.contrastRatio(
-            SaarthiOverlayTheme.WHITE,
-            SaarthiOverlayTheme.ORB_GRADIENT_START,
-        )
-        val orbEndRatio = SaarthiOverlayTheme.contrastRatio(
-            SaarthiOverlayTheme.WHITE,
-            SaarthiOverlayTheme.ORB_GRADIENT_END,
-        )
-        assertTrue("Orb start contrast=$orbStartRatio", orbStartRatio >= 4.5)
-        assertTrue("Orb end contrast=$orbEndRatio", orbEndRatio >= 4.5)
+        for (shade in GlassSurfaces.BUTTON) {
+            val ratio = SaarthiOverlayTheme.contrastRatio(SaarthiOverlayTheme.WHITE, shade)
+            assertTrue("Button contrast=$ratio", ratio >= 4.5)
+        }
+        for (shade in GlassSurfaces.SHEET + GlassSurfaces.PANE) {
+            val ratio = SaarthiOverlayTheme.contrastRatio(SaarthiTokens.LIGHT.inkMuted, shade)
+            assertTrue("Muted text contrast=$ratio", ratio >= 4.5)
+        }
 
         val captionRatio = SaarthiOverlayTheme.contrastRatio(
             SaarthiOverlayTheme.INK_DARK,

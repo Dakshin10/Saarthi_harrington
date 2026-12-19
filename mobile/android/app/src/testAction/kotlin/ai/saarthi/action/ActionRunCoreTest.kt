@@ -2,6 +2,7 @@ package ai.saarthi.action
 
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ConfirmAnswer
+import ai.saarthi.action.core.ConfirmDetails
 import ai.saarthi.action.core.Outcome
 import ai.saarthi.action.core.SnapshotView
 import org.json.JSONArray
@@ -443,5 +444,57 @@ class ActionRunCoreTest {
         sched.drain()
         assertTrue(exec.calls.isEmpty())
         assertTrue(sent.none { it.getString("type") == "action_result" })
+    }
+
+    @Test
+    fun confirmDetailsReachTheCard() {
+        val snap = startRun()
+        val details = JSONObject().put("kind", "send").put("app", "WhatsApp").put("to", "Ravi")
+            .put("body", "good morning").put("when", JSONObject.NULL)
+        core.onServerMessage(command(snap, tap("e1"), confirm = true).put("details", details))
+        sched.drain()
+        val shown = prompter.asked.single().details!!
+        assertEquals(ConfirmDetails.Kind.SEND, shown.kind)
+        assertEquals("good morning", shown.body)
+        assertEquals(null, shown.time)
+    }
+
+    @Test
+    fun unknownConfirmDetailsFallBackToTheSpokenQuestion() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, tap("e1"), confirm = true).put("details", JSONObject().put("kind", "other")))
+        sched.drain()
+        assertEquals(null, prompter.asked.single().details)
+    }
+
+    @Test
+    fun theUiHearsOnlyAYes() {
+        val snap = startRun()
+        prompter.answer = ConfirmAnswer.APPROVED
+        core.onServerMessage(command(snap, tap("e1"), confirm = true))
+        sched.drain()
+        assertTrue("confirmed" in ui.events)
+    }
+
+    @Test
+    fun aNoIsNotShownAsConfirmed() {
+        val snap = startRun()
+        prompter.answer = ConfirmAnswer.DENIED
+        core.onServerMessage(command(snap, tap("e1"), confirm = true))
+        sched.drain()
+        assertFalse("confirmed" in ui.events)
+    }
+
+    @Test
+    fun abandonEndsTheRunWithoutAWord() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, tap("e1"), confirm = true))
+        val before = ui.events.toList()
+        core.abandon()
+        assertEquals("STOP", sent.last().getString("command"))
+        prompter.last!!(ConfirmAnswer.APPROVED)
+        sched.advance(ActionRunCore.SERVER_TIMEOUT_MS + 1)
+        assertTrue(exec.calls.isEmpty())
+        assertEquals(before, ui.events)
     }
 }

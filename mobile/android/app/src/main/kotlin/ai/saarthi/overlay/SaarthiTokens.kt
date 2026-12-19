@@ -30,11 +30,11 @@ object SaarthiTokens {
     }
 
     val LIGHT = Palette(
-        bg = 0xFFFDF6EE.toInt(), surface = 0xFFFFFDFA.toInt(), card = 0xFFFBEADB.toInt(),
-        ink = 0xFF4A2410.toInt(), inkMuted = 0xFF6B4A36.toInt(), primary = 0xFFB3562B.toInt(),
-        onPrimary = 0xFFFFFFFF.toInt(), accent = 0xFFF2A93B.toInt(), accentInk = 0xFF9A4A1C.toInt(),
-        success = 0xFF2F6B2A.toInt(), successBg = 0xFFEAF3E1.toInt(), danger = 0xFF9E2A1C.toInt(),
-        outline = 0xFF9A7A66.toInt(), divider = 0xFFF0DFCF.toInt(),
+        bg = 0xFFFAF1EB.toInt(), surface = 0xFFFFFAF6.toInt(), card = 0xFFFBE8DC.toInt(),
+        ink = 0xFF4A1B10.toInt(), inkMuted = 0xFF6B473B.toInt(), primary = 0xFFB04E26.toInt(),
+        onPrimary = 0xFFFFFFFF.toInt(), accent = 0xFFF2A356.toInt(), accentInk = 0xFF96441C.toInt(),
+        success = 0xFF3F6429.toInt(), successBg = 0xFFE9EDD9.toInt(), danger = 0xFFA82A17.toInt(),
+        outline = 0xFF99776A.toInt(), divider = 0xFFF2DFD4.toInt(),
     )
 
     val DARK = Palette(

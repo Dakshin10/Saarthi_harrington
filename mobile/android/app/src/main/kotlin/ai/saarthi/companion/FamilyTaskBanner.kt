@@ -1,11 +1,12 @@
 package ai.saarthi.companion
 
 import ai.saarthi.MainActivity
+import ai.saarthi.overlay.GlassSurfaces
+import ai.saarthi.overlay.SaarthiFonts
+import ai.saarthi.overlay.SaarthiTokens
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -70,20 +71,20 @@ class OverlayTaskBanner(private val app: Context) : TaskBanner {
 
     private fun card(text: TaskBanner.Text): View {
         val dp = app.resources.displayMetrics.density
-        val pad = (16 * dp).toInt()
+        val pad = ((SHEET_INSET_DP + 18) * dp).toInt()
         return LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            background = GradientDrawable().apply {
-                cornerRadius = 20 * dp
-                setColor(Color.rgb(0x2B, 0x27, 0x24))
-            }
+            background = GlassSurfaces.sheet(dp, 32f, SHEET_INSET_DP.toFloat())
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             addView(label(text.title, 18f, bold = true))
             addView(label(text.line, 20f, bold = false))
-            val row = LinearLayout(app).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button(text.later, dp) { hide() })
-            row.addView(button(text.open, dp) { openSaarthi() })
+            val row = LinearLayout(app).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (16 * dp).toInt(), 0, 0)
+            }
+            row.addView(button(text.later, dp, primary = false) { hide() })
+            row.addView(button(text.open, dp, primary = true) { openSaarthi() })
             addView(row)
         }
     }
@@ -91,16 +92,22 @@ class OverlayTaskBanner(private val app: Context) : TaskBanner {
     private fun label(value: String, sp: Float, bold: Boolean) = TextView(app).apply {
         text = value
         textSize = sp
-        setTextColor(Color.WHITE)
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(if (bold) SaarthiTokens.LIGHT.ink else SaarthiTokens.LIGHT.inkMuted)
+        SaarthiFonts.apply(this, bold)
     }
 
-    private fun button(value: String, dp: Float, onTap: () -> Unit) = Button(app).apply {
+    private fun button(value: String, dp: Float, primary: Boolean, onTap: () -> Unit) = Button(app).apply {
         text = value
         textSize = 20f
         isAllCaps = false
         minHeight = (56 * dp).toInt()
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        setTextColor(if (primary) SaarthiTokens.LIGHT.onPrimary else SaarthiTokens.LIGHT.ink)
+        SaarthiFonts.apply(this, bold = true)
+        stateListAnimator = null
+        background = if (primary) GlassSurfaces.button(dp, 28f) else GlassSurfaces.plainButton(dp, 28f)
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            if (primary) marginStart = (12 * dp).toInt()
+        }
         setOnClickListener { onTap() }
     }
 
@@ -117,5 +124,8 @@ class OverlayTaskBanner(private val app: Context) : TaskBanner {
 
     companion object {
         const val EXPIRY_MS = 10 * 60 * 1000L
+
+        /** Border around the card in which its light fades out. */
+        private const val SHEET_INSET_DP = 14
     }
 }

@@ -292,8 +292,8 @@ class NameConfirmStep extends StatelessWidget {
           key: const Key('welcome_name_again'),
           onPressed: onAgain,
           icon: const Icon(Icons.mic_rounded),
-          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(56), textStyle: const TextStyle(fontSize: 19)),
-          label: Text(WelcomeCopy.sayAgain.of(lang)),
+          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          label: Text(WelcomeCopy.sayAgain.of(lang), style: const TextStyle(fontSize: 19)),
         ),
       ],
     );
@@ -315,9 +315,7 @@ class RevealedName extends StatelessWidget {
       key: const Key('welcome_heard_name'),
       textAlign: TextAlign.center,
       style: TextStyle(
-        fontFamily: kSerifFamily,
-        fontFamilyFallback: kSerifFallback,
-        fontSize: 44,
+        fontSize: 42,
         fontWeight: FontWeight.w700,
         color: p.ink,
         height: 1.2,

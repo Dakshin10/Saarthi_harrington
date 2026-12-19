@@ -9,6 +9,7 @@ import ai.saarthi.action.core.ChatPrivacy
 import ai.saarthi.action.core.ConfirmAnswer
 import ai.saarthi.action.core.ConfirmPrompt
 import ai.saarthi.action.core.ConfirmPrompter
+import ai.saarthi.action.core.MessageEdit
 import ai.saarthi.action.core.Outcome
 import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.Scheduler
@@ -58,8 +59,8 @@ class HandlerScheduler(private val handler: Handler) : Scheduler {
 }
 
 /**
- * Keeps Saarthi's own Stop button out of the way: a tap that would land on it first moves the
- * button to the other side and waits two frames.
+ * Keeps Saarthi's own windows out of the way: before a tap that would land under them they move to
+ * the other end of the screen, and the tap waits until they have moved.
  */
 class AvoidOverlayExecutor(
     private val inner: ActionExecutor,
@@ -74,12 +75,16 @@ class AvoidOverlayExecutor(
 
     private fun clear(x: Float, y: Float, then: () -> Unit) {
         val o = overlay()
-        if (o == null || !o.stopCovers(x, y)) {
+        if (o == null || !o.covers(x, y)) {
             then()
             return
         }
-        o.moveStopAside()
-        handler.postDelayed(then, 120)
+        o.moveAside()
+        handler.postDelayed(then, MOVE_MS)
+    }
+
+    private companion object {
+        const val MOVE_MS = 120L
     }
 }
 
@@ -113,7 +118,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         lastSpeech = ""
         stop(silent = true)
 
-        val ov = ActionOverlay(service, language) { main.post { core?.stop() } }
+        val ov = ActionOverlay(service, language, Editing()) { main.post { core?.stop() } }
         overlay = ov
         val seq = AtomicInteger(0)
         val l = ActionBackendLink(
@@ -158,6 +163,8 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
             c.stop()
             return
         }
+        // The old run must not wake up again: its timers and answers belong to nobody now.
+        c?.abandon()
         overlay?.hideAll()
         overlay = null
         link?.close()
@@ -176,6 +183,32 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         // The server's own date and time questions are worded so that the plain sum parses.
         val full = if (reasonCode == "intent_needs_detail") "$goal $option" else "$goal ($option)"
         start(lastArgs + ("goal" to full))
+    }
+
+    /** A new request over the connection of the last run; false when there was none. */
+    fun startAgain(args: Map<String, Any?>): Boolean = lastArgs.isNotEmpty() && start(lastArgs + args)
+
+    /** The pencil on the confirm card: ends this run and asks again with the new message. */
+    private inner class Editing : MessageEditing {
+        private fun goal() = lastArgs["goal"] as? String ?: ""
+
+        override fun possible(message: String) = MessageEdit.possible(goal(), message)
+
+        override fun begin() {
+            core?.abandon()
+        }
+
+        override fun done(message: String, edited: String) {
+            val changed = MessageEdit.replace(goal(), message, edited)
+            main.post { if (changed == null) cancelled() else start(lastArgs + ("goal" to changed)) }
+        }
+
+        override fun cancelled() {
+            val line = ActionRunCore.stoppedText(language)
+            overlay?.finish(line, success = false)
+            host.speak(line, language)
+            closeLinkLater(1_000)
+        }
     }
 
     fun steer(text: String) = core?.steer(text)
@@ -202,8 +235,16 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
 
         override fun waiting() {
             val line = OverlayText.get(OverlayText.Key.WAIT, language)
-            overlay?.showRun(line)
+            overlay?.showWaiting(line)
             host.speak(line, language)
+        }
+
+        override fun willAsk() {
+            overlay?.willAsk()
+        }
+
+        override fun confirmed() {
+            overlay?.confirmed()
         }
 
         override fun ripple(x: Float, y: Float) {
@@ -211,9 +252,12 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         }
 
         override fun done(done: ActDone) {
-            overlay?.hideAll()
             if (done.speechText.isNotBlank()) host.speak(done.speechText, language)
-            offerNext(done)
+            if (done.chips.isEmpty()) {
+                overlay?.finish(done.captionText.ifBlank { done.speechText }, success = done.outcome == "done")
+            } else {
+                offerNext(done)
+            }
             // Kept open for a while so "Show me how I did that" can still ask for the replay.
             closeLinkLater(TEACH_BACK_WINDOW_MS)
         }
@@ -221,10 +265,9 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         /** Buttons for a question, or for the "Want me to show you how?" offer. */
         private fun offerNext(done: ActDone) {
             val ov = overlay ?: return
-            if (done.chips.isEmpty()) return
             val asks = done.outcome == "ask_user"
             val options = if (asks) done.chips + OverlayText.get(OverlayText.Key.NO, language) else done.chips
-            ov.offer(done.captionText.ifBlank { done.speechText }, options) { i ->
+            ov.offer(done.captionText.ifBlank { done.speechText }, options, celebrate = done.outcome == "done") { i ->
                 when {
                     asks && i < done.chips.size -> main.post { answer(done.chips[i], done.reasonCode) }
                     !asks && i == 0 && done.teachBackAvailable -> teachBack()
@@ -234,15 +277,16 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         }
 
         override fun stopped(speech: String) {
-            overlay?.hideAll()
+            overlay?.finish(speech, success = false)
             host.speak(speech, language)
             // Give the STOP message a moment to leave before the link closes.
             closeLinkLater(3_000)
         }
 
         override fun failed(reasonCode: String) {
-            overlay?.hideAll()
-            host.speak(FAILED[language] ?: FAILED.getValue("en"), language)
+            val line = FAILED[language] ?: FAILED.getValue("en")
+            overlay?.finish(line, success = false)
+            host.speak(line, language)
             closeLinkLater(1_000)
             log("action_failed", mapOf("reason" to reasonCode))
         }

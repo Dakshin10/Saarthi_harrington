@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/saarthi_glass.dart';
 import '../../core/user_profile.dart';
 import 'onboarding_screen.dart';
 import 'welcome/welcome_flow.dart';
@@ -50,7 +51,7 @@ class _FirstRunGateState extends State<FirstRunGate> {
   @override
   Widget build(BuildContext context) {
     final needs = _needsWelcome;
-    if (needs == null) return const Scaffold(body: SizedBox.shrink());
+    if (needs == null) return const SaarthiScaffold(body: SizedBox.shrink());
     if (!needs) return OnboardingScreen(speak: widget.speak);
     return WelcomeFlow(
       voice: widget.voice,

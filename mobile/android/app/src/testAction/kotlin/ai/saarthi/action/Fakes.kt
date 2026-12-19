@@ -103,6 +103,14 @@ class RecordingUi : ActionUi {
         events += "waiting"
     }
 
+    override fun willAsk() {
+        events += "willAsk"
+    }
+
+    override fun confirmed() {
+        events += "confirmed"
+    }
+
     override fun stopped(speech: String) {
         events += "stopped:$speech"
     }

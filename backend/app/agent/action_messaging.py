@@ -20,7 +20,9 @@ from app.agent.action_schemas import WireStep
 from app.agent.schemas import Element, ScreenSnapshot
 
 _GOAL = re.compile(
-    r"^(?:please\s+)?send\s+(?:a\s+message\s+)?(?:saying\s+)?(?P<message>.+?)\s+to\s+(?P<who>.+?)"
+    r"^(?:please\s+)?send\s+(?:a\s+message\s+)?(?:saying\s+)?"
+    # A message in quotes may itself contain " to ".
+    r"(?:[“\"](?P<quoted>[^“”\"]+)[”\"]|(?P<message>.+?))\s+to\s+(?P<who>.+?)"
     r"\s+(?:on|in|via|through)\s+whats\s?app(?P<business>\s+business)?\s*[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -67,7 +69,7 @@ def parse_message_goal(goal: str) -> MessageGoal | None:
     m = _GOAL.match(" ".join(goal.split()))
     if m is None:
         return None
-    message = m.group("message").strip(" \"'“”")
+    message = (m.group("quoted") or m.group("message")).strip(" \"'“”")
     who = m.group("who").strip(" \"'“”")
     if not message or not who or message.lower() in ("a message", "message", "a photo", "photo"):
         return None

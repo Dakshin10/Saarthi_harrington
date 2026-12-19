@@ -13,10 +13,11 @@ import '../../core/backend_api.dart';
 import '../../core/conversation_language.dart';
 import '../../core/design_tokens.dart';
 import '../../core/saarthi_bridge.dart';
-import '../../core/saarthi_ui.dart';
+import '../../core/saarthi_glass.dart';
 import '../../core/settings_store.dart';
 import '../../core/speech_to_text.dart';
 import '../../core/starter_curriculum.dart';
+import '../../core/talk_dock.dart';
 import '../../core/user_profile.dart';
 import '../confirm/confirm_policy.dart';
 import '../conversation/conversation_controller.dart';
@@ -28,7 +29,8 @@ import 'action_mode_widgets.dart';
 import 'main_header_widgets.dart';
 
 /// Main (Talk) screen — the single primary screen for the elder.
-/// Holds the mic, the text field and cards for Medicines and Family, plus Settings in the AppBar.
+/// Holds the flower (the talk button), cards for Medicines and Family, Settings, and a dock with the
+/// microphone and the keyboard.
 /// Every request, spoken or typed, is handled on the full-screen [VoiceSessionScreen].
 class MainScreen extends StatefulWidget {
   const MainScreen({
@@ -79,6 +81,9 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _a11yEnabled = true;
   bool _overlayEnabled = true;
   bool _routeArgsChecked = false;
+
+  /// The text field is open between the bottom buttons.
+  bool _typing = false;
 
   @override
   void initState() {
@@ -284,183 +289,116 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (text.isEmpty) return;
     _textController.clear();
     FocusScope.of(context).unfocus();
+    setState(() => _typing = false);
     unawaited(_openVoice(text: text));
   }
+
+  void _toggleTyping() => setState(() => _typing = !_typing);
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: appLanguage,
-      builder: (context, lang, _) {
-        final p = SaarthiPalette.of(context);
-        final needsSetup = !_a11yEnabled || !_overlayEnabled;
-        final hour = (widget.now ?? DateTime.now)().hour;
-        final bottomInset = MediaQuery.paddingOf(context).bottom;
-        final talkLabel = pickLang(lang,
-            en: 'Talk to Saarthi',
-            ta: 'சாரதியிடம் பேசுங்கள்',
-            hi: 'सारथी से बात करें',
-            kn: 'ಸಾರಥಿಯೊಂದಿಗೆ ಮಾತನಾಡಿ',
-            te: 'సారథితో మాట్లాడండి',
-            ml: 'സാരഥിയോട് സംസാരിക്കൂ');
-        final typeHint = pickLang(lang,
-            en: 'Or type here…',
-            ta: 'அல்லது இங்கே தட்டச்சு செய்யவும்…',
-            hi: 'या यहाँ लिखें…',
-            kn: 'ಅಥವಾ ಇಲ್ಲಿ ಬರೆಯಿರಿ…',
-            te: 'లేదా ఇక్కడ టైప్ చేయండి…',
-            ml: 'അല്ലെങ്കിൽ ഇവിടെ ടൈപ്പ് ചെയ്യൂ…');
-
-        return Scaffold(
-          appBar: AppBar(
-            toolbarHeight: 72,
-            titleSpacing: SaarthiSpace.lg,
-            title: SaarthiWordmark(
-              size: 30,
-              label: pickLang(lang, en: 'Saarthi', ta: 'சாரதி', hi: 'सारथी', kn: 'ಸಾರಥಿ', te: 'సారథి', ml: 'സാരഥി'),
-            ),
-            actions: [
+      builder: (context, lang, _) => SaarthiScaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
               Padding(
-                padding: const EdgeInsets.only(right: SaarthiSpace.sm),
-                child: SoftIconButton(
-                  key: const Key('main_settings_btn'),
-                  icon: Icons.settings_outlined,
-                  tooltip: pickLang(lang,
-                      en: 'Settings',
-                      ta: 'அமைப்புகள்',
-                      hi: 'सेटिंग्स',
-                      kn: 'ಸೆಟ್ಟಿಂಗ್ಸ್',
-                      te: 'సెట్టింగ్స్',
-                      ml: 'സെറ്റിംഗ്സ്'),
-                  onPressed: _openSettings,
+                padding: const EdgeInsets.fromLTRB(SaarthiSpace.xl, SaarthiSpace.lg, SaarthiSpace.xl, SaarthiSpace.sm),
+                child: MainTopBar(lang: lang, onSettings: _openSettings),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(SaarthiSpace.xl, SaarthiSpace.sm, SaarthiSpace.xl, SaarthiSpace.md),
+                  child: _content(lang),
                 ),
               ),
+              _dock(lang),
             ],
           ),
-          body: SafeArea(
-            top: false,
-            bottom: false,
-            child: CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(SaarthiSpace.lg, SaarthiSpace.xs, SaarthiSpace.lg, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Wrap(
-                          spacing: SaarthiSpace.sm,
-                          runSpacing: SaarthiSpace.sm,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            MainLanguageChip(lang: lang, onTap: () => showLanguagePicker(context)),
-                            MainStatusChip(lang: lang, ready: !needsSetup),
-                            ValueListenableBuilder<SaarthiSettings>(
-                              valueListenable: SettingsStore.current,
-                              builder: (context, s, _) =>
-                                  s.smartSight ? MainSmartSightChip(lang: lang) : const SizedBox.shrink(),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: SaarthiSpace.md),
-                        MainGreetingHeader(lang: lang, hour: hour),
-                        ActionModeToggle(lang: lang),
-                        if (needsSetup) ...[
-                          const SizedBox(height: SaarthiSpace.md),
-                          MainSetupCard(lang: lang, a11yOff: !_a11yEnabled, overlayOff: !_overlayEnabled),
-                        ],
-                        const SizedBox(height: SaarthiSpace.md),
-                        MainTalkButton(
-                          label: talkLabel,
-                          hint: pickLang(lang,
-                              en: 'Tap and speak',
-                              ta: 'தட்டி பேசுங்கள்',
-                              hi: 'दबाकर बोलिए',
-                              kn: 'ಒತ್ತಿ ಮಾತನಾಡಿ',
-                              te: 'నొక్కి మాట్లాడండి',
-                              ml: 'ടാപ്പ് ചെയ്ത് സംസാരിക്കൂ'),
-                          onTap: () => unawaited(_openVoice()),
-                        ),
-                        const SizedBox(height: SaarthiSpace.md),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                key: const Key('main_type_field'),
-                                controller: _textController,
-                                textInputAction: TextInputAction.send,
-                                onSubmitted: _submitTyped,
-                                decoration: InputDecoration(
-                                  hintText: typeHint,
-                                  filled: true,
-                                  fillColor: p.surface,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(24),
-                                    borderSide: BorderSide(color: p.outline),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(24),
-                                    borderSide: BorderSide(color: p.outline),
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: SaarthiSpace.sm),
-                            IconButton.filled(
-                              key: const Key('main_send_btn'),
-                              tooltip: pickLang(lang,
-                                  en: 'Send', ta: 'அனுப்பு', hi: 'भेजें', kn: 'ಕಳುಹಿಸಿ', te: 'పంపండి', ml: 'അയക്കുക'),
-                              onPressed: () => _submitTyped(_textController.text),
-                              icon: const Icon(Icons.send),
-                              style: IconButton.styleFrom(
-                                minimumSize: const Size(SaarthiSize.minTarget, SaarthiSize.minTarget),
-                                backgroundColor: p.primary,
-                                foregroundColor: p.onPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: SaarthiSpace.md + SaarthiSpace.sm),
-                        ValueListenableBuilder<bool>(
-                          valueListenable: CompanionBridge.familyConnected,
-                          builder: (context, connected, _) => MainDestinationCards(
-                            lang: lang,
-                            familyConnected: widget.familyConnected ?? connected,
-                            onMedicines: _openMedicines,
-                            onFamily: () => _openFamily(lang),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(height: SaarthiSpace.lg),
-                      const LandscapeFooter(height: 110),
-                      if (bottomInset > 0)
-                        IgnorePointer(
-                          child: ExcludeSemantics(
-                            child: Container(
-                              height: bottomInset,
-                              width: double.infinity,
-                              color: const Color(0xFFD9DE9A),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+        ),
+      ),
     );
   }
+
+  Widget _content(AppLanguage lang) {
+    final needsSetup = !_a11yEnabled || !_overlayEnabled;
+    final hour = (widget.now ?? DateTime.now)().hour;
+    const gap = SizedBox(height: SaarthiSpace.lg);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: SaarthiSpace.sm,
+          runSpacing: SaarthiSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            MainLanguageChip(lang: lang, onTap: () => showLanguagePicker(context)),
+            ActionModeToggle(lang: lang),
+          ],
+        ),
+        ValueListenableBuilder<SaarthiSettings>(
+          valueListenable: SettingsStore.current,
+          builder: (context, s, _) => s.smartSight
+              ? Padding(
+                  padding: const EdgeInsets.only(top: SaarthiSpace.sm),
+                  child: Align(alignment: AlignmentDirectional.centerStart, child: MainSmartSightChip(lang: lang)),
+                )
+              : const SizedBox.shrink(),
+        ),
+        gap,
+        MainStatusPill(lang: lang, ready: !needsSetup),
+        gap,
+        MainGreetingHeader(lang: lang, hour: hour),
+        if (needsSetup) ...[
+          gap,
+          MainSetupCard(lang: lang, a11yOff: !_a11yEnabled, overlayOff: !_overlayEnabled),
+        ],
+        MainTalkButton(
+          label: _talkLabel(lang),
+          hint: pickLang(lang,
+              en: 'Tap and speak',
+              ta: 'தட்டி பேசுங்கள்',
+              hi: 'दबाकर बोलिए',
+              kn: 'ಒತ್ತಿ ಮಾತನಾಡಿ',
+              te: 'నొక్కి మాట్లాడండి',
+              ml: 'ടാപ്പ് ചെയ്ത് സംസാരിക്കൂ'),
+          onTap: () => unawaited(_openVoice()),
+        ),
+        const SizedBox(height: SaarthiSpace.xl),
+        ValueListenableBuilder<bool>(
+          valueListenable: CompanionBridge.familyConnected,
+          builder: (context, connected, _) => MainDestinationCards(
+            lang: lang,
+            familyConnected: widget.familyConnected ?? connected,
+            onMedicines: _openMedicines,
+            onFamily: () => _openFamily(lang),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _talkLabel(AppLanguage lang) => pickLang(lang,
+      en: 'Talk to Saarthi',
+      ta: 'சாரதியிடம் பேசுங்கள்',
+      hi: 'सारथी से बात करें',
+      kn: 'ಸಾರಥಿಯೊಂದಿಗೆ ಮಾತನಾಡಿ',
+      te: 'సారథితో మాట్లాడండి',
+      ml: 'സാരഥിയോട് സംസാരിക്കൂ');
+
+  Widget _dock(AppLanguage lang) => TalkDock(
+        lang: lang,
+        typing: _typing,
+        controller: _textController,
+        micTooltip: _talkLabel(lang),
+        onMic: () => unawaited(_openVoice()),
+        onToggleTyping: _toggleTyping,
+        onSubmit: () => _submitTyped(_textController.text),
+        micKey: const Key('main_mic_btn'),
+        toggleKey: const Key('main_keyboard_btn'),
+        fieldKey: const Key('main_type_field'),
+        sendKey: const Key('main_send_btn'),
+      );
 }

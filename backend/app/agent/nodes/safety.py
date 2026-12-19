@@ -63,7 +63,7 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     """
     from app.agent.action_messaging import parse_message_goal
     from app.agent.action_schemas import ActionRun
-    from app.agent.action_wording import confirm_question
+    from app.agent.action_wording import confirm_details, confirm_question
     from app.agent.nodes.action_agent import _done, msg
     from app.agent.schemas import ScreenSnapshot
 
@@ -116,7 +116,7 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
         directive["requires_confirm"] = True
         directive["reason"] = confirm_reason
         asked = parse_message_goal(run.goal)
-        directive["speech_text"] = confirm_question(
+        details = confirm_details(
             kept[0],
             ScreenSnapshot.model_validate(snap) if snap else None,
             lang,
@@ -124,6 +124,8 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
             opened=[s.get("label", "") for s in run.executed] + ([asked.label] if asked else []),
             handed=asked.message if asked and not run.messaging_off else None,
         )
+        directive["details"] = details.model_dump()
+        directive["speech_text"] = confirm_question(details, lang)
         directive["caption_text"] = directive["speech_text"]
     return {"directive": directive, "action_run": run.model_dump()}
 

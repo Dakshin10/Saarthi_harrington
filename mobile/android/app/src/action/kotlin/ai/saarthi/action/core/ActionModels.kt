@@ -78,6 +78,17 @@ data class ActStep(
     val label: String? = null,
 )
 
+/** What the confirm card shows besides the question, so the user can check every part. */
+data class ConfirmDetails(
+    val kind: Kind,
+    val app: String? = null,
+    val to: String? = null,
+    val body: String? = null,
+    val time: String? = null,
+) {
+    enum class Kind { SEND, SAVE, PRESS }
+}
+
 /** A server command: one or more steps (an action chunk, max 3) planned on one snapshot. */
 data class ActCommand(
     val runId: String,
@@ -89,6 +100,7 @@ data class ActCommand(
     val speechText: String,
     val captionText: String,
     val confirmReason: String? = null,
+    val details: ConfirmDetails? = null,
 )
 
 /** Terminal message for a run. */
@@ -131,8 +143,21 @@ object ActionWire {
             speechText = obj.textOrNull("speech_text").orEmpty(),
             captionText = obj.textOrNull("caption_text").orEmpty(),
             confirmReason = obj.textOrNull("reason"),
+            details = obj.optJSONObject("details")?.let(::parseDetails),
         )
     }.getOrNull()
+
+    /** Null for a kind this version does not know: the card then shows the spoken question. */
+    private fun parseDetails(o: JSONObject): ConfirmDetails? {
+        val kind = ConfirmDetails.Kind.values().firstOrNull { it.name.equals(o.optString("kind"), ignoreCase = true) } ?: return null
+        return ConfirmDetails(
+            kind = kind,
+            app = o.textOrNull("app"),
+            to = o.textOrNull("to"),
+            body = o.textOrNull("body"),
+            time = o.textOrNull("when"),
+        )
+    }
 
     fun parseStep(o: JSONObject): ActStep? {
         val action = StepAction.fromWire(o.optString("action")) ?: return null

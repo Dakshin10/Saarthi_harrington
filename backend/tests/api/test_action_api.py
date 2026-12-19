@@ -70,6 +70,9 @@ def test_http_calendar_run_stops_at_confirm_before_save(no_model: None) -> None:
         (confirm,) = r.json()["messages"]
         assert confirm["type"] == "confirm_action" and confirm["requires_confirm"] is True
         assert confirm["steps"][0]["label"] == "Save"
+        assert confirm["details"]["kind"] == "save"
+        assert confirm["details"]["body"] == "Mother's birthday"
+        assert step["details"] is None
 
         # Replayed seq is rejected; coordinates in a client message are rejected by the schema.
         dup = client.post(f"/v1/sessions/{sid}/action", headers=headers, json={

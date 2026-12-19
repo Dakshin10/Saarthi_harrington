@@ -19,6 +19,8 @@ import 'package:saarthi/features/conversation/voice_screen_router.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 
+import 'support/type_box.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const hostChannel = MethodChannel('ai.saarthi/host');
@@ -147,6 +149,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), phrase);
       await tester.tap(find.byKey(const Key('main_send_btn')));
       await tester.pumpAndSettle();
@@ -160,6 +163,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'connect family');
       await tester.tap(find.byKey(const Key('main_send_btn')));
       await tester.pumpAndSettle();
@@ -168,6 +172,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'change language');
       await tester.tap(find.byKey(const Key('main_send_btn')));
       await tester.pumpAndSettle();
@@ -184,6 +189,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'குடும்பத்தை இணை');
       await tester.tap(find.byKey(const Key('main_send_btn')));
       await tester.pumpAndSettle();
@@ -191,6 +197,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'மொழி மாற்று');
       await tester.tap(find.byKey(const Key('main_send_btn')));
       await tester.pumpAndSettle();
@@ -207,6 +214,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'परिवार जोड़ो');
       await tester.tap(find.byKey(const Key('main_send_btn')));
       await tester.pumpAndSettle();
@@ -214,6 +222,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'धीरे बोलो');
       await tester.tap(find.byKey(const Key('main_send_btn')));
       await tester.pumpAndSettle();

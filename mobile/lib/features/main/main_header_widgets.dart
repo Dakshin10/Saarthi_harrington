@@ -3,8 +3,38 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 import '../../core/design_tokens.dart';
 import '../../core/saarthi_bridge.dart';
+import '../../core/saarthi_flower.dart';
+import '../../core/saarthi_glass.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/user_profile.dart';
+
+/// Wordmark with its tagline, and the round Settings button.
+class MainTopBar extends StatelessWidget {
+  const MainTopBar({super.key, required this.lang, required this.onSettings});
+
+  final AppLanguage lang;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(child: SaarthiWordmark(label: saarthiName(lang), tagline: saarthiTagline(lang))),
+          const SizedBox(width: SaarthiSpace.md),
+          SaarthiRoundButton(
+            key: const Key('main_settings_btn'),
+            icon: Icons.settings_outlined,
+            tooltip: pickLang(lang,
+                en: 'Settings',
+                ta: 'அமைப்புகள்',
+                hi: 'सेटिंग्स',
+                kn: 'ಸೆಟ್ಟಿಂಗ್ಸ್',
+                te: 'సెట్టింగ్స్',
+                ml: 'സെറ്റിംഗ്സ്'),
+            onPressed: onSettings,
+          ),
+        ],
+      );
+}
 
 /// Personalized time-of-day greeting using the user's saved name when available.
 class MainGreetingHeader extends StatelessWidget {
@@ -18,20 +48,10 @@ class MainGreetingHeader extends StatelessWidget {
     final p = SaarthiPalette.of(context);
     final base = hour < 12
         ? pickLang(lang,
-            en: 'Good morning',
-            ta: 'காலை வணக்கம்',
-            hi: 'सुप्रभात',
-            kn: 'ಶುಭೋದಯ',
-            te: 'శుభోదయం',
-            ml: 'സുപ്രഭാതം')
+            en: 'Good morning', ta: 'காலை வணக்கம்', hi: 'सुप्रभात', kn: 'ಶುಭೋದಯ', te: 'శుభోదయం', ml: 'സുപ്രഭാതം')
         : hour < 17
             ? pickLang(lang,
-                en: 'Good afternoon',
-                ta: 'மதிய வணக்கம்',
-                hi: 'नमस्कार',
-                kn: 'ನಮಸ್ಕಾರ',
-                te: 'నమస్కారం',
-                ml: 'നമസ്കാരം')
+                en: 'Good afternoon', ta: 'மதிய வணக்கம்', hi: 'नमस्कार', kn: 'ನಮಸ್ಕಾರ', te: 'నమస్కారం', ml: 'നമസ്കാരം')
             : pickLang(lang,
                 en: 'Good evening',
                 ta: 'மாலை வணக்கம்',
@@ -53,8 +73,6 @@ class MainGreetingHeader extends StatelessWidget {
               child: Text(
                 text,
                 style: TextStyle(
-                  fontFamily: kSerifFamily,
-                  fontFamilyFallback: kSerifFallback,
                   fontSize: SaarthiType.display,
                   fontWeight: SaarthiType.bold,
                   color: p.ink,
@@ -90,28 +108,30 @@ class MainLanguageChip extends StatelessWidget {
     return Semantics(
       button: true,
       label: pickLang(lang, en: 'Language', ta: 'மொழி', hi: 'भाषा', kn: 'ಭಾಷೆ', te: 'భాష', ml: 'ഭാഷ'),
-      child: Material(
-        color: p.surface,
-        shape: StadiumBorder(side: BorderSide(color: p.outline)),
-        child: InkWell(
-          key: const Key('home_language_chip'),
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: SaarthiSize.minTarget),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.lg),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.translate_rounded, size: 20, color: p.primary),
-                  const SizedBox(width: SaarthiSpace.sm),
-                  Text(
-                    lang.nativeName,
-                    style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: p.ink),
-                  ),
-                  Icon(Icons.expand_more_rounded, color: p.inkMuted),
-                ],
+      child: DecoratedBox(
+        decoration: SaarthiGlass.of(context).paneBox(radius: 28),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('home_language_chip'),
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.lg),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.translate_rounded, size: 20, color: p.primary),
+                    const SizedBox(width: SaarthiSpace.sm),
+                    Text(
+                      lang.nativeName,
+                      style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: p.ink),
+                    ),
+                    Icon(Icons.expand_more_rounded, color: p.inkMuted),
+                  ],
+                ),
               ),
             ),
           ),
@@ -122,8 +142,8 @@ class MainLanguageChip extends StatelessWidget {
 }
 
 /// Shows whether Accessibility + Overlay permissions are ready for guidance.
-class MainStatusChip extends StatelessWidget {
-  const MainStatusChip({super.key, required this.lang, required this.ready});
+class MainStatusPill extends StatelessWidget {
+  const MainStatusPill({super.key, required this.lang, required this.ready});
 
   final AppLanguage lang;
   final bool ready;
@@ -131,43 +151,32 @@ class MainStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
-    final fg = ready ? p.success : p.primary;
     return Semantics(
       liveRegion: true,
-      child: Container(
+      child: SaarthiStatusPill(
         key: const Key('home_ready_badge'),
-        constraints: const BoxConstraints(minHeight: SaarthiSize.minTarget),
-        padding: const EdgeInsets.symmetric(horizontal: SaarthiSpace.md),
-        decoration: ShapeDecoration(
-          color: ready ? p.successBg : p.card,
-          shape: StadiumBorder(side: BorderSide(color: fg.withValues(alpha: 0.4))),
+        trailing: Icon(
+          ready ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+          size: 24,
+          color: ready ? p.success : p.primary,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(ready ? Icons.check_circle_rounded : Icons.info_outline_rounded, size: 20, color: fg),
-            const SizedBox(width: SaarthiSpace.sm),
-            Flexible(
-              child: Text(
-                ready
-                    ? pickLang(lang,
-                        en: 'Ready to help',
-                        ta: 'உதவத் தயார்',
-                        hi: 'मदद के लिए तैयार',
-                        kn: 'ಸಹಾಯಕ್ಕೆ ಸಿದ್ಧ',
-                        te: 'సహాయానికి సిద్ధం',
-                        ml: 'സഹായിക്കാൻ തയ്യാർ')
-                    : pickLang(lang,
-                        en: 'Setup needed',
-                        ta: 'அமைப்பு தேவை',
-                        hi: 'सेटअप ज़रूरी',
-                        kn: 'ಸೆಟಪ್ ಬೇಕು',
-                        te: 'సెటప్ అవసరం',
-                        ml: 'സെറ്റപ്പ് ആവശ്യമാണ്'),
-                style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: fg),
-              ),
-            ),
-          ],
+        child: Text(
+          ready
+              ? pickLang(lang,
+                  en: 'Ready to help',
+                  ta: 'உதவத் தயார்',
+                  hi: 'मदद के लिए तैयार',
+                  kn: 'ಸಹಾಯಕ್ಕೆ ಸಿದ್ಧ',
+                  te: 'సహాయానికి సిద్ధం',
+                  ml: 'സഹായിക്കാൻ തയ്യാർ')
+              : pickLang(lang,
+                  en: 'Setup needed',
+                  ta: 'அமைப்பு தேவை',
+                  hi: 'सेटअप ज़रूरी',
+                  kn: 'ಸೆಟಪ್ ಬೇಕು',
+                  te: 'సెటప్ అవసరం',
+                  ml: 'സെറ്റപ്പ് ആവശ്യമാണ്'),
+          style: saarthiStatusStyle(p),
         ),
       ),
     );
@@ -295,13 +304,15 @@ class MainSetupCard extends StatelessWidget {
   }
 }
 
-/// Primary "Talk to Saarthi" microphone button with soft concentric halo.
+/// The flower as the main "Talk to Saarthi" button.
 class MainTalkButton extends StatelessWidget {
   const MainTalkButton({super.key, required this.label, required this.hint, required this.onTap});
 
   final String label;
   final String hint;
   final VoidCallback onTap;
+
+  static const double _flower = 148;
 
   @override
   Widget build(BuildContext context) {
@@ -310,42 +321,29 @@ class MainTalkButton extends StatelessWidget {
       button: true,
       label: '$label. $hint',
       excludeSemantics: true,
-      child: Column(
-        children: [
-          Container(
-            width: 196,
-            height: 196,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: p.accent.withValues(alpha: 0.12)),
-            alignment: Alignment.center,
-            child: Container(
-              width: 168,
-              height: 168,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: p.accent.withValues(alpha: 0.16)),
-              alignment: Alignment.center,
-              child: Material(
-                key: const Key('primary_action'),
-                color: p.primary,
-                shape: const CircleBorder(),
-                elevation: 6,
-                shadowColor: p.primary.withValues(alpha: 0.4),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: onTap,
-                  child: SizedBox.square(
-                    dimension: 136,
-                    child: Icon(Icons.mic_none_rounded, color: p.onPrimary, size: 72),
-                  ),
-                ),
+      child: InkResponse(
+        key: const Key('primary_action'),
+        onTap: onTap,
+        radius: _flower * 0.75,
+        child: Padding(
+          padding: const EdgeInsets.only(top: SaarthiSpace.xxl),
+          child: Column(
+            children: [
+              const SaarthiBloom(size: _flower, assemble: false),
+              const SizedBox(height: SaarthiSpace.xl),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: SaarthiType.title, fontWeight: SaarthiType.bold, color: p.ink),
               ),
-            ),
+              Text(
+                hint,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: SaarthiType.body, color: p.inkMuted),
+              ),
+            ],
           ),
-          const SizedBox(height: SaarthiSpace.sm),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: SaarthiType.title, fontWeight: SaarthiType.bold, color: p.ink),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -374,24 +372,12 @@ class MainDestinationCards extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final familyColor = familyConnected
-        ? p.success
-        : (isDark ? kFamilyDisconnectedDark : kFamilyDisconnectedLight);
+    final familyColor = familyConnected ? p.success : (isDark ? kFamilyDisconnectedDark : kFamilyDisconnectedLight);
 
-    final medLabel = pickLang(lang,
-        en: 'Medicines',
-        ta: 'மருந்துகள்',
-        hi: 'दवाइयाँ',
-        kn: 'ಔಷಧಿಗಳು',
-        te: 'మందులు',
-        ml: 'മരുന്നുകൾ');
-    final famLabel = pickLang(lang,
-        en: 'Family',
-        ta: 'குடும்பம்',
-        hi: 'परिवार',
-        kn: 'ಕುಟುಂಬ',
-        te: 'కుటుంబం',
-        ml: 'കുടുംബം');
+    final medLabel =
+        pickLang(lang, en: 'Medicines', ta: 'மருந்துகள்', hi: 'दवाइयाँ', kn: 'ಔಷಧಿಗಳು', te: 'మందులు', ml: 'മരുന്നുകൾ');
+    final famLabel =
+        pickLang(lang, en: 'Family', ta: 'குடும்பம்', hi: 'परिवार', kn: 'ಕುಟುಂಬ', te: 'కుటుంబం', ml: 'കുടുംബം');
     final familyStatusLabel = familyConnected
         ? pickLang(lang,
             en: 'Connected',
@@ -430,7 +416,7 @@ class MainDestinationCards extends StatelessWidget {
       onTap: onFamily,
     );
 
-    final bigText = MediaQuery.textScalerOf(context).scale(10) > 16;
+    final bigText = MediaQuery.textScalerOf(context).scale(10) > 11;
     if (bigText) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -502,10 +488,14 @@ class _DestinationCard extends StatelessWidget {
                     iconWidget,
                     const SizedBox(width: 10),
                     Flexible(
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 20, fontWeight: SaarthiType.bold, color: p.ink),
+                      // Long names shrink a little instead of breaking inside the word.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: SaarthiType.label, fontWeight: SaarthiType.bold, color: p.ink),
+                        ),
                       ),
                     ),
                   ],

@@ -67,6 +67,7 @@ class ActionModeHooks : ModeHooks {
                 true
             }
             "actionStart" -> controller?.start(args) ?: false
+            "actionAgain" -> controller?.startAgain(args) ?: false
             "actionStop" -> {
                 controller?.stop()
                 true

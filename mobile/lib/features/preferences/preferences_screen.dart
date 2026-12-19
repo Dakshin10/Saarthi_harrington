@@ -10,6 +10,7 @@ import '../../core/conversation_language.dart';
 import '../../core/design_tokens.dart';
 import '../../core/ocr_models_copy.dart';
 import '../../core/saarthi_bridge.dart';
+import '../../core/saarthi_glass.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/settings_store.dart';
 import '../main/action_mode_widgets.dart';
@@ -216,14 +217,11 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       builder: (context, lang, _) {
         final p = SaarthiPalette.of(context);
         final rate = _settings.clampedRate;
-        return Scaffold(
+        return SaarthiScaffold(
           appBar: AppBar(
             toolbarHeight: 76,
             titleSpacing: SaarthiSpace.lg,
             title: const SaarthiWordmark(size: 28),
-            flexibleSpace: const SafeArea(
-              child: Align(alignment: Alignment.topRight, child: LeafSprig(width: 72, height: 76)),
-            ),
           ),
           body: ListView(
             key: const Key('settings_list'),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
 import '../../core/design_tokens.dart';
+import '../../core/saarthi_glass.dart';
+import '../../core/saarthi_ui.dart';
 import 'med_add_dialog.dart';
 import 'med_bridge.dart';
 
@@ -82,7 +84,7 @@ class _MedicinesScreenState extends State<MedicinesScreen> {
   Widget build(BuildContext context) {
     final lang = appLanguage.value;
     final items = _items;
-    return Scaffold(
+    return SaarthiScaffold(
       appBar: AppBar(
         title: Text(pickLang(lang, en: 'My medicines', ta: 'என் மருந்துகள்', hi: 'मेरी दवाएं', kn: 'ನನ್ನ ಔಷಧಿಗಳು', te: 'నా మందులు', ml: 'എന്റെ മരുന്നുകൾ')),
       ),
@@ -133,14 +135,15 @@ class _MedCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final times = ([...med.times]..sort()).join(', ');
     final byFamily = med.source == 'family';
-    return Card(
+    return DecoratedBox(
       key: Key('med_card_${med.id}'),
+      decoration: softCard(SaarthiPalette.of(context)),
       child: Padding(
         padding: const EdgeInsets.all(SaarthiSpace.lg),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.medication_outlined, size: 32)),
+            const IconBadge(icon: Icons.medication_outlined, size: 52),
             const SizedBox(width: SaarthiSpace.md),
             Expanded(
               child: Column(

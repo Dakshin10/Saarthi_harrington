@@ -148,6 +148,20 @@ void main() {
       expect(ActionMode.mode.value, AssistMode.action);
       expect(consentWrites, [true]);
     });
+
+    testWidgets('the pill turns green and named while on; a tap goes back to guiding', (tester) async {
+      availableWith();
+      await ActionMode.refresh();
+      await ActionMode.setConsent(true);
+      await tester.pumpWidget(host());
+      expect(find.text('Action Mode'), findsOneWidget);
+      expect(find.text('Do it for me'), findsNothing);
+      expect(tester.getSize(find.byKey(const Key('action_mode_toggle'))).height, greaterThanOrEqualTo(48));
+      await tester.tap(find.byKey(const Key('action_mode_toggle')));
+      await tester.pumpAndSettle();
+      expect(ActionMode.mode.value, AssistMode.guide);
+      expect(ActionMode.consent.value, isTrue, reason: 'leaving the mode does not withdraw consent');
+    });
   });
 
   group('starting a task', () {
@@ -177,7 +191,7 @@ void main() {
       };
       final reply = await controller.reply('send good morning to Ravi', fromVoice: true, progress: progress);
       expect(goals, isEmpty, reason: 'the run starts when the voice screen launches it');
-      expect(reply.sentence, 'Okay, I will do it.');
+      expect(reply.sentence, "I'll do that for you.");
       expect(await reply.launch!(), isTrue);
       expect(goals, ['send good morning to Ravi']);
       expect(api.planned, 0, reason: 'a guide plan (or its question) must never hold back an action run');

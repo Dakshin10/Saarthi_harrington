@@ -90,16 +90,6 @@ class ActionMode {
 
 /// The one-time consent text, in all six languages.
 class ActionModeDisclosure {
-  static String guideLabel(AppLanguage lang) => pickLang(
-        lang,
-        en: 'Guide me',
-        ta: 'வழிகாட்டு',
-        hi: 'मुझे बताइए',
-        kn: 'ನನಗೆ ತೋರಿಸಿ',
-        te: 'నాకు చూపించండి',
-        ml: 'എനിക്ക് കാണിച്ചുതരൂ',
-      );
-
   static String actionLabel(AppLanguage lang) => pickLang(
         lang,
         en: 'Do it for me',
@@ -110,10 +100,21 @@ class ActionModeDisclosure {
         ml: 'നിങ്ങൾ ചെയ്തുതരൂ',
       );
 
+  /// Name of the mode on the green pill while it is on.
+  static String modeName(AppLanguage lang) => pickLang(
+        lang,
+        en: 'Action Mode',
+        ta: 'ஆக்ஷன் மோட்',
+        hi: 'एक्शन मोड',
+        kn: 'ಆಕ್ಷನ್ ಮೋಡ್', // NEEDS NATIVE REVIEW
+        te: 'యాక్షన్ మోడ్', // NEEDS NATIVE REVIEW
+        ml: 'ആക്ഷൻ മോഡ്', // NEEDS NATIVE REVIEW
+      );
+
   /// Said once, before Saarthi leaves its own screen to start.
   static String starting(AppLanguage lang) => pickLang(
         lang,
-        en: 'Okay, I will do it.',
+        en: "I'll do that for you.",
         ta: 'சரி, நானே செய்கிறேன்.',
         hi: 'ठीक है, मैं करता हूँ।',
         kn: 'ಸರಿ, ನಾನೇ ಮಾಡುತ್ತೇನೆ.',

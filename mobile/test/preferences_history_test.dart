@@ -7,6 +7,8 @@ import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/type_box.dart';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -65,7 +67,7 @@ void main() {
 
     expect(find.text('Accessibility is turned off'), findsOneWidget);
     final list = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(find.byKey(const Key('main_type_field')), 150, scrollable: list);
+    await openMainTypeField(tester);
     expect(find.text('Talk to Saarthi'), findsOneWidget);
     expect(find.byKey(const Key('main_type_field')), findsOneWidget);
 

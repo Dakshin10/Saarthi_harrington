@@ -15,7 +15,13 @@ fun interface ScreenSource {
 
 enum class ConfirmAnswer(val wire: String) { APPROVED("approved"), DENIED("denied"), TIMEOUT("timeout") }
 
-data class ConfirmPrompt(val commandId: String, val label: String, val speech: String, val reason: String?)
+data class ConfirmPrompt(
+    val commandId: String,
+    val label: String,
+    val speech: String,
+    val reason: String?,
+    val details: ConfirmDetails? = null,
+)
 
 /** The confirm card. [answer] may be called at most once; anything else counts as a denial. */
 interface ConfirmPrompter {
@@ -29,6 +35,12 @@ interface ActionUi {
     fun acting(caption: String, speech: String)
 
     fun ripple(x: Float, y: Float)
+
+    /** This run will stop and ask before it sends or saves. */
+    fun willAsk() = Unit
+
+    /** The user said yes on the confirm card. */
+    fun confirmed() = Unit
 
     fun done(done: ActDone)
 
@@ -229,6 +241,21 @@ class ActionRunCore(
         log("action_stop", mapOf("was_active" to wasActive))
     }
 
+    /** Ends the run without a word (the user is changing the message). Nothing more is tapped. */
+    fun abandon() {
+        val id = runId
+        val wasActive = state.isActive
+        epoch++
+        cancelTimers()
+        executor.releaseAll()
+        state = State.STOPPED
+        currentCommandId = null
+        if (wasActive && id != null) {
+            link.send(JSONObject().put("type", "action_control").put("seq", nextSeq()).put("run_id", id).put("command", "STOP"))
+        }
+        log("action_abandon", mapOf("was_active" to wasActive))
+    }
+
     fun steer(text: String) {
         val id = runId ?: return
         if (state == State.DONE || state == State.STOPPED || state == State.IDLE || text.isBlank()) return
@@ -317,6 +344,7 @@ class ActionRunCore(
             log("action_confirm", mapOf("answer" to answer.wire))
             if (answer == ConfirmAnswer.APPROVED) {
                 confirmed += cmd.commandId
+                ui.confirmed()
                 execute(cmd, steps, planned)
             } else {
                 finish(cmd, Outcome.REFUSED, 0, "user_${answer.wire}", confirm = answer)
@@ -328,7 +356,8 @@ class ActionRunCore(
             // Only the server's confirm message carries a question; a step the phone itself stopped
             // carries a progress sentence, which must not be shown as one.
             val question = if (cmd.requiresConfirm) cmd.speechText else ""
-            prompter.ask(ConfirmPrompt(cmd.commandId, label, question, reason), onAnswer)
+            val details = if (cmd.requiresConfirm) cmd.details else null
+            prompter.ask(ConfirmPrompt(cmd.commandId, label, question, reason, details), onAnswer)
         } catch (_: RuntimeException) {
             onAnswer(ConfirmAnswer.DENIED) // a card that cannot be shown is a "no"
         }
@@ -336,6 +365,7 @@ class ActionRunCore(
 
     private fun execute(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView) {
         state = State.EXECUTING
+        if (steps.any { it.intent?.optString("kind") in ASKS_LATER }) ui.willAsk()
         // After a "yes" the caption is the question that was just answered: not shown again.
         if (cmd.commandId in confirmed) ui.acting("", "") else ui.acting(cmd.captionText, cmd.speechText)
         runStep(cmd, steps, planned, 0, epoch)
@@ -532,6 +562,8 @@ class ActionRunCore(
         const val SETTLE_MS = 700L
         const val SERVER_TIMEOUT_MS = 30_000L
         const val WAITING_MS = 3_500L
+        /** Intents that only fill something in: the user is asked before it is sent or saved. */
+        private val ASKS_LATER = setOf("SEND_TEXT", "OPEN_CALENDAR_EVENT")
         private const val PREPARE_POLL_MS = 200L
         private const val PREPARE_TIMEOUT_MS = 4_000L
         private const val MAX_REMEMBERED = 32

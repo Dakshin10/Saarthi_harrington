@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/app_language.dart';
+import '../../core/saarthi_glass.dart';
 import '../companion_bridge.dart';
 import 'family_link_api.dart';
 
@@ -39,8 +40,9 @@ class FamilyPairView extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Container(
-            color: Colors.white,
-            padding: const EdgeInsets.all(12),
+            // Plain white behind the code: phone cameras need the contrast.
+            decoration: SaarthiGlass.of(context).paneBox(colors: const [Colors.white, Colors.white]),
+            padding: const EdgeInsets.all(20),
             child: QrImageView(
               key: const Key('family_pair_qr'),
               data: pairing.url,
@@ -104,7 +106,7 @@ class _FamilyPairScreenState extends State<FamilyPairScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = appLanguage.value;
-    return Scaffold(
+    return SaarthiScaffold(
       appBar: AppBar(title: Text(pickLang(lang, en: 'Connect family', ta: 'குடும்பத்தை இணை', hi: 'परिवार जोड़ें', kn: 'ಕುಟುಂಬವನ್ನು ಜೋಡಿಸಿ', te: 'కుటుంబాన్ని జత చేయండి', ml: 'കുടുംബത്തെ ബന്ധിപ്പിക്കുക'))),
       body: Center(
         child: SingleChildScrollView(

@@ -9,7 +9,7 @@ from app.agent.action_messaging import (
     open_picker_step,
     parse_message_goal,
 )
-from app.agent.action_wording import confirm_question
+from app.agent.action_wording import confirm_details, confirm_question
 from app.agent.schemas import Element, ElementRole, ScreenRegion, ScreenSnapshot
 
 SELF = MessageGoal("myself", "good morning")
@@ -112,9 +112,42 @@ def test_the_masked_message_box_counts_as_our_own_text() -> None:
         for e in screen.elements]})
     move = messaging_next(SELF, masked)
     assert move and move.step and move.step.element_id == "e42"
-    question = confirm_question({"label": "Send"}, masked, "en", opened=["(You)"],
-                                handed="good morning")
+    details = confirm_details({"label": "Send"}, masked, "en", opened=["(You)"],
+                              handed="good morning")
+    assert details.model_dump() == {
+        "kind": "send", "app": "WhatsApp", "to": "your own chat", "body": "good morning",
+        "when": None}
+    question = confirm_question(details, "en")
     assert question == "Send “good morning” to your own chat on WhatsApp?"
+
+
+def test_a_long_message_is_whole_on_the_card_and_short_when_spoken() -> None:
+    long = "word " * 40
+    screen = search("You", "(You)", recipient="(You)")
+    masked = screen.model_copy(update={"elements": [
+        e.model_copy(update={"text": "[chat_row]"}) if e.text == "good morning" else e
+        for e in screen.elements]})
+    details = confirm_details({"label": "Send"}, masked, "en", opened=["(You)"], handed=long)
+    assert details.body == long
+    assert len(confirm_question(details, "en")) < 110
+
+
+def test_a_calendar_entry_shows_its_title_and_time() -> None:
+    details = confirm_details({"label": "Save"}, None, "en", calendar={
+        "title": "Doctor", "date": "2027-03-14", "time": "09:00"})
+    assert (details.kind, details.body, details.when) == ("save", "Doctor", "14 March 2027, 9 am")
+    assert confirm_question(details, "en") == "Save “Doctor” on 14 March 2027, 9 am?"
+
+
+def test_any_other_button_only_names_the_button() -> None:
+    details = confirm_details({"label": "Delete"}, None, "en")
+    assert (details.kind, details.body, details.to) == ("press", "Delete", None)
+    assert confirm_question(details, "en") == "Shall I press “Delete”?"
+
+
+def test_a_quoted_message_may_contain_to() -> None:
+    goal = "Send “I want to meet” to Ravi on WhatsApp"
+    assert parse_message_goal(goal) == MessageGoal("Ravi", "I want to meet")
 
 
 def test_other_apps_are_left_to_the_model() -> None:

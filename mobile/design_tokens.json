@@ -1,9 +1,9 @@
 {
   "_doc": "Single source of truth for docs/DESIGN_SYSTEM.md. Flutter (lib/core/design_tokens.dart) and Kotlin (overlay/SaarthiTokens.kt) must match; both test suites compare against this file.",
   "light": {
-    "bg": "FDF6EE", "surface": "FFFDFA", "card": "FBEADB", "ink": "4A2410", "inkMuted": "6B4A36",
-    "primary": "B3562B", "onPrimary": "FFFFFF", "accent": "F2A93B", "accentInk": "9A4A1C",
-    "success": "2F6B2A", "successBg": "EAF3E1", "danger": "9E2A1C", "outline": "9A7A66", "divider": "F0DFCF"
+    "bg": "FAF1EB", "surface": "FFFAF6", "card": "FBE8DC", "ink": "4A1B10", "inkMuted": "6B473B",
+    "primary": "B04E26", "onPrimary": "FFFFFF", "accent": "F2A356", "accentInk": "96441C",
+    "success": "3F6429", "successBg": "E9EDD9", "danger": "A82A17", "outline": "99776A", "divider": "F2DFD4"
   },
   "dark": {
     "bg": "1E1611", "surface": "2A201A", "card": "33271F", "ink": "F7EDE4", "inkMuted": "CDBBAE",

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from app.agent.action_schemas import ConfirmDetails
 from app.agent.schemas import Element, ScreenSnapshot
 
 _HEADER_BOTTOM = 0.14  # app bars end above this fraction of the screen
@@ -144,6 +145,9 @@ _MONTHS: dict[str, tuple[str, ...]] = {
            "സെപ്റ്റംബർ", "ഒക്ടോബർ", "നവംബർ", "ഡിസംബർ"),
 }
 
+_MAX_BODY = 300  # shown on the card, where it can scroll
+_SPOKEN_BODY = 60  # longer messages are cut when read aloud
+
 _SEND_LABELS = ("send", "அனுப்பு", "भेजें", "भेजो", "ಕಳುಹಿಸಿ", "పంపు", "పంపండి", "അയയ്ക്കുക")
 
 
@@ -207,8 +211,8 @@ def _typed_message(snap: ScreenSnapshot, handed: str | None) -> str | None:
         return None
     text = (fields[0].text or "").strip()
     if handed and text == "[chat_row]":
-        return handed[:60]
-    return None if "[" in text or "***" in text else text[:60]
+        return handed
+    return None if "[" in text or "***" in text else text
 
 
 def _chat_name(snap: ScreenSnapshot, opened: list[str]) -> str | None:
@@ -225,7 +229,7 @@ def _chat_name(snap: ScreenSnapshot, opened: list[str]) -> str | None:
     return (header[0].text or "").strip()[:40] if header else None
 
 
-def confirm_question(
+def confirm_details(
     step: dict[str, Any],
     snap: ScreenSnapshot | None,
     language: str,
@@ -233,21 +237,37 @@ def confirm_question(
     calendar: dict[str, Any] | None = None,
     opened: list[str] | None = None,
     handed: str | None = None,
-) -> str:
-    """The question on the confirm card: what will happen, with the details the user must check."""
+) -> ConfirmDetails:
+    """What will happen, part by part, for the card on the phone."""
     label = str(step.get("label") or "").strip()
     if calendar and calendar.get("date"):
-        return _say("ask_save", language, x=str(calendar.get("title") or label),
-                    d=when_text(calendar, language))
+        return ConfirmDetails(
+            kind="save",
+            body=str(calendar.get("title") or label)[:_MAX_BODY],
+            when=when_text(calendar, language),
+        )
     if snap is not None and any(label.lower() == s for s in _SEND_LABELS):
         who = _chat_name(snap, opened or [])
         if who == "(You)":
             who = _say("own_chat", language)
-        message = _typed_message(snap, handed)
-        if who and message:
-            app = _APP_NAMES.get(snap.package, "")
-            if app:
-                return _say("ask_send_to", language, x=message, w=who, a=app)
         if who:
-            return _say("ask_send", language, w=who)
-    return _say("ask_press", language, x=label or "?")
+            message = _typed_message(snap, handed)
+            return ConfirmDetails(
+                kind="send",
+                app=_APP_NAMES.get(snap.package),
+                to=who,
+                body=message[:_MAX_BODY] if message else None,
+            )
+    return ConfirmDetails(kind="press", body=label or None)
+
+
+def confirm_question(details: ConfirmDetails, language: str) -> str:
+    """The question read aloud: the same facts as the card, in one sentence."""
+    body = details.body or ""
+    if details.kind == "save" and details.when:
+        return _say("ask_save", language, x=body, d=details.when)
+    if details.kind == "send" and details.to:
+        if body and details.app:
+            return _say("ask_send_to", language, x=body[:_SPOKEN_BODY], w=details.to, a=details.app)
+        return _say("ask_send", language, w=details.to)
+    return _say("ask_press", language, x=body or "?")

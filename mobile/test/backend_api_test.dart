@@ -10,6 +10,8 @@ import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 
+import 'support/type_box.dart';
+
 void main() {
   test('SaarthiBackendApi caches unreachable cooldown and clears on resume or connectivity',
       () async {
@@ -259,8 +261,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), 'Turn on captions in YouTube');
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pump(const Duration(milliseconds: 140));
     await tester.pump(); // a new route is offstage for its first frame
 

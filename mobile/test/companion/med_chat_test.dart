@@ -10,6 +10,8 @@ import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 
+import '../support/type_box.dart';
+
 /// Phase 6: what the senior says about a red flag or a medicine never reaches the backend.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -86,8 +88,9 @@ void main() {
     await tester.pumpAndSettle();
     spoken = text;
     sentFrom = backendBodies.length;
+    await openMainTypeField(tester);
     await tester.enterText(find.byType(TextField), text);
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     if (settle) {
       await tester.pumpAndSettle();
       return;
