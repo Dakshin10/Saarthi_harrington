@@ -42,3 +42,6 @@ backend/.tts_cache/
 # Maga port M1: per-person memory files and cached embedder weights (never committed)
 backend/data/context/
 backend/data/hf/
+
+# Action-mode phone runs: screenshots, recordings, logs (personal data, local only)
+eval/device_runs/
