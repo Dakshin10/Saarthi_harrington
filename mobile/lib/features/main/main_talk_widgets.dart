@@ -11,7 +11,7 @@ import '../voice_session/voice_session_widgets.dart';
 
 /// The big round microphone: the one "Talk to Saarthi" button, with its name below it.
 /// Screen readers also hear the [hint]. During a conversation ([session]) the name gives way to what
-/// Saarthi is doing, and the rings follow the voice through [level].
+/// Saarthi is doing, and the sound arcs follow the voice through [level].
 class MainTalkButton extends StatelessWidget {
   const MainTalkButton({super.key, required this.lang, required this.onTap, required this.level, this.session});
 
@@ -51,22 +51,17 @@ class MainTalkButton extends StatelessWidget {
       child: InkResponse(
         key: const Key('primary_action'),
         onTap: onTap,
-        radius: _TalkOrb.size * 0.6,
+        radius: _TalkOrb.disc * 0.62,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             _TalkOrb(stage: vs == null ? null : visibleVoiceStage(vs), level: level),
-            const SizedBox(height: SaarthiSpace.sm),
+            const SizedBox(height: SaarthiSpace.xs),
             Text(
               status ?? label(lang),
               key: const Key('main_talk_label'),
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: SaarthiType.title,
-                fontWeight: SaarthiType.bold,
-                color: p.ink,
-                height: 1.25,
-              ),
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: p.ink, height: 1.25),
             ),
           ],
         ),
@@ -75,8 +70,8 @@ class MainTalkButton extends StatelessWidget {
   }
 }
 
-/// Microphone disc inside two soft rings. The rings breathe a few times, then rest; while Saarthi
-/// listens they grow with the voice.
+/// Terracotta microphone disc inside a frosted glass ring, with soft sound arcs on both sides.
+/// The arcs breathe a few times, then rest; while Saarthi listens they follow the voice.
 class _TalkOrb extends StatefulWidget {
   const _TalkOrb({required this.stage, required this.level});
 
@@ -84,7 +79,10 @@ class _TalkOrb extends StatefulWidget {
   final VoiceSessionStage? stage;
   final ValueListenable<double> level;
 
-  static const double size = 192;
+  static const double width = 300;
+  static const double height = 196;
+  static const double ring = 188;
+  static const double disc = 132;
 
   @override
   State<_TalkOrb> createState() => _TalkOrbState();
@@ -93,7 +91,6 @@ class _TalkOrb extends StatefulWidget {
 class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin {
   static const _breath = Duration(milliseconds: 2400);
   static const _restAfterBreaths = 5;
-  static const double _disc = 134;
 
   late final AnimationController _ctrl = AnimationController(vsync: this, duration: _breath);
   bool _started = false;
@@ -114,11 +111,10 @@ class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin 
   bool get _listening => widget.stage == VoiceSessionStage.listening;
 
   IconData get _icon => switch (widget.stage) {
-        VoiceSessionStage.listening || VoiceSessionStage.choosing => Icons.mic_rounded,
         VoiceSessionStage.understanding => Icons.more_horiz_rounded,
         VoiceSessionStage.speaking => Icons.volume_up_rounded,
         VoiceSessionStage.launching => Icons.open_in_new_rounded,
-        VoiceSessionStage.idle || VoiceSessionStage.ended || null => Icons.mic_none_rounded,
+        _ => Icons.mic_none_rounded,
       };
 
   @override
@@ -131,29 +127,58 @@ class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin 
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
     final glass = SaarthiGlass.of(context);
-    return SizedBox.square(
-      dimension: _TalkOrb.size,
+    return SizedBox(
+      width: _TalkOrb.width,
+      height: _TalkOrb.height,
       child: Stack(
         alignment: Alignment.center,
         children: [
           Positioned.fill(
             child: RepaintBoundary(
               child: CustomPaint(
-                painter: _RingsPainter(_ctrl, p.accent, level: _listening ? widget.level : null),
+                painter: SoundArcsPainter(
+                  _ctrl,
+                  p.accent,
+                  gap: _TalkOrb.ring / 2 + 14,
+                  level: _listening ? widget.level : null,
+                ),
               ),
             ),
           ),
+          // Frosted ring around the disc.
           Container(
-            width: _disc,
-            height: _disc,
+            width: _TalkOrb.ring,
+            height: _TalkOrb.ring,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: p.primary,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [glass.frost.first, glass.frost.last.withValues(alpha: 0.35)],
+              ),
+              border: Border.all(color: glass.rim, width: 1.5),
               boxShadow: [
-                BoxShadow(color: glass.shadow.withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 8)),
+                BoxShadow(color: glass.glow.withValues(alpha: 0.22), blurRadius: 36, spreadRadius: 2),
               ],
             ),
-            child: Icon(_icon, size: 76, color: p.onPrimary),
+          ),
+          Container(
+            width: _TalkOrb.disc,
+            height: _TalkOrb.disc,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: const Alignment(-0.35, -0.45),
+                radius: 1.05,
+                colors: [Color.lerp(glass.button.first, glass.glow, 0.35)!, glass.button.first, glass.button.last],
+                stops: const [0, 0.55, 1],
+              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1),
+              boxShadow: [
+                BoxShadow(color: glass.shadow.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 10)),
+              ],
+            ),
+            child: Icon(_icon, size: 68, color: p.onPrimary),
           ),
         ],
       ),
@@ -161,103 +186,133 @@ class _TalkOrbState extends State<_TalkOrb> with SingleTickerProviderStateMixin 
   }
 }
 
-class _RingsPainter extends CustomPainter {
-  _RingsPainter(this.t, this.color, {this.level}) : super(repaint: Listenable.merge([t, level]));
+/// Three soft arcs on each side of a round button: "sound". [gap] is the distance from the centre
+/// to the first arc. While [level] is given (the microphone is open) the arcs grow with the voice.
+class SoundArcsPainter extends CustomPainter {
+  SoundArcsPainter(this.t, this.color, {required this.gap, this.level, this.spacing = 22, this.stroke = 3})
+      : super(repaint: Listenable.merge([t, level]));
 
   final Animation<double> t;
   final Color color;
+  final double gap;
+  final double spacing;
+  final double stroke;
 
   /// How loud the user is (0 to 1) while Saarthi listens; null otherwise.
   final ValueListenable<double>? level;
 
-  /// Extra ring strength while listening, so a quiet open mic still looks awake.
-  static const double _liveAlpha = 0.14;
-
-  /// Ring radius as a share of the orb at rest, how far it grows, and its opacity.
-  static const _rings = [(radius: 0.47, grow: 0.03, alpha: 0.16), (radius: 0.41, grow: 0.025, alpha: 0.24)];
+  static const _alphas = [0.45, 0.28, 0.14];
 
   @override
   void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
     final resting = (1 - math.cos(t.value * 2 * math.pi)) / 2;
     final live = level;
-    final breath = live == null ? resting : math.max(resting, live.value.clamp(0.0, 1.0));
-    final extra = live == null ? 0.0 : _liveAlpha;
-    for (final ring in _rings) {
-      canvas.drawCircle(
-        size.center(Offset.zero),
-        size.shortestSide * (ring.radius + ring.grow * breath),
-        Paint()..color = color.withValues(alpha: ring.alpha + extra),
-      );
+    final energy = live == null ? resting * 0.5 : math.max(resting * 0.5, live.value.clamp(0.0, 1.0));
+    for (var i = 0; i < _alphas.length; i++) {
+      final r = gap + i * spacing + energy * 6;
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = stroke
+        ..color = color.withValues(alpha: (_alphas[i] + (live == null ? 0 : 0.15)).clamp(0.0, 1.0));
+      final sweep = 0.55 - i * 0.08;
+      final rect = Rect.fromCircle(center: c, radius: r);
+      canvas.drawArc(rect, -sweep / 2, sweep, false, paint);
+      canvas.drawArc(rect, math.pi - sweep / 2, sweep, false, paint);
     }
   }
 
   @override
-  bool shouldRepaint(_RingsPainter old) => old.color != color || old.level != level;
+  bool shouldRepaint(SoundArcsPainter old) => old.color != color || old.level != level || old.gap != gap;
 }
 
-/// "Or type here…": always open, with the send button beside it.
+/// "Or type what you need…": a slim frosted pill. Enter sends; a small send arrow appears once
+/// there is something to send.
 class MainTypeBox extends StatelessWidget {
-  const MainTypeBox({super.key, required this.lang, required this.controller, required this.onSubmit});
+  const MainTypeBox({
+    super.key,
+    required this.lang,
+    required this.controller,
+    required this.onSubmit,
+    this.fieldKey = const Key('main_type_field'),
+    this.sendKey = const Key('main_send_btn'),
+    this.autofocus = false,
+    this.hint,
+  });
 
   final AppLanguage lang;
   final TextEditingController controller;
   final ValueChanged<String> onSubmit;
+  final Key fieldKey;
+  final Key sendKey;
+  final bool autofocus;
+  final String? hint;
 
-  static const double _radius = 28;
-  static const double _sendSize = 50;
+  static const double height = 60;
+
+  static String placeholder(AppLanguage lang) => pickLang(
+        lang,
+        en: 'Or type what you need…',
+        ta: 'அல்லது தேவையானதை எழுதுங்கள்…', // NEEDS NATIVE REVIEW
+        hi: 'या लिखें, आपको क्या चाहिए…', // NEEDS NATIVE REVIEW
+        kn: 'ಅಥವಾ ಬೇಕಾದುದನ್ನು ಬರೆಯಿರಿ…', // NEEDS NATIVE REVIEW
+        te: 'లేదా మీకు కావలసింది టైప్ చేయండి…', // NEEDS NATIVE REVIEW
+        ml: 'അല്ലെങ്കിൽ വേണ്ടത് ടൈപ്പ് ചെയ്യൂ…', // NEEDS NATIVE REVIEW
+      );
 
   @override
   Widget build(BuildContext context) {
     final p = SaarthiPalette.of(context);
-    final field = TextField(
-      key: const Key('main_type_field'),
-      controller: controller,
-      textInputAction: TextInputAction.send,
-      onSubmitted: onSubmit,
-      style: TextStyle(fontSize: SaarthiType.body, color: p.ink),
-      decoration: InputDecoration(
-        hintText: pickLang(
-          lang,
-          en: 'Or type here…',
-          ta: 'அல்லது இங்கே எழுதுங்கள்…',
-          hi: 'या यहाँ लिखें…',
-          kn: 'ಅಥವಾ ಇಲ್ಲಿ ಬರೆಯಿರಿ…', // NEEDS NATIVE REVIEW
-          te: 'లేదా ఇక్కడ టైప్ చేయండి…', // NEEDS NATIVE REVIEW
-          ml: 'അല്ലെങ്കിൽ ഇവിടെ ടൈപ്പ് ചെയ്യൂ…', // NEEDS NATIVE REVIEW
+    return DecoratedBox(
+      decoration: SaarthiGlass.of(context).frostBox(radius: height / 2),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: height),
+        child: Row(
+          children: [
+            const SizedBox(width: 20),
+            ExcludeSemantics(child: Icon(Icons.chat_bubble_outline_rounded, size: 24, color: p.inkMuted)),
+            Expanded(
+              child: TextField(
+                key: fieldKey,
+                controller: controller,
+                autofocus: autofocus,
+                textInputAction: TextInputAction.send,
+                onSubmitted: onSubmit,
+                style: TextStyle(fontSize: SaarthiType.body, color: p.ink),
+                decoration: InputDecoration(
+                  hintText: hint ?? placeholder(lang),
+                  hintMaxLines: 1,
+                  hintStyle: TextStyle(fontSize: SaarthiType.body, fontStyle: FontStyle.italic, color: p.inkMuted),
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isCollapsed: true,
+                  contentPadding: const EdgeInsets.fromLTRB(14, 18, 8, 18),
+                ),
+              ),
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              // A small arrow inside the pill: faint until there is something to send.
+              builder: (context, value, _) => IconButton(
+                key: sendKey,
+                tooltip: pickLang(lang,
+                    en: 'Send', ta: 'அனுப்பு', hi: 'भेजें', kn: 'ಕಳುಹಿಸಿ', te: 'పంపండి', ml: 'അയക്കുക'),
+                onPressed: () => onSubmit(controller.text),
+                icon: Icon(
+                  Icons.send_rounded,
+                  size: 22,
+                  color: value.text.trim().isEmpty ? p.inkMuted.withValues(alpha: 0.35) : p.primary,
+                ),
+                style: IconButton.styleFrom(minimumSize: const Size.square(SaarthiSize.minTarget)),
+              ),
+            ),
+            const SizedBox(width: SaarthiSpace.xs),
+          ],
         ),
-        hintMaxLines: 1,
-        hintStyle: TextStyle(fontSize: SaarthiType.body, color: p.inkMuted),
-        filled: true,
-        fillColor: p.surface,
-        border: _edge(p.outline),
-        enabledBorder: _edge(p.outline),
-        focusedBorder: _edge(p.primary, width: 2),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       ),
     );
-    return Row(
-      children: [
-        Expanded(child: field),
-        const SizedBox(width: SaarthiSpace.sm),
-        _sendButton(p),
-      ],
-    );
   }
-
-  Widget _sendButton(SaarthiPalette p) => IconButton(
-        key: const Key('main_send_btn'),
-        tooltip: pickLang(lang, en: 'Send', ta: 'அனுப்பு', hi: 'भेजें', kn: 'ಕಳುಹಿಸಿ', te: 'పంపండి', ml: 'അയക്കുക'),
-        onPressed: () => onSubmit(controller.text),
-        icon: Icon(Icons.send_rounded, size: 24, color: p.onPrimary),
-        style: IconButton.styleFrom(
-          backgroundColor: p.primary,
-          fixedSize: const Size.square(_sendSize),
-          minimumSize: const Size.square(_sendSize),
-        ),
-      );
-
-  static OutlineInputBorder _edge(Color color, {double width = 1}) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(_radius),
-        borderSide: BorderSide(color: color, width: width),
-      );
 }
