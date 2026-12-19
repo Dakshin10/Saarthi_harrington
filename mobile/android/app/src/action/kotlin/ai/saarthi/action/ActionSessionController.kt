@@ -89,10 +89,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
     private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, main)
 
     val running: Boolean
-        get() = core?.state.let {
-            it == ActionRunCore.State.AWAITING_SERVER || it == ActionRunCore.State.CONFIRMING ||
-                it == ActionRunCore.State.EXECUTING
-        }
+        get() = core?.state?.isActive == true
 
     fun start(args: Map<String, Any?>): Boolean {
         if (!ActionConsent.granted(service)) return false
@@ -111,7 +108,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
             baseUrl = backendUrl,
             deviceJwt = jwt,
             onMessage = { msg -> main.post { core?.onServerMessage(msg) } },
-            onFailure = { code -> main.post { log("action_link_failure", mapOf("reason" to code)) } },
+            onFailure = { code -> main.post { core?.onLinkFailure(code) } },
         )
         link = l
         val c = ActionRunCore(
@@ -130,17 +127,9 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         ov.showRun("")
         val zone = ZoneId.systemDefault()
         val offsetMinutes = zone.rules.getOffset(java.time.Instant.now()).totalSeconds / 60
-        l.open(uiLocale = "${if (language == "ta_mixed") "ta" else language}-IN") { ok ->
-            main.post {
-                if (core !== c) return@post
-                if (!ok) {
-                    Ui().failed("network")
-                    return@post
-                }
-                c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes)
-            }
-        }
-        return true
+        // The link sends in order on one thread, so the session opens while the phone leaves Saarthi.
+        l.open(uiLocale = "${if (language == "ta_mixed") "ta" else language}-IN")
+        return c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes)
     }
 
     /**

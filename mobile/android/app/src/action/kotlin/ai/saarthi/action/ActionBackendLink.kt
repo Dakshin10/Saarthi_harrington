@@ -6,6 +6,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -36,29 +37,35 @@ class ActionBackendLink(
     @Volatile
     private var closed = false
 
-    /** Opens the run's backend session; [done] gets true when ready. */
-    fun open(uiLocale: String, done: (Boolean) -> Unit) {
-        worker.execute {
-            val body = JSONObject().put("entry_point", "action").put("ui_locale", uiLocale)
-            val reply = post("$base/v1/sessions", body)
-            sessionId = reply?.optString("session_id")?.takeIf { it.startsWith("sess_") }
-            done(sessionId != null)
+    /** Opens the run's backend session. If it fails, [onFailure] is told and later sends do nothing. */
+    fun open(uiLocale: String) = inOrder {
+        val body = JSONObject().put("entry_point", "action").put("ui_locale", uiLocale)
+        val reply = post("$base/v1/sessions", body)
+        sessionId = reply?.optString("session_id")?.takeIf { it.startsWith("sess_") }
+        if (sessionId == null) onFailure("no_session")
+    }
+
+    fun send(message: JSONObject) = inOrder {
+        if (closed) return@inOrder
+        val sid = sessionId ?: return@inOrder
+        val reply = post("$base/v1/sessions/$sid/action", message)
+        if (reply == null) {
+            onFailure("network")
+            return@inOrder
+        }
+        val messages = reply.optJSONArray("messages") ?: return@inOrder
+        for (i in 0 until messages.length()) {
+            messages.optJSONObject(i)?.let { if (!closed) onMessage(it) }
         }
     }
 
-    fun send(message: JSONObject) {
-        worker.execute {
-            if (closed) return@execute
-            val sid = sessionId ?: return@execute onFailure("no_session")
-            val reply = post("$base/v1/sessions/$sid/action", message)
-            if (reply == null) {
-                onFailure("network")
-                return@execute
-            }
-            val messages = reply.optJSONArray("messages") ?: return@execute
-            for (i in 0 until messages.length()) {
-                messages.optJSONObject(i)?.let { if (!closed) onMessage(it) }
-            }
+    /** Runs [block] on the worker, after everything sent before it. Does nothing once closed. */
+    private fun inOrder(block: () -> Unit) {
+        if (closed) return
+        try {
+            worker.execute(block)
+        } catch (_: RejectedExecutionException) {
+            // Closed between the check and the call: the run is over.
         }
     }
 

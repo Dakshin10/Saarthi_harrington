@@ -127,6 +127,63 @@ class ActionRunCoreTest {
     }
 
     @Test
+    fun startingFromSaarthiGoesHomeFirstThenSendsTheScreen() {
+        // Saarthi's own window is never captured, so a run started from its main screen sees nothing.
+        screenNow = null
+        exec.controllable = false
+        assertTrue(core.start("turn on Wi-Fi", "en", false, "2026-12-19", 330))
+        assertEquals(listOf("home"), exec.calls)
+        assertTrue(sent.isEmpty())
+        assertTrue(ui.events.isEmpty())
+        screenNow = view("snap_home", "com.sec.android.app.launcher", el("e0", "Phone"))
+        exec.controllable = true
+        sched.advance(1_000)
+        assertEquals("action_start", sent.single().getString("type"))
+        assertEquals(listOf("home"), exec.calls)
+    }
+
+    @Test
+    fun startFailsClosedWhenNoScreenAppears() {
+        screenNow = null
+        core.start("turn on Wi-Fi", "en", false, "2026-12-19", 330)
+        sched.drain()
+        assertTrue(sent.isEmpty())
+        assertEquals(listOf("failed:no_screen"), ui.events)
+        assertEquals(ActionRunCore.State.DONE, core.state)
+    }
+
+    @Test
+    fun stopWhileLeavingSaarthiNeverStartsTheRun() {
+        screenNow = null
+        core.start("turn on Wi-Fi", "hi", false, "2026-12-19", 330)
+        core.stop()
+        screenNow = chat
+        sched.drain()
+        assertTrue(sent.isEmpty())
+        assertEquals(listOf("stopped:रोक दिया।"), ui.events)
+    }
+
+    @Test
+    fun aLostConnectionEndsTheRunAtOnceAndLaterRepliesDoNothing() {
+        val snap = startRun()
+        core.onLinkFailure("network")
+        assertEquals(listOf("failed:link_network"), ui.events)
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertTrue(exec.calls.isEmpty())
+        assertEquals(1, ui.events.size)
+    }
+
+    @Test
+    fun aLostConnectionAfterStopIsSilent() {
+        startRun()
+        core.stop()
+        val before = ui.events.size
+        core.onLinkFailure("network")
+        assertEquals(before, ui.events.size)
+    }
+
+    @Test
     fun snapshotOlderThanFiveSecondsIsStale() {
         val snap = startRun()
         sched.advance(6_000)

@@ -91,7 +91,21 @@ class ActionRunCore(
     private val teachBack: TeachBackPlayer = TeachBackPlayer { _, _ -> },
     private val log: (event: String, fields: Map<String, Any?>) -> Unit = { _, _ -> },
 ) {
-    enum class State { IDLE, AWAITING_SERVER, CONFIRMING, EXECUTING, DONE, STOPPED }
+    enum class State {
+        IDLE,
+
+        /** Leaving Saarthi's own screen (it is never read or tapped) before the first capture. */
+        PREPARING,
+        AWAITING_SERVER,
+        CONFIRMING,
+        EXECUTING,
+        DONE,
+        STOPPED,
+        ;
+
+        val isActive: Boolean
+            get() = this == PREPARING || this == AWAITING_SERVER || this == CONFIRMING || this == EXECUTING
+    }
 
     var state: State = State.IDLE
         private set
@@ -112,15 +126,40 @@ class ActionRunCore(
 
     // --- entry points ---------------------------------------------------------------------
 
+    /** Returns false only when a run is already active. Later failures are told through [ActionUi.failed]. */
     fun start(goal: String, language: String, visionConsent: Boolean, localDate: String?, utcOffsetMinutes: Int?): Boolean {
-        if (state == State.AWAITING_SERVER || state == State.CONFIRMING || state == State.EXECUTING) return false
-        val view = screen.capture() ?: run {
-            ui.failed("no_screen")
-            return false
-        }
+        if (state.isActive) return false
         reset()
         this.language = language
         this.visionConsent = visionConsent
+        state = State.PREPARING
+        val begin = { view: SnapshotView -> sendStart(view, goal, localDate, utcOffsetMinutes) }
+        val view = usableScreen()
+        if (view != null) {
+            begin(view)
+        } else {
+            // Started from Saarthi itself: go Home, then wait until another app's screen can be read.
+            executor.globalHome { }
+            awaitScreen(scheduler.nowMs() + PREPARE_TIMEOUT_MS, epoch, begin)
+        }
+        return true
+    }
+
+    private fun usableScreen(): SnapshotView? = if (executor.canControl()) screen.capture() else null
+
+    private fun awaitScreen(deadlineMs: Long, myEpoch: Int, ready: (SnapshotView) -> Unit) {
+        timers += scheduler.post(PREPARE_POLL_MS) {
+            if (myEpoch != epoch || state != State.PREPARING) return@post
+            val view = usableScreen()
+            when {
+                view != null -> ready(view)
+                scheduler.nowMs() >= deadlineMs -> fail("no_screen")
+                else -> awaitScreen(deadlineMs, myEpoch, ready)
+            }
+        }
+    }
+
+    private fun sendStart(view: SnapshotView, goal: String, localDate: String?, utcOffsetMinutes: Int?) {
         state = State.AWAITING_SERVER
         sentView = view
         link.send(
@@ -136,7 +175,19 @@ class ActionRunCore(
         )
         armServerTimeout()
         log("action_start_sent", mapOf("elements" to view.elements.size))
-        return true
+    }
+
+    /** The backend could not be reached. The run ends now; nothing more is tapped. */
+    fun onLinkFailure(code: String) {
+        if (state == State.PREPARING || state == State.AWAITING_SERVER) fail("link_$code")
+    }
+
+    private fun fail(reasonCode: String) {
+        epoch++
+        cancelTimers()
+        executor.releaseAll()
+        state = State.DONE
+        ui.failed(reasonCode)
     }
 
     fun onServerMessage(msg: JSONObject) {
@@ -157,7 +208,7 @@ class ActionRunCore(
     }
 
     fun stop() {
-        val wasActive = state == State.AWAITING_SERVER || state == State.CONFIRMING || state == State.EXECUTING
+        val wasActive = state.isActive
         epoch++
         executor.releaseAll()
         prompter.dismiss()
@@ -435,10 +486,7 @@ class ActionRunCore(
         val myEpoch = epoch
         timers += scheduler.post(SERVER_TIMEOUT_MS) {
             if (myEpoch == epoch && state == State.AWAITING_SERVER) {
-                epoch++
-                state = State.DONE
-                ui.failed("server_timeout")
-                log("action_server_timeout", emptyMap())
+                fail("server_timeout")
             }
         }
     }
@@ -464,6 +512,8 @@ class ActionRunCore(
         const val STEP_GAP_MS = 350L
         const val SETTLE_MS = 700L
         const val SERVER_TIMEOUT_MS = 30_000L
+        private const val PREPARE_POLL_MS = 200L
+        private const val PREPARE_TIMEOUT_MS = 4_000L
         private const val MAX_REMEMBERED = 32
 
         private val STOPPED = mapOf(
