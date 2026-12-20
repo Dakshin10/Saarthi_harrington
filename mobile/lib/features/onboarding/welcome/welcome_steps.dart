@@ -348,37 +348,107 @@ class RevealedName extends StatelessWidget {
   }
 }
 
-/// Optional age, typed with the number pad.
+/// Optional age, spoken by voice or typed with the number pad.
 class AgeStep extends StatelessWidget {
-  const AgeStep({super.key, required this.lang, required this.controller, required this.invalid, required this.onSubmit});
+  const AgeStep({
+    super.key,
+    required this.lang,
+    required this.controller,
+    required this.invalid,
+    required this.onSubmit,
+    this.listening = false,
+    this.speaking = false,
+    this.voiceError,
+    this.onMic,
+  });
 
   final AppLanguage lang;
   final TextEditingController controller;
   final bool invalid;
   final VoidCallback onSubmit;
+  final bool listening;
+  final bool speaking;
+  final String? voiceError;
+  final VoidCallback? onMic;
 
   @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          StepQuestion(WelcomeCopy.ageQuestion.of(lang), hint: WelcomeCopy.ageHint.of(lang)),
-          const SizedBox(height: SaarthiSpace.xl),
-          TextField(
-            key: const Key('welcome_age_field'),
-            controller: controller,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700),
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-            onSubmitted: (_) => onSubmit(),
-            decoration: InputDecoration(
-              labelText: WelcomeCopy.ageLabel.of(lang),
-              errorText: invalid ? WelcomeCopy.ageInvalid.of(lang) : null,
-              errorMaxLines: 3,
+  Widget build(BuildContext context) {
+    final p = SaarthiPalette.of(context);
+    final micLabel = listening ? WelcomeCopy.stopListening.of(lang) : WelcomeCopy.tapToSayAge.of(lang);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StepQuestion(WelcomeCopy.ageQuestion.of(lang), hint: WelcomeCopy.ageHint.of(lang)),
+        const SizedBox(height: SaarthiSpace.lg),
+        if (onMic != null) ...[
+          Center(
+            child: Semantics(
+              button: true,
+              enabled: !speaking,
+              label: micLabel,
+              child: ExcludeSemantics(
+                child: Material(
+                  key: const Key('welcome_age_mic'),
+                  color: speaking ? p.card : p.primary,
+                  shape: const CircleBorder(),
+                  elevation: listening ? 8 : 3,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: speaking ? null : onMic,
+                    child: SizedBox.square(
+                      dimension: 88,
+                      child: Icon(
+                        listening ? Icons.stop_rounded : Icons.mic_rounded,
+                        size: 44,
+                        color: speaking ? p.inkMuted : p.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
+          const SizedBox(height: SaarthiSpace.sm),
+          Text(
+            speaking
+                ? WelcomeCopy.speaking.of(lang)
+                : listening
+                    ? WelcomeCopy.listening.of(lang)
+                    : WelcomeCopy.tapToSayAge.of(lang),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 18, color: p.ink, fontWeight: FontWeight.w600),
+          ),
+          if (voiceError != null) ...[
+            const SizedBox(height: SaarthiSpace.sm),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                voiceError!,
+                key: const Key('welcome_age_voice_error'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: SaarthiType.body, color: Theme.of(context).colorScheme.error, height: 1.4),
+              ),
+            ),
+          ],
+          const SizedBox(height: SaarthiSpace.lg),
         ],
-      );
+        TextField(
+          key: const Key('welcome_age_field'),
+          controller: controller,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700),
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+          onSubmitted: (_) => onSubmit(),
+          decoration: InputDecoration(
+            labelText: WelcomeCopy.ageLabel.of(lang),
+            errorText: invalid ? WelcomeCopy.ageInvalid.of(lang) : null,
+            errorMaxLines: 3,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// 4. Female or male voice; tapping a card picks it and plays a preview.

@@ -302,5 +302,25 @@
  "med.taken.tap": {
   "text": "कृपया दवा के कार्ड पर 'ले ली' दबाएँ।",
   "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.intro": {
+  "text": "आपकी {count} दवाएँ सेव हैं।",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item": {
+  "text": "{label}, {purpose} की दवा, {times} बजे।",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item_no_purpose": {
+  "text": "{label}, {times} बजे।",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.more": {
+  "text": "और भी हैं। बाकी बताऊँ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.stop": {
+  "text": "ठीक है।",
+  "review": "NEEDS NATIVE REVIEW"
  }
 }

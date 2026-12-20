@@ -60,6 +60,12 @@ class SessionState(BaseModel):
     device_apps: list[dict[str, str]] = Field(default_factory=list)
     answer_speech: str | None = None
     answer_caption: str | None = None
+    clarifications_asked: int = 0
+    needs_confirmation: bool | None = None
+    understood_text: str | None = None
+    intent_confidence: float = 0.0
+    previous_task: dict[str, str] | None = None
+    pending_choices: list[dict[str, str]] = Field(default_factory=list)
     token_usage: dict[str, int] = Field(
         default_factory=lambda: {
             "prompt_tokens": 0,

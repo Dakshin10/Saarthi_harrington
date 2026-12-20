@@ -5,8 +5,7 @@ import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/core/settings_store.dart';
-import 'package:saarthi/features/confirm/confirm_screen.dart';
-import 'package:saarthi/features/conversation/chat_screen.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 
 GuidancePlan plan({
   String? app = 'com.whatsapp',
@@ -40,60 +39,7 @@ class _FakeApi extends SaarthiBackendApi {
 }
 
 void main() {
-  group('ConfirmScreen', () {
-    Widget app(Widget child) => MaterialApp(theme: SaarthiTheme.light, home: child);
-
-    testWidgets('shows the understood task with Yes and Change request', (tester) async {
-      ConfirmResult? result;
-      await tester.pumpWidget(app(Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () async => result = await Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const ConfirmScreen(lang: AppLanguage.en, taskText: 'Send a WhatsApp message'),
-              ),
-            ),
-            child: const Text('go'),
-          ),
-        ),
-      )));
-      await tester.tap(find.text('go'));
-      await tester.pumpAndSettle();
-      expect(find.text('I understood this:'), findsOneWidget);
-      expect(find.text('Send a WhatsApp message'), findsOneWidget);
-      expect(find.byKey(const Key('confirm_yes')), findsOneWidget);
-      expect(find.byKey(const Key('confirm_change')), findsOneWidget);
-      expect(tester.getSize(find.byKey(const Key('confirm_yes'))).height, greaterThanOrEqualTo(56));
-      await tester.tap(find.byKey(const Key('confirm_yes')));
-      await tester.pumpAndSettle();
-      expect(result, ConfirmResult.yes);
-    });
-
-    testWidgets('voice "no" (Tamil) returns change', (tester) async {
-      ConfirmResult? result;
-      await tester.pumpWidget(app(Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () async => result = await Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ConfirmScreen(
-                  lang: AppLanguage.ta,
-                  taskText: 'WhatsApp செய்தி அனுப்பு',
-                  listenForAnswer: () async => 'இல்லை',
-                ),
-              ),
-            ),
-            child: const Text('go'),
-          ),
-        ),
-      )));
-      await tester.tap(find.text('go'));
-      await tester.pumpAndSettle();
-      expect(result, ConfirmResult.change);
-    });
-  });
-
-  group('Chat gate', () {
+  group('Confirm gate on the voice screen', () {
     const host = MethodChannel('ai.saarthi/host');
     final calls = <String>[];
     setUp(() {
@@ -102,60 +48,89 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(host, (c) async {
         calls.add(c.method);
         if (c.method == 'handleVoiceCommand') return false;
+        if (c.method == 'getTaskOutcomes') return <dynamic>[];
         return true;
       });
     });
 
-    testWidgets('ambiguous plan opens Confirm before guidance; Yes starts guidance', (tester) async {
+    testWidgets('ambiguous plan asks Yes / No; Yes starts guidance', (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: SaarthiTheme.light,
-        home: ChatScreen(backendApi: _FakeApi(plan(app: null, goal: 'Open the app'))),
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          backendApi: _FakeApi(plan(app: null, goal: 'Open the app')),
+        ),
       ));
-      await tester.enterText(find.byType(TextField), 'open it');
+      await tester.enterText(find.byKey(const Key('main_type_field')), 'open it');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(find.byType(ConfirmScreen), findsOneWidget);
+
+      expect(find.byKey(const Key('voice_session_choice_1')), findsOneWidget);
       expect(calls, isNot(contains('startGuidance')));
-      await tester.tap(find.byKey(const Key('confirm_yes')));
+
+      await tester.ensureVisible(find.byKey(const Key('voice_session_choice_0')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('voice_session_choice_0')));
+      await tester.pumpAndSettle();
+      expect(calls, contains('startGuidance'));
+      expect(find.byKey(const Key('voice_session_choice_1')), findsNothing);
+    });
+
+    testWidgets('No asks what else, without starting guidance', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: SaarthiTheme.light,
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          backendApi: _FakeApi(plan(app: null, goal: 'Open the app')),
+        ),
+      ));
+      await tester.enterText(find.byKey(const Key('main_type_field')), 'open it');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('voice_session_choice_1')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('voice_session_choice_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('voice_session_choice_1')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('voice_session_choice_1')), findsNothing);
+      expect(calls, isNot(contains('startGuidance')));
+    });
+
+    testWidgets('grounded low-risk plan starts without asking', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: SaarthiTheme.light,
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          backendApi: _FakeApi(plan()),
+        ),
+      ));
+      await tester.enterText(find.byKey(const Key('main_type_field')), 'send a whatsapp message');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('voice_session_choice_1')), findsNothing);
       expect(calls, contains('startGuidance'));
     });
 
-    testWidgets('Confirm removes the "Preparing" banner so Yes / No are not covered (device J1)', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: SaarthiTheme.light,
-        home: ChatScreen(backendApi: _FakeApi(plan(app: null, goal: 'Open the app'))),
-      ));
-      await tester.enterText(find.byType(TextField), 'open it');
-      await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pumpAndSettle();
-      expect(find.byType(ConfirmScreen), findsOneWidget);
-      expect(calls, contains('hidePreparingGuide'));
-    });
-
-    testWidgets('grounded low-risk plan skips Confirm', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: SaarthiTheme.light,
-        home: ChatScreen(backendApi: _FakeApi(plan())),
-      ));
-      await tester.enterText(find.byType(TextField), 'send a whatsapp message');
-      await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pumpAndSettle();
-      expect(find.byType(ConfirmScreen), findsNothing);
-      expect(calls, contains('startGuidance'));
-    });
-
-    testWidgets('saved "Always check with me" setting asks even for a clear plan (U16c)', (tester) async {
+    testWidgets('saved "Always check with me" setting asks inline even for a clear plan (U16c)', (tester) async {
       SettingsStore.current.value = const SaarthiSettings(alwaysConfirm: true);
       addTearDown(() => SettingsStore.current.value = const SaarthiSettings());
       await tester.pumpWidget(MaterialApp(
         theme: SaarthiTheme.light,
-        home: ChatScreen(backendApi: _FakeApi(plan())),
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          backendApi: _FakeApi(plan()),
+        ),
       ));
-      await tester.enterText(find.byType(TextField), 'send a whatsapp message');
+      await tester.enterText(find.byKey(const Key('main_type_field')), 'send a whatsapp message');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(find.byType(ConfirmScreen), findsOneWidget);
+      expect(find.byKey(const Key('voice_session_choice_1')), findsOneWidget);
       expect(calls, isNot(contains('startGuidance')));
     });
   });

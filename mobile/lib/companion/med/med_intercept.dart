@@ -2,13 +2,16 @@ import 'med_bridge.dart';
 
 /// Result of offering one utterance to the medicine intercept.
 class MedOutcome {
-  const MedOutcome({required this.handled, this.replies = const []});
+  const MedOutcome({required this.handled, this.replies = const [], this.expectsAnswer = false});
 
   /// True when the phone answered; the text must not go to the backend.
   final bool handled;
 
   /// Lines shown in the chat (already spoken).
   final List<String> replies;
+
+  /// The last reply asked a question; the next answer goes straight back to the phone.
+  final bool expectsAnswer;
 
   static const notHandled = MedOutcome(handled: false);
 }
@@ -130,7 +133,7 @@ class MedIntercept {
       case 'taken':
         if (spoken == null) return MedOutcome.notHandled;
         await say(spoken);
-        return MedOutcome(handled: true, replies: [spoken]);
+        return MedOutcome(handled: true, replies: [spoken], expectsAnswer: r.expectsAnswer);
       case 'decline':
         if (spoken == null) return MedOutcome.notHandled;
         if (r.offerFamily) {

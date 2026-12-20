@@ -6,7 +6,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -14,29 +13,27 @@ import java.nio.ByteOrder
 import kotlin.math.sqrt
 
 /**
- * Records one spoken utterance as a 16 kHz mono PCM16 WAV clip with energy-based endpointing:
- * stops after [END_SILENCE_MS] of silence once speech started, after [NO_SPEECH_TIMEOUT_MS]
- * without speech (returns null), at [MAX_CLIP_MS], or when [requestStop] is called.
+ * Records one spoken utterance as a 16 kHz mono PCM16 WAV clip with adaptive energy-based endpointing
+ * via [VoiceEndpointDetector]: stops after [endSilenceMs] of silence once speech started, after
+ * [noSpeechTimeoutMs] without speech (returns null; default [NO_SPEECH_TIMEOUT_MS], shorter for an
+ * answer window), at [maxClipMs], or when [requestStop] is called.
  * Each 20 ms frame also goes to [onPcm] as it is recorded (streaming speech-to-text).
- * The phone's noise suppressor, echo canceller and gain control are used where available,
+ * The phone's noise suppressor and echo canceller are used where available,
  * so Saarthi's own voice and background noise are not heard as the user.
  * Blocking: call from a background thread.
  */
 class VoiceClipRecorder(
     private val onLevel: (Float) -> Unit = {},
     private val onPcm: (ByteArray) -> Unit = {},
+    private val noSpeechTimeoutMs: Int = NO_SPEECH_TIMEOUT_MS,
+    private val endSilenceMs: Int = VoiceEndpointDetector.END_SILENCE_MS,
+    private val maxClipMs: Int = VoiceEndpointDetector.MAX_CLIP_MS,
 ) {
     companion object {
         const val SAMPLE_RATE = 16_000
         private const val FRAME_SAMPLES = 320 // 20 ms
-        private const val FRAME_MS = 20
-        private const val END_SILENCE_MS = 1_100
-        private const val NO_SPEECH_TIMEOUT_MS = 7_000
-        private const val MAX_CLIP_MS = 20_000
-        private const val MIN_SPEECH_MS = 240
-        private const val NOISE_CALIBRATION_FRAMES = 10
-        private const val SPEECH_RMS_FLOOR = 900.0
-        private const val SPEECH_OVER_NOISE = 2.6
+        const val NO_SPEECH_TIMEOUT_MS = VoiceEndpointDetector.NO_SPEECH_TIMEOUT_MS
+        private const val MANUAL_STOP_MIN_SPEECH_MS = 60
         private const val LEVEL_FULL_SCALE = 6000.0
     }
 
@@ -71,39 +68,24 @@ class VoiceClipRecorder(
         val effects = attachVoiceEffects(record.audioSessionId)
         val pcm = ByteArrayOutputStream()
         val frame = ShortArray(FRAME_SAMPLES)
-        var elapsedMs = 0
-        var speechMs = 0
-        var silenceMs = 0
-        var noise = 0.0
-        var calibrated = 0
-        var speechStarted = false
+        val detector = VoiceEndpointDetector(
+            endSilenceMs = endSilenceMs,
+            noSpeechTimeoutMs = noSpeechTimeoutMs,
+            maxClipMs = maxClipMs,
+        )
         ListeningState.active = true
         try {
             record.startRecording()
-            while (!stopRequested && elapsedMs < MAX_CLIP_MS) {
+            while (!stopRequested) {
                 val n = record.read(frame, 0, FRAME_SAMPLES)
                 if (n <= 0) break
-                elapsedMs += FRAME_MS
                 val rms = rms(frame, n)
                 onLevel((rms / LEVEL_FULL_SCALE).coerceIn(0.0, 1.0).toFloat())
-                if (calibrated < NOISE_CALIBRATION_FRAMES) {
-                    noise += rms / NOISE_CALIBRATION_FRAMES
-                    calibrated++
-                }
-                val threshold = maxOf(SPEECH_RMS_FLOOR, noise * SPEECH_OVER_NOISE)
-                val isSpeech = calibrated >= NOISE_CALIBRATION_FRAMES && rms > threshold
                 val bytes = frameBytes(frame, n)
                 pcm.write(bytes)
                 onPcm(bytes)
-                if (isSpeech) {
-                    speechMs += FRAME_MS
-                    silenceMs = 0
-                    if (speechMs >= MIN_SPEECH_MS) speechStarted = true
-                } else {
-                    silenceMs += FRAME_MS
-                }
-                if (speechStarted && silenceMs >= END_SILENCE_MS) break
-                if (!speechStarted && elapsedMs >= NO_SPEECH_TIMEOUT_MS) break
+                val action = detector.feed(rms)
+                if (action != VoiceEndpointDetector.Action.CONTINUE) break
             }
         } finally {
             runCatching { record.stop() }
@@ -113,7 +95,8 @@ class VoiceClipRecorder(
             onLevel(0f)
         }
         // A manual stop after some speech still counts as an utterance.
-        if (!speechStarted && speechMs == 0) return null
+        val manualWithSpeech = stopRequested && detector.speechMs >= MANUAL_STOP_MIN_SPEECH_MS
+        if (!detector.speechStarted && !manualWithSpeech) return null
         return wrapWav(pcm.toByteArray())
     }
 
@@ -134,9 +117,6 @@ class VoiceClipRecorder(
         if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(sessionId) }.getOrNull()?.let(effects::add)
         if (AcousticEchoCanceler.isAvailable()) {
             runCatching { AcousticEchoCanceler.create(sessionId) }.getOrNull()?.let(effects::add)
-        }
-        if (AutomaticGainControl.isAvailable()) {
-            runCatching { AutomaticGainControl.create(sessionId) }.getOrNull()?.let(effects::add)
         }
         effects.forEach { runCatching { it.enabled = true } }
         return effects

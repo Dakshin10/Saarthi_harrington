@@ -7,8 +7,7 @@ import 'core/conversation_language.dart';
 import 'core/saarthi_bridge.dart';
 import 'core/settings_store.dart';
 import 'core/user_profile.dart';
-import 'features/conversation/chat_screen.dart';
-import 'features/shell/app_shell.dart';
+import 'features/main/main_screen.dart';
 import 'features/onboarding/first_run_gate.dart';
 
 void main() {
@@ -80,8 +79,8 @@ class _SaarthiAppState extends State<SaarthiApp> with WidgetsBindingObserver {
           initialRoute: '/',
           routes: {
             '/': (context) => const FirstRunGate(),
-            '/home': (context) => const AppShell(),
-            '/chat': (context) => const ChatScreen(),
+            '/home': (context) => const MainScreen(),
+            '/chat': (context) => const MainScreen(),
           },
         );
       },

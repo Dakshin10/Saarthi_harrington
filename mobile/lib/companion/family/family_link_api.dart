@@ -71,6 +71,7 @@ class FamilyPoll {
     this.pokeLabel,
     this.connectedName,
     this.connectedRelation,
+    this.familyConnected,
     this.task,
     this.contactNumber,
     this.medicines = const [],
@@ -81,6 +82,9 @@ class FamilyPoll {
   /// Set once, right after the family finished pairing on the dashboard.
   final String? connectedName;
   final String? connectedRelation;
+
+  /// Persistent server-side status of whether a caregiver is linked to the household.
+  final bool? familyConnected;
   final FamilyTaskOffer? task;
 
   /// Delivered once and then deleted on the server (Memory M1.3).
@@ -123,6 +127,7 @@ class FamilyPoll {
       pokeLabel: j['pending'] == true ? j['label'] as String? : null,
       connectedName: c is Map ? c['name'] as String? : null,
       connectedRelation: c is Map ? c['relation'] as String? : null,
+      familyConnected: j['family_connected'] is bool ? j['family_connected'] as bool : null,
       task: task,
       contactNumber: j['contact_number'] as String?,
       medicines:

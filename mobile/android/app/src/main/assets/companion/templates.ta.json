@@ -302,5 +302,25 @@
  "med.taken.tap": {
   "text": "மருந்து அட்டையில் 'சாப்பிட்டேன்' என்பதைத் தட்டுங்கள்.",
   "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.intro": {
+  "text": "உங்களிடம் {count} மருந்துகள் சேமிக்கப்பட்டுள்ளன.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item": {
+  "text": "{label}, {purpose} மருந்து, {times} மணிக்கு.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item_no_purpose": {
+  "text": "{label}, {times} மணிக்கு.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.more": {
+  "text": "இன்னும் இருக்கின்றன. மீதியைச் சொல்லட்டுமா?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.stop": {
+  "text": "சரி.",
+  "review": "NEEDS NATIVE REVIEW"
  }
 }

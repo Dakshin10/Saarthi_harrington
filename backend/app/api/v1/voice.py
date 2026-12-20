@@ -278,6 +278,8 @@ async def transcribe_voice(
         "voice_transcribed",
         install_id=install_id,
         seconds=round(seconds, 1),
+        billed_stt_seconds=round(seconds, 2),
+        provider=result.provider or "unknown",
         chars=len(result.text),
     )
     return TranscribeResponse(text=result.text, language=result.language)
@@ -325,24 +327,41 @@ async def voice_listen(
     try:
         await _receive_turn(websocket, session)
         result = await session.finish()
-        if session.duration_s > 0:
-            await charge_stt(db, install_id, session.duration_s)
-        await send(
-            {
-                "type": "final",
-                "text": result.text if result else "",
-                "language": (result.language if result else None) or language,
-            }
-        )
-        log.info(
-            "voice_listen_final", install_id=install_id, chars=len(result.text if result else "")
-        )
     except SttUnavailableError:
+        await _charge_billed_stt(db, install_id, session)
         await send({"type": "error", "code": "stt_unavailable"})
+        await websocket.close()
+        return
     except WebSocketDisconnect:
         session.cancel()
+        await _charge_billed_stt(db, install_id, session)
         return
+    # Charge before answering so the cap reflects this turn as soon as the phone sees it.
+    await _charge_billed_stt(db, install_id, session)
+    await send(
+        {
+            "type": "final",
+            "text": result.text if result else "",
+            "language": (result.language if result else None) or language,
+        }
+    )
+    log.info("voice_listen_final", install_id=install_id, chars=len(result.text if result else ""))
     await websocket.close()
+
+
+async def _charge_billed_stt(db: AsyncSession, install_id: str, session: ListenSession) -> None:
+    """Charge the audio seconds actually sent to STT providers (partials re-send audio)."""
+    billed = session.billed_stt_seconds
+    if billed <= 0:
+        return
+    await charge_stt(db, install_id, billed)
+    log.info(
+        "voice_stt_billed",
+        install_id=install_id,
+        billed_stt_seconds=round(billed, 2),
+        recorded_seconds=round(session.duration_s, 2),
+        billed_by_provider={k: round(v, 2) for k, v in session.billed_stt_by_provider.items()},
+    )
 
 
 async def _receive_turn(websocket: WebSocket, session: ListenSession) -> None:

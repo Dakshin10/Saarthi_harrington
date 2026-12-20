@@ -7,7 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:saarthi/companion/companion_bridge.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/backend_api.dart';
-import 'package:saarthi/features/conversation/chat_screen.dart';
+import 'package:saarthi/features/conversation/conversation_controller.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 
 /// Phase 6: what the senior says about a red flag or a medicine never reaches the backend.
 void main() {
@@ -28,6 +29,7 @@ void main() {
     companionCalls.clear();
     backendBodies.clear();
     spoken = null;
+    ConversationController.shared.reset();
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(hostChannel, (call) async => true);
     messenger.setMockMethodCallHandler(CompanionBridge.channel, (call) async {
@@ -53,6 +55,7 @@ void main() {
   });
 
   tearDown(() {
+    ConversationController.shared.reset();
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(hostChannel, null);
     messenger.setMockMethodCallHandler(CompanionBridge.channel, null);
@@ -68,14 +71,30 @@ void main() {
         }),
       );
 
-  Future<void> say(WidgetTester tester, String text) async {
-    await tester.pumpWidget(MaterialApp(home: ChatScreen(backendApi: countingApi(), connectivityChecker: () async => true)));
+  /// [settle] is false when a dialog opens over the voice screen: its orb keeps pulsing.
+  Future<void> say(WidgetTester tester, String text, {bool settle = true}) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
+          backendApi: countingApi(),
+          connectivityChecker: () async => true,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     spoken = text;
     sentFrom = backendBodies.length;
     await tester.enterText(find.byType(TextField), text);
     await tester.tap(find.byIcon(Icons.send));
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+      return;
+    }
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
   }
 
   testWidgets('red flag: confirmation first, dial only on tap, nothing sent to the backend', (tester) async {
@@ -128,7 +147,7 @@ void main() {
 
   testWidgets('medical question is declined with a family call offer', (tester) async {
     route = {'kind': 'decline', 'text': "I can't answer medical questions. Shall I call Karthik?", 'offerFamily': true, 'family': 'Karthik'};
-    await say(tester, 'Can I take two tablets?');
+    await say(tester, 'Can I take two tablets?', settle: false);
     expect(find.byKey(const Key('med_decline_dialog')), findsOneWidget);
     await tester.tap(find.byKey(const Key('med_decline_no')));
     await tester.pumpAndSettle();

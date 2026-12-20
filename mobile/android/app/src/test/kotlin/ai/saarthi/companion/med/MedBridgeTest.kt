@@ -189,4 +189,27 @@ class MedBridgeTest {
         // Default: treated as allowed, nothing to ask.
         assertEquals(true, bridge.handle("med.exactAlarms", emptyMap()))
     }
+
+    @Test
+    fun routeLaterSnoozesTheWaitingDoseThroughTheEngine() {
+        val reminder = MedReminder("bp", "small white tablet", Purpose.BP, listOf(6 * 60), activatedAtMs = 0L)
+        val slotMs = LocalDateTime.of(2026, 12, 10, 6, 0).atZone(zone).toInstant().toEpochMilli()
+        store.save(MedState(listOf(reminder), listOf(Dose("bp", "2026-12-10T06:00", slotMs, DoseState.FIRED, nextActionAtMs = now + 60_000L, updatedAtMs = slotMs)), now))
+        val routed = bridge.handle("med.route", mapOf("text" to "remind me later", "lang" to "en")) as Map<*, *>
+        assertEquals("answer", routed["kind"])
+        assertEquals(lines.text("med.say.snoozed", "en", mapOf("minutes" to "15")), routed["text"])
+        assertEquals(1, store.load().doses.single().snoozes)
+    }
+
+    @Test
+    fun routeRemembersTheFollowUpQuestion() {
+        store.save(MedState((1..7).map { MedReminder("m$it", "tablet $it", null, listOf((it + 8) * 60), activatedAtMs = 0L) }, emptyList(), now))
+        val first = bridge.handle("med.route", mapOf("text" to "all my medicines", "lang" to "en")) as Map<*, *>
+        assertEquals(true, first["expectsAnswer"])
+        val rest = bridge.handle("med.route", mapOf("text" to "yes", "lang" to "en")) as Map<*, *>
+        assertEquals("answer", rest["kind"])
+        assertEquals(false, rest["expectsAnswer"])
+        // Without the open question "yes" is not a medicine question.
+        assertEquals("none", (bridge.handle("med.route", mapOf("text" to "yes", "lang" to "en")) as Map<*, *>)["kind"])
+    }
 }

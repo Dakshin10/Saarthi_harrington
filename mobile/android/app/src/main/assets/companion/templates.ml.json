@@ -302,5 +302,25 @@
  "med.taken.tap": {
   "text": "ദയവായി മരുന്ന് കാർഡിൽ 'കഴിച്ചു' തൊടൂ.",
   "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.intro": {
+  "text": "നിങ്ങളുടെ {count} മരുന്നുകൾ സേവ് ചെയ്തിട്ടുണ്ട്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item": {
+  "text": "{label}, {purpose} മരുന്ന്, {times}-ന്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.item_no_purpose": {
+  "text": "{label}, {times}-ന്.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.more": {
+  "text": "ഇനിയും ഉണ്ട്. ബാക്കി പറയട്ടെ?",
+  "review": "NEEDS NATIVE REVIEW"
+ },
+ "med.list.stop": {
+  "text": "ശരി.",
+  "review": "NEEDS NATIVE REVIEW"
  }
 }

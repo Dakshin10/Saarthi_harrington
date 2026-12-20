@@ -67,7 +67,7 @@ export function AddMedicine({ parent, lang, onSent }: { parent: Parent; lang: st
           </div>
         ))}
         {times.length < MAX_TIMES && (
-          <button type="button" onClick={() => setTimes((ts) => [...ts, "20:00"])} className="text-sm text-terracotta-deep underline">
+          <button type="button" onClick={() => setTimes((ts) => [...ts, "20:00"])} className="text-sm font-medium text-terracotta-deep underline">
             {w.addTime}
           </button>
         )}

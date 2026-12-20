@@ -5,20 +5,24 @@ import type { ReactNode } from "react";
 import type { Status } from "@/lib/status";
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-3xl border border-line bg-card p-6 ${className}`}>{children}</section>;
+  return (
+    <section className={`rounded-3xl border border-line bg-card p-6 shadow-[0_6px_16px_rgba(74,36,16,0.05)] ${className}`}>
+      {children}
+    </section>
+  );
 }
 
 export function PageTitle({ title, sub }: { title: string; sub?: string }) {
   return (
-    <header className="mb-6 mt-6">
-      <h1 className="font-display text-4xl text-brown sm:text-5xl">{title}</h1>
-      {sub && <p className="mt-2 text-lg text-muted">{sub}</p>}
+    <header className="mb-8 mt-6">
+      <h1 className="font-display text-4xl italic font-normal text-charcoal sm:text-[42px]">{title}</h1>
+      {sub && <p className="mt-2 text-base text-muted">{sub}</p>}
     </header>
   );
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="font-display text-2xl text-brown">{children}</h2>;
+  return <h2 className="font-display text-2xl italic font-normal text-charcoal">{children}</h2>;
 }
 
 export function Loading({ label = "Loading" }: { label?: string }) {
@@ -42,7 +46,7 @@ export function NeedParent() {
       <p className="mt-2 text-muted">
         On your parent&apos;s phone, open Saarthi, then Settings, then Connect family, and show the pairing code.
       </p>
-      <Link href="/pair" className="mt-4 inline-block rounded-full bg-terracotta px-5 py-2.5 font-medium text-white hover:bg-terracotta-deep">
+      <Link href="/pair" className="mt-4 inline-block rounded-full bg-terracotta px-5 py-2.5 text-sm font-medium text-white hover:bg-terracotta-deep">
         Link a parent
       </Link>
     </Card>
@@ -52,12 +56,12 @@ export function NeedParent() {
 export const STATUS_WORDS: Record<Status, string> = {
   ok: "Doing well",
   check: "One thing to check",
-  alert: "Needs you",
+  alert: "Needs you now",
 };
 
 export function StatusBadge({ status }: { status: Status }) {
   const tone =
-    status === "alert" ? "bg-bad-soft text-bad" : status === "check" ? "bg-warn-soft text-warn" : "bg-sage-soft text-sage";
+    status === "alert" ? "bg-bad-soft text-bad" : status === "check" ? "bg-warn-soft text-[#8f5106]" : "bg-sage-soft text-sage";
   const dot = status === "alert" ? "bg-bad" : status === "check" ? "bg-warn" : "bg-sage";
   return (
     <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${tone}`}>

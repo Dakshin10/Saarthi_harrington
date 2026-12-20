@@ -302,5 +302,25 @@
  "med.taken.tap": {
   "text": "Please tap Taken on the medicine card.",
   "review": "ok"
+ },
+ "med.list.intro": {
+  "text": "You have {count} medicines saved.",
+  "review": "ok"
+ },
+ "med.list.item": {
+  "text": "{label}, for {purpose}, at {times}.",
+  "review": "ok"
+ },
+ "med.list.item_no_purpose": {
+  "text": "{label}, at {times}.",
+  "review": "ok"
+ },
+ "med.list.more": {
+  "text": "There are more. Shall I tell you the rest?",
+  "review": "ok"
+ },
+ "med.list.stop": {
+  "text": "Okay.",
+  "review": "ok"
  }
 }

@@ -131,7 +131,7 @@ async def test_groq_400_strict_schema_fallback_injects_schema_in_system(
 
 @pytest.mark.asyncio
 async def test_plan_node_falls_back_to_local_recipe_on_structured_failure() -> None:
-    """When DB KB misses and LLM structured call fails, matched WhatsApp recipe builds Plan."""
+    """When the DB KB misses, the matched WhatsApp recipe builds the Plan without the LLM."""
     state = SessionState(
         transcript="how to increase the font size in whatsapp",
         app="WhatsApp",
@@ -151,7 +151,7 @@ async def test_plan_node_falls_back_to_local_recipe_on_structured_failure() -> N
     assert out["plan"] is not None
     assert out["plan"]["app_package"] == "com.whatsapp"
     assert len(out["plan"]["steps"]) >= 5
-    assert out["plan_layer"] == "recipe_fallback"
+    assert out["plan_layer"] == "recipe"
 
 
 @pytest.mark.asyncio

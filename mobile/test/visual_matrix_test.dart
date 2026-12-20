@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saarthi/companion/companion_bridge.dart';
+import 'package:saarthi/companion/med/medicines_screen.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/saarthi_fonts.dart';
-import 'package:saarthi/features/confirm/confirm_screen.dart';
-import 'package:saarthi/features/conversation/chat_screen.dart';
-import 'package:saarthi/features/history/history_screen.dart';
-import 'package:saarthi/features/home/home_screen.dart';
-import 'package:saarthi/features/home/starter_curriculum_screen.dart';
-import 'package:saarthi/features/listening/listening_view.dart';
-import 'package:saarthi/features/onboarding/consent_screen.dart';
+import 'package:saarthi/features/conversation/conversation_controller.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/onboarding/onboarding_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// U18: multilingual visual regression matrix. Every main screen is laid out with the bundled
-/// Noto fonts (real Tamil / Devanagari widths) in EN / TA / HI, at text scale 1.0 / 1.3 / 2.0,
-/// in light and dark, on a small phone (360×640 dp). Any overflow or layout error fails the test.
+import 'support/voice_screens.dart';
+
+/// U18: multilingual visual regression matrix. Every consolidated screen is laid out with the
+/// bundled Noto fonts in all 6 languages, at text scale 1.0 / 1.3 / 2.0, in light and dark,
+/// on a small phone (360×640 dp). Any overflow or layout error fails the test.
 Future<void> _loadFonts() async {
   for (final entry in SaarthiFonts.assets.entries) {
     final loader = FontLoader(entry.key);
@@ -32,45 +31,15 @@ const _smallPhone = Size(360, 640);
 const _scales = [1.0, 1.3, 2.0];
 
 final _screens = <String, Widget Function(AppLanguage lang)>{
-  'home_ready': (_) => const HomeScreen(accessibilityEnabled: true),
-  'home_setup_needed': (_) => const HomeScreen(accessibilityEnabled: false),
-  'learn': (_) => StarterCurriculumScreen(onSelectTask: (_) {}, verifiedLoader: () async => {'font_size'}),
-  'history': (_) => const HistoryScreen(
-        outcomes: [
-          TaskOutcomeItem(taskLabel: 'Increase font size', appName: 'Settings', outcome: 'completed', completed: true),
-          TaskOutcomeItem(taskLabel: 'Send a WhatsApp message', appName: 'WhatsApp', outcome: 'stopped', completed: false),
-        ],
-      ),
-  'history_empty': (_) => const HistoryScreen(outcomes: []),
+  'main_ready': (_) => const MainScreen(accessibilityEnabled: true, familyPolling: false),
+  'main_setup_needed': (_) => const MainScreen(accessibilityEnabled: false, familyPolling: false),
+  'medicines': (_) => MedicinesScreen(load: () async => const []),
   'settings': (_) => PreferencesScreen(onSmartSightConsent: (_) async {}),
-  'chat': (_) => const ChatScreen(),
-  'confirm': (lang) => ConfirmScreen(
-        lang: lang,
-        taskText: pickLang(lang,
-            en: 'Send a WhatsApp message to Priya',
-            ta: 'பிரியாவுக்கு WhatsApp செய்தி அனுப்பு',
-            hi: 'प्रिया को WhatsApp संदेश भेजें',
-            kn: 'ಪ್ರಿಯಾಗೆ WhatsApp ಸಂದೇಶ ಕಳುಹಿಸಿ',
-            te: 'ప్రియకు WhatsApp సందేశం పంపండి',
-            ml: 'പ്രിയയ്ക്ക് WhatsApp സന്ദേശം അയക്കൂ'),
-        listenForAnswer: () async => null,
-      ),
-  'listening': (lang) => ListeningView(
-        lang: lang,
-        level: ValueNotifier(0.4),
-        transcribing: false,
-        onCancel: () {},
-        onDone: () {},
-      ),
-  'transcribing': (lang) => ListeningView(
-        lang: lang,
-        level: ValueNotifier(0.0),
-        transcribing: true,
-        onCancel: () {},
-        onDone: () {},
-      ),
+  'voice_listening': voiceListening,
+  'voice_confirming': voiceConfirming,
+  'voice_offline': voiceOfflineScreen,
   'onboarding': (_) => const OnboardingScreen(),
-  'consent': (_) => ConsentScreen(onAccepted: ({required consentTrace, required visualFallback}) {}),
+  'onboarding_consent': (_) => const OnboardingScreen(initialStep: 6),
 };
 
 void main() {
@@ -79,6 +48,8 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ConversationController.shared.reset();
+    CompanionBridge.familyConnected.value = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('ai.saarthi/host'),
       (call) async => switch (call.method) {
@@ -105,7 +76,6 @@ void main() {
                 child: screen.value(lang),
               ),
             ));
-            // Fixed pumps (some screens animate forever, e.g. the listening pulse).
             for (var i = 0; i < 5; i++) {
               await tester.pump(const Duration(milliseconds: 100));
             }

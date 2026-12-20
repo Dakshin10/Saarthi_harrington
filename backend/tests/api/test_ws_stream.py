@@ -213,6 +213,9 @@ def test_whatsapp_font_size_full_session_websocket_disconnect_resume_and_otel(
         with (
             patch("app.agent.nodes.intent.call_groq_structured", new=intent_mock),
             patch("app.agent.nodes.plan.plan_from_nav_kb", new=AsyncMock(return_value=None)),
+            # Curated recipes are plan-ahead (the device drives the steps and the server only
+            # acks), so skip the recipe plan here to exercise the server-driven step_directive path.
+            patch("app.agent.nodes.plan._plan_from_recipe", return_value=None),
             patch("app.agent.nodes.plan.call_groq_structured", new=plan_mock),
             patch("app.agent.nodes.resolve.call_groq_structured", new=resolve_mock),
             patch("app.nav.search.embed_text", new=AsyncMock(return_value=None)),

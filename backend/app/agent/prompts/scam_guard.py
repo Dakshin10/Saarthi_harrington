@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from app.agent.prompts.transcript_redact import mask_spoken_pii
 from app.integrations.groq_client import call_groq_structured
 
 _SCAM_CHECK_SCHEMA: dict[str, object] = {
@@ -219,11 +220,12 @@ async def assess_scam_text_with_llm(
             caption_text=caption,
         )
 
+    masked_text = mask_spoken_pii(text[:400])
     prompt = (
         "Check if this message the user shared or asked about is a scam attempt "
         "(digital arrest, fake KYC, .apk malware, prize fee, urgent money/OTP pressure). "
         "Do NOT flag innocent definitions, movie summaries, or genuine phone support questions.\n"
-        f"Text: {text[:400]}"
+        f"Text: {masked_text}"
     )
     raw = await call_groq_structured(
         prompt,

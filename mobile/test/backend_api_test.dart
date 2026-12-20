@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/backend_api.dart';
-import 'package:saarthi/features/conversation/chat_screen.dart';
+import 'package:saarthi/features/main/main_screen.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
 
 void main() {
@@ -200,7 +200,7 @@ void main() {
     expect(packPlan.isLiveAgent, isFalse);
   });
 
-  testWidgets('ChatScreen pops up preparing bar when slow backend exceeds 120ms and starts guidance once',
+  testWidgets('A slow backend keeps the voice screen open, then guidance starts once',
       (tester) async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const hostChannel = MethodChannel('ai.saarthi/host');
@@ -249,7 +249,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatScreen(
+        home: MainScreen(
+          accessibilityEnabled: true,
+          familyPolling: false,
           connectivityChecker: () async => true,
           backendApi: api,
         ),
@@ -260,8 +262,10 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Turn on captions in YouTube');
     await tester.tap(find.byIcon(Icons.send));
     await tester.pump(const Duration(milliseconds: 140));
+    await tester.pump(); // a new route is offstage for its first frame
 
-    expect(calls.where((c) => c.method == 'showPreparingGuide').length, equals(1));
+    expect(find.byKey(const Key('voice_session_orb')), findsOneWidget);
+    expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
     expect(calls.where((c) => c.method == 'setBackendBaseUrl').isNotEmpty, isTrue);
 
     await tester.pump(const Duration(milliseconds: 120));
@@ -274,6 +278,11 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PreferencesScreen()));
     await tester.pumpAndSettle();
     final list = find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.byKey(const Key('settings_more_for_family')), 200, scrollable: list);
+    await tester.ensureVisible(find.byKey(const Key('settings_more_for_family')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_more_for_family')));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const Key('settings_advanced')), 200, scrollable: list);
     // The list grew (voice, stop-when-I-speak): bring the whole tile on screen before tapping it.
     await tester.ensureVisible(find.byKey(const Key('settings_advanced')));

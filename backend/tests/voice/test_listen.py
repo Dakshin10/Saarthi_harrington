@@ -214,3 +214,73 @@ async def test_final_keeps_last_partial_when_full_clip_returns_empty() -> None:
     final = await session.finish()
     assert final is not None and final.text == "open whatsapp"
     assert sent == [{"type": "partial", "text": "open whatsapp"}]
+
+
+async def test_ten_second_session_with_partials_bills_summed_sent_seconds() -> None:
+    class ProviderStt(FakeStt):
+        async def __call__(self, wav: bytes, language: str | None) -> Transcript:
+            t = await super().__call__(wav, language)
+            return Transcript(text=t.text, language=t.language, provider="sarvam")
+
+    stt, sent = ProviderStt(), []
+    session = ListenSession(stt, "en", send=lambda m: _noop_send(sent, m), partial_every_s=2.0)
+    for _ in range(10):
+        await session.feed(ONE_SECOND)
+        await session.settle()
+    await session.finish()
+
+    expected_seconds = sum(c / BYTES_PER_SECOND for c in stt.calls)
+    assert session.duration_s == pytest.approx(10.0)
+    assert expected_seconds > 10.0
+    assert session.billed_stt_seconds == pytest.approx(expected_seconds)
+    assert session.billed_stt_by_provider["sarvam"] == pytest.approx(expected_seconds)
+
+
+async def _noop_send(sent: list[dict[str, Any]], msg: dict[str, Any]) -> None:
+    sent.append(msg)
+
+
+def test_listen_socket_charges_summed_partial_seconds() -> None:
+    from sqlalchemy import select
+
+    from app.db.database import get_session_factory
+    from app.db.models import UsageVoice
+
+    async def stt_with_provider(audio: bytes, *, language: str | None = None) -> Transcript:
+        pcm_len = len(audio) - 44
+        return Transcript(
+            text=f"heard {pcm_len // BYTES_PER_SECOND}s",
+            language=language or "en",
+            provider="sarvam",
+        )
+
+    with TestClient(app) as client, patch("app.api.v1.voice.transcribe_wav", stt_with_provider):
+        reg = client.post(
+            "/v1/devices/register",
+            json={"app_version": "0.1.0", "android_sdk": 34, "device_model": "Pixel 7"},
+        )
+        assert reg.status_code == 201
+        token = reg.json()["device_token"]
+        install_id = reg.json()["install_id"]
+
+        # DEFAULT_PARTIAL_EVERY_S is 1.2s; sending 1.5s + 1.5s + 1.5s triggers partials at ~1.5s, 3.0s, 4.5s
+        half_sec = ONE_SECOND[: BYTES_PER_SECOND // 2]
+        chunk_15 = ONE_SECOND + half_sec
+        with client.websocket_connect(f"/v1/voice/listen?language=en&turn_id=t-bill&token={token}") as ws:
+            for _ in range(3):
+                ws.send_bytes(chunk_15)
+            ws.send_json({"type": "end"})
+            while True:
+                msg = ws.receive_json()
+                if msg["type"] in ("final", "error"):
+                    break
+
+        async def _read_charged() -> int:
+            async with get_session_factory()() as db:
+                row = await db.scalar(select(UsageVoice).where(UsageVoice.install_id == install_id))
+                return int(row.stt_seconds or 0) if row else 0
+
+        charged = asyncio.run(_read_charged())
+        # Total audio is 4.5s (ceil=5), but partials sent 1.5 + 3.0 + 4.5 >= 9s (> 5).
+        assert charged > 5
+

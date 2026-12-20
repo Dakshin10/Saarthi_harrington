@@ -34,9 +34,15 @@ class ConfirmPolicy {
   ConfirmDecision decide(GuidancePlan plan, {required String utterance}) {
     if (plan.steps.isEmpty) return const ConfirmDecision(ConfirmReason.none);
     if (alwaysConfirm) return const ConfirmDecision(ConfirmReason.userSetting);
-    if (plan.serverConfirmRequested) return const ConfirmDecision(ConfirmReason.serverRequested);
     final text = '${utterance.toLowerCase()} ${(plan.goal ?? '').toLowerCase()}';
     if (_risky.any(text.contains)) return const ConfirmDecision(ConfirmReason.riskyAction);
+    final serverNeedsConfirm = plan.needsConfirmation;
+    if (serverNeedsConfirm != null) {
+      return ConfirmDecision(
+        serverNeedsConfirm ? ConfirmReason.serverRequested : ConfirmReason.none,
+      );
+    }
+    if (plan.serverConfirmRequested) return const ConfirmDecision(ConfirmReason.serverRequested);
     if (plan.appPackage == null && plan.settingsAction == null) {
       return const ConfirmDecision(ConfirmReason.ambiguousApp);
     }
@@ -50,14 +56,12 @@ class ConfirmPolicy {
 
 enum YesNo { yes, no, unclear }
 
-/// Spoken yes / no in English, Hindi (Devanagari + romanised), Tamil, Kannada, Telugu and Malayalam. "No" wins over "yes"
-/// when both appear ("no, not okay"), because a wrong yes is worse than asking again.
+/// Spoken yes / no in English, Hindi (Devanagari + romanised), Tamil, Kannada, Telugu and Malayalam.
+/// Extra content words ("No, in the phone") return [YesNo.unclear] so callers treat it as a correction.
 YesNo parseYesNo(String? said) {
   if (said == null) return YesNo.unclear;
-  final tokens = said.toLowerCase().split(RegExp(r'[\s.,!?।]+')).where((w) => w.isNotEmpty).toList();
-  // Whole-word match; longer words also match as a prefix ("okay" ← "ok", "ठीक" in "ठीक है").
-  bool has(List<String> words) =>
-      tokens.any((tok) => words.any((w) => tok == w || (w.length > 2 && tok.startsWith(w))));
+  final tokens = said.toLowerCase().split(RegExp(r'[\s.,!?।,]+')).where((w) => w.isNotEmpty).toList();
+  if (tokens.isEmpty) return YesNo.unclear;
   const no = ['no', 'nope', 'cancel', 'change', 'wrong', 'nahi', 'nahin', 'नहीं', 'नही', 'ना', 'இல்லை', 'வேண்டாம்', 'வேணாம்',
     'ಇಲ್ಲ', 'ಬೇಡ', 'కాదు', 'వద్దు', 'లేదు', 'ഇല്ല', 'വേണ്ട', 'അല്ല'];
   const yes = [
@@ -65,7 +69,18 @@ YesNo parseYesNo(String? said) {
     'हाँ', 'हां', 'जी', 'ठीक', 'சரி', 'ஆம்', 'ஆமாம்', 'ஆமா',
     'ಹೌದು', 'ಸರಿ', 'అవును', 'ఔను', 'సరే', 'അതെ', 'ശരി', 'ഉവ്വ്',
   ];
-  if (has(no)) return YesNo.no;
-  if (has(yes)) return YesNo.yes;
-  return YesNo.unclear;
+  const fillers = {
+    'please', 'thanks', 'thank', 'you', 'it', 'that', 'is', 'thats', "that's", 'not', 'hai', 'है', 'हैं', 'ji', 'जी', 'da', 'di', 'anna', 'akka',
+  };
+  bool matches(String tok, List<String> words) =>
+      words.any((w) => tok == w || (w.length > 2 && tok.startsWith(w)));
+  final hasNo = tokens.any((t) => matches(t, no));
+  final hasYes = tokens.any((t) => matches(t, yes));
+  if (!hasNo && !hasYes) return YesNo.unclear;
+  final hasExtraWords = tokens.any(
+    (t) => !matches(t, no) && !matches(t, yes) && !fillers.contains(t),
+  );
+  if (hasExtraWords) return YesNo.unclear;
+  if (hasNo) return YesNo.no;
+  return YesNo.yes;
 }

@@ -160,6 +160,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         private const val COMPLETION_DISMISS_MS = 4000L
         /** Phase 1b B2: long enough to hear the line and reach "Show me how again". */
         private const val CELEBRATION_DISMISS_MS = 8000L
+        private const val VOICE_BUSY_RECHECK_MS = 1000L
         private const val TAG_V2 = "SaarthiGuidanceV2"
         private const val REPULSE_MS = 4000L
         private const val IDLE_POLL_MS = 1000L
@@ -224,7 +225,6 @@ class SaarthiAccessibilityService : AccessibilityService() {
         get() = sessionActive
 
     private var sessionActive = false
-    private var preparingActive = false
     private var liveAgentMode = false
     private var cardVisible = true
     private var isTransitioningStep = false
@@ -362,8 +362,12 @@ class SaarthiAccessibilityService : AccessibilityService() {
         triggerIdleEscalation()
     }
 
-    private val completionDismissRunnable = Runnable {
-        if (sessionActive) stopGuidance()
+    private val completionDismissRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (!sessionActive) return
+            // "Anything else?": never close the mic while the user is answering.
+            if (guideVoice?.busyAfterGuide == true) mainHandler.postDelayed(this, VOICE_BUSY_RECHECK_MS) else stopGuidance()
+        }
     }
 
     private val autoLaunchGraceRunnable = Runnable {
@@ -554,7 +558,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
     }
 
     fun showBubbleOnly() {
-        if (sessionActive || preparingActive) return
+        if (sessionActive) return
         if (!::overlayManager.isInitialized) overlayManager = OverlayManager(this)
         overlayManager.showFloatingBubble(
             onTap = {
@@ -584,48 +588,6 @@ class SaarthiAccessibilityService : AccessibilityService() {
     fun pushVoiceRms(level: Float) {
         if (!::overlayManager.isInitialized) return
         overlayManager.setRmsLevel(level)
-    }
-
-    fun showPreparingBanner(caption: String, lang: String = this.language) {
-        if (sessionActive) {
-            cancelAllGuidedTimers()
-            if (::ttsSpeaker.isInitialized) ttsSpeaker.stop()
-            streamClient?.close()
-            streamClient = null
-            planAheadExecutor = null
-            sessionActive = false
-            FloatingOverlayService.isGuidanceActive = false
-            clearRecoveryState()
-            overlayManager.clearHighlightInstant()
-        }
-        if (!::overlayManager.isInitialized) overlayManager = OverlayManager(this)
-        this.language = GuidedStrings.normalizeLang(lang)
-        preparingActive = true
-        overlayManager.showStep(
-            stepIndex = 1,
-            stepTotal = 1,
-            captionText = caption,
-            targetBoundsPx = null,
-            targetCalloutText = caption,
-            language = this.language,
-            isHold = false,
-            onRepeat = {},
-            onBack = {},
-            onStop = {
-                preparingActive = false
-                overlayManager.stopGuidanceAndRestoreBubble { launchMainScreen() }
-            },
-        )
-    }
-
-    /**
-     * Removes the "Preparing your guide" banner when no guide follows it right away (a Confirm
-     * screen or a plain reply). Without this the banner covers Saarthi's own Yes / No buttons.
-     */
-    fun hidePreparingBanner() {
-        if (!preparingActive || sessionActive) return
-        preparingActive = false
-        if (::overlayManager.isInitialized) overlayManager.hideStepCard()
     }
 
     private fun showImmediateStepCard(idx: Int) {
@@ -673,7 +635,6 @@ class SaarthiAccessibilityService : AccessibilityService() {
     ) {
         if (!::overlayManager.isInitialized) overlayManager = OverlayManager(this)
         cancelAllGuidedTimers()
-        preparingActive = false
         this.liveAgentMode = liveAgentMode
         overlayManager.stepTotalKnown = !liveAgentMode
         guideControls.begin()
@@ -683,6 +644,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         helpPolicy.reset()
         overlayManager.onHelpRequested = { mainHandler.post { helpDuringGuide() } }
         overlayManager.onRepeatRequested = { repeatCapReached() }
+        startGuideVoice()
         lastLiveScreenSigSent = null
         lastLiveSpokenKey = null
         latestPxBoundsBySnapshot.clear()
@@ -1028,9 +990,40 @@ class SaarthiAccessibilityService : AccessibilityService() {
             ControlGrammar.Command.DONE -> advanceStepManually()
             ControlGrammar.Command.STOP -> stopGuidance()
             ControlGrammar.Command.BACK -> goBackOneStep()
+            // "Where is it?": name the item, say where it is, and flash the highlight again.
+            ControlGrammar.Command.WHERE -> helpDuringGuide()
+            // "I can't find it": the next recovery rung now, not after the idle timer.
+            ControlGrammar.Command.CANT_FIND -> if (isV2Active) {
+                v2LastLadderMs = 0L
+                v2TargetMissing()
+            } else {
+                helpDuringGuide()
+            }
+            // "Wrong screen": a fresh check; the path verifier shows the way back when off-path.
+            ControlGrammar.Command.WRONG_SCREEN -> if (isV2Active) requestV2Evaluation() else updateOverlayFromLiveTree(allowSkipAhead = false)
             else -> return false
         }
         return true
+    }
+
+    /** Mid-guide Talk button (SPEECH_CONVERSATION_PROMPT step 2). Built per guide, dropped at stop. */
+    private var guideVoice: ai.saarthi.voice.GuideVoiceController? = null
+
+    private fun startGuideVoice() {
+        guideVoice?.destroy()
+        guideVoice = GuideTalkHost.controller(
+            service = this,
+            language = { language },
+            guideActive = { sessionActive && steps.isNotEmpty() },
+            sessionId = { backendSessionId },
+            stepIndex = { currentStep },
+            backend = { backendClient },
+            tts = { if (::ttsSpeaker.isInitialized) ttsSpeaker else null },
+            repeatStep = { steps.getOrNull(currentStep)?.let { speakInLanguage(it.speechText) } },
+            setListening = { on -> if (::overlayManager.isInitialized) overlayManager.setTalkListening(on) },
+            stopGuide = { stopGuidance() },
+        )
+        overlayManager.onTalkRequested = { mainHandler.post { guideVoice?.onTalkTapped() } }
     }
 
     /**
@@ -1592,13 +1585,17 @@ class SaarthiAccessibilityService : AccessibilityService() {
             overlayManager.onSlowerRequested = null
             overlayManager.onHelpRequested = null
             overlayManager.onRepeatRequested = null
+            overlayManager.onTalkRequested = null
+            overlayManager.setTalkListening(false)
+            overlayManager.hideCelebration()
         }
+        guideVoice?.destroy()
+        guideVoice = null
         SessionResumeStore.clear(this)
         rawStepsJson = ""
         FloatingOverlayService.isGuidanceActive = false
         coordinator.nextTurn()
         circleSession.clear()
-        preparingActive = false
         liveAgentMode = false
         sessionActive = false
         lastLiveScreenSigSent = null
@@ -1930,9 +1927,12 @@ class SaarthiAccessibilityService : AccessibilityService() {
             text = text,
             language = language,
             onDone = { mainHandler.post { overlayManager.hideCelebration(); stopGuidance() } },
-            onShowAgain = { mainHandler.post { overlayManager.hideCelebration(); restartCurrentGuidanceFlow() } },
+            onShowAgain = { mainHandler.post { overlayManager.hideCelebration(); guideVoice?.reset(); restartCurrentGuidanceFlow() } },
         )
         speakInLanguage(ai.saarthi.overlay.CelebrationText.forSpeech(text))
+        val lastScreen = latestSettledSnap
+        val sensitive = lastScreen != null && SensitiveScreenDetector.evaluate(lastScreen.packageName, rawNodesOf(lastScreen)).isSensitive
+        if (!sensitive) guideVoice?.onGuideCompleted()
         mainHandler.removeCallbacks(completionDismissRunnable)
         mainHandler.postDelayed(completionDismissRunnable, CELEBRATION_DISMISS_MS)
     }

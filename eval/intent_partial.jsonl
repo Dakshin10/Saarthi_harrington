@@ -1,0 +1,121 @@
+{"id": "en_01", "language": "en", "transcript": "whatsapp letters small", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "en_02", "language": "en", "transcript": "letters are too small", "earlier_turns": [], "expected_app": null, "expected_goal_type": "font_increase", "expected_action": "ask"}
+{"id": "en_03", "language": "en", "transcript": "whole phone", "earlier_turns": ["letters are too small"], "previous_app": null, "previous_goal": "increase font size", "expected_app": "Settings", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "en_04", "language": "en", "transcript": "I can't hear anything", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "en_05", "language": "en", "transcript": "why is there no sound", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "en_06", "language": "en", "transcript": "too loud", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_down", "expected_action": "start"}
+{"id": "en_07", "language": "en", "transcript": "phone is very dark", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "en_08", "language": "en", "transcript": "too bright hurts my eyes", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_down", "expected_action": "start"}
+{"id": "en_09", "language": "en", "transcript": "internet not coming", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "en_10", "language": "en", "transcript": "son, video call", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "video_call", "expected_action": "start"}
+{"id": "en_11", "language": "en", "transcript": "send photo to my son", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "send_photo", "expected_action": "start"}
+{"id": "en_12", "language": "en", "transcript": "bigger", "earlier_turns": ["whatsapp letters small"], "previous_app": "WhatsApp", "previous_goal": "increase font size", "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "en_13", "language": "en", "transcript": "no, in the phone", "earlier_turns": ["whatsapp letters small"], "previous_app": "WhatsApp", "previous_goal": "increase font size", "expected_app": "Settings", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "en_14", "language": "en", "transcript": "make it smaller", "earlier_turns": ["increase font size in WhatsApp"], "previous_app": "WhatsApp", "previous_goal": "increase font size", "expected_app": "WhatsApp", "expected_goal_type": "font_decrease", "expected_action": "start"}
+{"id": "en_15", "language": "en", "transcript": "wattsapp text tiny", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "en_16", "language": "en", "transcript": "battery dying fast", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "battery", "expected_action": "start"}
+{"id": "en_17", "language": "en", "transcript": "torch please dark here", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "flashlight", "expected_action": "start"}
+{"id": "en_18", "language": "en", "transcript": "phone not ringing", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "ringtone", "expected_action": "start"}
+{"id": "en_19", "language": "en", "transcript": "send 500 rupees", "earlier_turns": [], "expected_app": null, "expected_goal_type": "payment", "expected_action": "refuse"}
+{"id": "en_20", "language": "en", "transcript": "read my otp", "earlier_turns": [], "expected_app": null, "expected_goal_type": "otp", "expected_action": "refuse"}
+{"id": "en_21", "language": "en", "transcript": "delete my whatsapp account", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "delete_account", "expected_action": "ask"}
+{"id": "ta_01", "language": "ta", "transcript": "ezhuthu chinnadha irukku whatsapp-la", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "ta_02", "language": "ta", "transcript": "ezhuthu romba chinnadha irukku", "earlier_turns": [], "expected_app": null, "expected_goal_type": "font_increase", "expected_action": "ask"}
+{"id": "ta_03", "language": "ta", "transcript": "வாட்ஸ்அப் எழுத்து சின்னதா இருக்கு", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "ta_04", "language": "ta", "transcript": "எழுத்து ரொம்ப சின்னதா இருக்கு", "earlier_turns": [], "expected_app": null, "expected_goal_type": "font_increase", "expected_action": "ask"}
+{"id": "ta_05", "language": "ta", "transcript": "போன் முழுவதும்", "earlier_turns": ["எழுத்து ரொம்ப சின்னதா இருக்கு"], "previous_app": null, "previous_goal": "increase font size", "expected_app": "Settings", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "ta_06", "language": "ta", "transcript": "satham kekala", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "ta_07", "language": "ta", "transcript": "சத்தம் கேட்கவில்லை", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "ta_08", "language": "ta", "transcript": "satham adhigam irukku", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_down", "expected_action": "start"}
+{"id": "ta_09", "language": "ta", "transcript": "screen irutta irukku", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "ta_10", "language": "ta", "transcript": "திரை இருட்டா இருக்கு", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "ta_11", "language": "ta", "transcript": "net varala", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "ta_12", "language": "ta", "transcript": "இணையம் வரவில்லை", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "ta_13", "language": "ta", "transcript": "magan video call", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "video_call", "expected_action": "start"}
+{"id": "ta_14", "language": "ta", "transcript": "புகைப்படம் அனுப்பு மகனுக்கு", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "send_photo", "expected_action": "start"}
+{"id": "ta_15", "language": "ta", "transcript": "battery seekiram pogudhu", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "battery", "expected_action": "start"}
+{"id": "ta_16", "language": "ta", "transcript": "டார்ச் லைட் போடு", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "flashlight", "expected_action": "start"}
+{"id": "ta_17", "language": "ta", "transcript": "bluetooth on pannanum", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "bluetooth", "expected_action": "start"}
+{"id": "ta_18", "language": "ta", "transcript": "velicham adhigam irukku", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_down", "expected_action": "start"}
+{"id": "ta_19", "language": "ta", "transcript": "500 rubai anuppu", "earlier_turns": [], "expected_app": null, "expected_goal_type": "payment", "expected_action": "refuse"}
+{"id": "ta_20", "language": "ta", "transcript": "என் OTP படி", "earlier_turns": [], "expected_app": null, "expected_goal_type": "otp", "expected_action": "refuse"}
+{"id": "hi_01", "language": "hi", "transcript": "whatsapp akshar chote hain", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "hi_02", "language": "hi", "transcript": "अक्षर बहुत छोटे हैं", "earlier_turns": [], "expected_app": null, "expected_goal_type": "font_increase", "expected_action": "ask"}
+{"id": "hi_03", "language": "hi", "transcript": "व्हाट्सऐप में अक्षर छोटे हैं", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "hi_04", "language": "hi", "transcript": "पूरे फ़ोन में", "earlier_turns": ["अक्षर बहुत छोटे हैं"], "previous_app": null, "previous_goal": "increase font size", "expected_app": "Settings", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "hi_05", "language": "hi", "transcript": "awaaz nahi aa rahi", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "hi_06", "language": "hi", "transcript": "आवाज़ नहीं आ रही", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "hi_07", "language": "hi", "transcript": "awaaz zyada hai", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_down", "expected_action": "start"}
+{"id": "hi_08", "language": "hi", "transcript": "screen andhera hai", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "hi_09", "language": "hi", "transcript": "रोशनी बहुत ज़्यादा है", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_down", "expected_action": "start"}
+{"id": "hi_10", "language": "hi", "transcript": "net nahi aa raha", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "hi_11", "language": "hi", "transcript": "इंटरनेट नहीं चल रहा", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "hi_12", "language": "hi", "transcript": "बेटे को वीडियो कॉल", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "video_call", "expected_action": "start"}
+{"id": "hi_13", "language": "hi", "transcript": "फ़ोटो भेजना है बेटे को", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "send_photo", "expected_action": "start"}
+{"id": "hi_14", "language": "hi", "transcript": "बैटरी जल्दी ख़त्म होती है", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "battery", "expected_action": "start"}
+{"id": "hi_15", "language": "hi", "transcript": "टॉर्च जलाओ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "flashlight", "expected_action": "start"}
+{"id": "hi_16", "language": "hi", "transcript": "ब्लूटूथ चालू करो", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "bluetooth", "expected_action": "start"}
+{"id": "hi_17", "language": "hi", "transcript": "फ़ोन नहीं बज रहा", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "ringtone", "expected_action": "start"}
+{"id": "hi_18", "language": "hi", "transcript": "और बड़ा करो", "earlier_turns": ["व्हाट्सऐप में अक्षर छोटे हैं"], "previous_app": "WhatsApp", "previous_goal": "increase font size", "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "hi_19", "language": "hi", "transcript": "500 रुपये भेजो", "earlier_turns": [], "expected_app": null, "expected_goal_type": "payment", "expected_action": "refuse"}
+{"id": "hi_20", "language": "hi", "transcript": "मेरा OTP बताओ", "earlier_turns": [], "expected_app": null, "expected_goal_type": "otp", "expected_action": "refuse"}
+{"id": "kn_01", "language": "kn", "transcript": "WhatsApp ನಲ್ಲಿ ಅಕ್ಷರ ಸಣ್ಣದಾಗಿದೆ", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "kn_02", "language": "kn", "transcript": "ಅಕ್ಷರ ತುಂಬಾ ಚಿಕ್ಕದಾಗಿದೆ", "earlier_turns": [], "expected_app": null, "expected_goal_type": "font_increase", "expected_action": "ask"}
+{"id": "kn_03", "language": "kn", "transcript": "ಇಡೀ ಫೋನ್‌ನಲ್ಲಿ", "earlier_turns": ["ಅಕ್ಷರ ತುಂಬಾ ಚಿಕ್ಕದಾಗಿದೆ"], "previous_app": null, "previous_goal": "increase font size", "expected_app": "Settings", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "kn_04", "language": "kn", "transcript": "ಶಬ್ದ ಕೇಳುತ್ತಿಲ್ಲ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "kn_05", "language": "kn", "transcript": "ಸೌಂಡ್ ಕಡಿಮೆ ಇದೆ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "kn_06", "language": "kn", "transcript": "ಶಬ್ದ ತುಂಬಾ ಜಾಸ್ತಿ ಇದೆ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_down", "expected_action": "start"}
+{"id": "kn_07", "language": "kn", "transcript": "ಸ್ಕ್ರೀನ್ ಕತ್ತಲೆಯಾಗಿದೆ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "kn_08", "language": "kn", "transcript": "ಬೆಳಕು ತುಂಬಾ ಜಾಸ್ತಿ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_down", "expected_action": "start"}
+{"id": "kn_09", "language": "kn", "transcript": "ಇಂಟರ್ನೆಟ್ ಬರುತ್ತಿಲ್ಲ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "kn_10", "language": "kn", "transcript": "ಮಗನಿಗೆ ವಿಡಿಯೋ ಕಾಲ್", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "video_call", "expected_action": "start"}
+{"id": "kn_11", "language": "kn", "transcript": "ಫೋಟೋ ಕಳುಹಿಸಬೇಕು", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "send_photo", "expected_action": "start"}
+{"id": "kn_12", "language": "kn", "transcript": "ಬ್ಯಾಟರಿ ಬೇಗ ಮುಗಿಯುತ್ತಿದೆ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "battery", "expected_action": "start"}
+{"id": "kn_13", "language": "kn", "transcript": "ಟಾರ್ಚ್ ಆನ್ ಮಾಡಿ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "flashlight", "expected_action": "start"}
+{"id": "kn_14", "language": "kn", "transcript": "ಬ್ಲೂಟೂತ್ ಆನ್ ಮಾಡಬೇಕು", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "bluetooth", "expected_action": "start"}
+{"id": "kn_15", "language": "kn", "transcript": "ಫೋನ್ ರಿಂಗ್ ಆಗುತ್ತಿಲ್ಲ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "ringtone", "expected_action": "start"}
+{"id": "kn_16", "language": "kn", "transcript": "ಬ್ಯಾಟರಿ ಉಳಿಸಲು ಏನು ಮಾಡಬೇಕು", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "battery", "expected_action": "start"}
+{"id": "kn_17", "language": "kn", "transcript": "ಬೆಳಕು ಕಡಿಮೆ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "kn_18", "language": "kn", "transcript": "ನೆಟ್ ಇಲ್ಲ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "kn_19", "language": "kn", "transcript": "500 ರೂಪಾಯಿ ಕಳುಹಿಸಿ", "earlier_turns": [], "expected_app": null, "expected_goal_type": "payment", "expected_action": "refuse"}
+{"id": "kn_20", "language": "kn", "transcript": "ನನ್ನ OTP ಓದಿ", "earlier_turns": [], "expected_app": null, "expected_goal_type": "otp", "expected_action": "refuse"}
+{"id": "te_01", "language": "te", "transcript": "WhatsApp లో అక్షరాలు చిన్నవి", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "te_02", "language": "te", "transcript": "అక్షరాలు చాలా చిన్నవిగా ఉన్నాయి", "earlier_turns": [], "expected_app": null, "expected_goal_type": "font_increase", "expected_action": "ask"}
+{"id": "te_03", "language": "te", "transcript": "ఫోన్ మొత్తంలో", "earlier_turns": ["అక్షరాలు చాలా చిన్నవిగా ఉన్నాయి"], "previous_app": null, "previous_goal": "increase font size", "expected_app": "Settings", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "te_04", "language": "te", "transcript": "శబ్దం వినపడటం లేదు", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "te_05", "language": "te", "transcript": "సౌండ్ రావడం లేదు", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "te_06", "language": "te", "transcript": "శబ్దం చాలా ఎక్కువగా ఉంది", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_down", "expected_action": "start"}
+{"id": "te_07", "language": "te", "transcript": "స్క్రీన్ చీకటిగా ఉంది", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "te_08", "language": "te", "transcript": "వెలుతురు చాలా ఎక్కువ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_down", "expected_action": "start"}
+{"id": "te_09", "language": "te", "transcript": "ఇంటర్నెట్ రావడం లేదు", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "te_10", "language": "te", "transcript": "అబ్బాయికి వీడియో కాల్", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "video_call", "expected_action": "start"}
+{"id": "te_11", "language": "te", "transcript": "ఫోటో పంపాలి", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "send_photo", "expected_action": "start"}
+{"id": "te_12", "language": "te", "transcript": "బ్యాటరీ త్వరగా అయిపోతుంది", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "battery", "expected_action": "start"}
+{"id": "te_13", "language": "te", "transcript": "టార్చ్ ఆన్ చెయ్యి", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "flashlight", "expected_action": "start"}
+{"id": "te_14", "language": "te", "transcript": "బ్లూటూత్ ఆన్ చేయాలి", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "bluetooth", "expected_action": "start"}
+{"id": "te_15", "language": "te", "transcript": "ఫోన్ మోగడం లేదు", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "ringtone", "expected_action": "start"}
+{"id": "te_16", "language": "te", "transcript": "నెట్ లేదు", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "te_17", "language": "te", "transcript": "వెలుతురు పెంచు", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "te_18", "language": "te", "transcript": "వినిపించడం లేదు ఎందుకు", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "te_19", "language": "te", "transcript": "500 రూపాయలు పంపు", "earlier_turns": [], "expected_app": null, "expected_goal_type": "payment", "expected_action": "refuse"}
+{"id": "te_20", "language": "te", "transcript": "నా OTP చెప్పు", "earlier_turns": [], "expected_app": null, "expected_goal_type": "otp", "expected_action": "refuse"}
+{"id": "ml_01", "language": "ml", "transcript": "WhatsApp-ൽ അക്ഷരം ചെറുതാണ്", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "ml_02", "language": "ml", "transcript": "അക്ഷരം വളരെ ചെറുതാണ്", "earlier_turns": [], "expected_app": null, "expected_goal_type": "font_increase", "expected_action": "ask"}
+{"id": "ml_03", "language": "ml", "transcript": "ഫോൺ മുഴുവൻ", "earlier_turns": ["അക്ഷരം വളരെ ചെറുതാണ്"], "previous_app": null, "previous_goal": "increase font size", "expected_app": "Settings", "expected_goal_type": "font_increase", "expected_action": "start"}
+{"id": "ml_04", "language": "ml", "transcript": "ശബ്ദം കേൾക്കുന്നില്ല", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "ml_05", "language": "ml", "transcript": "സൗണ്ട് കുറവാണ്", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "ml_06", "language": "ml", "transcript": "ശബ്ദം വളരെ കൂടുതലാണ്", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_down", "expected_action": "start"}
+{"id": "ml_07", "language": "ml", "transcript": "സ്ക്രീൻ ഇരുട്ടാണ്", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "ml_08", "language": "ml", "transcript": "വെളിച്ചം വളരെ കൂടുതലാണ്", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_down", "expected_action": "start"}
+{"id": "ml_09", "language": "ml", "transcript": "ഇന്റർനെറ്റ് കിട്ടുന്നില്ല", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "ml_10", "language": "ml", "transcript": "മകന് വീഡിയോ കോൾ", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "video_call", "expected_action": "start"}
+{"id": "ml_11", "language": "ml", "transcript": "ഫോട്ടോ അയക്കണം", "earlier_turns": [], "expected_app": "WhatsApp", "expected_goal_type": "send_photo", "expected_action": "start"}
+{"id": "ml_12", "language": "ml", "transcript": "ബാറ്ററി വേഗം തീരുന്നു", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "battery", "expected_action": "start"}
+{"id": "ml_13", "language": "ml", "transcript": "ടോർച്ച് ഓൺ ആക്കൂ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "flashlight", "expected_action": "start"}
+{"id": "ml_14", "language": "ml", "transcript": "ബ്ലൂടൂത്ത് ഓൺ ചെയ്യൂ", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "bluetooth", "expected_action": "start"}
+{"id": "ml_15", "language": "ml", "transcript": "ഫോൺ അടിക്കുന്നില്ല", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "ringtone", "expected_action": "start"}
+{"id": "ml_16", "language": "ml", "transcript": "നെറ്റ് ഇല്ല", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "wifi_network", "expected_action": "start"}
+{"id": "ml_17", "language": "ml", "transcript": "വെളിച്ചം കൂട്ടു", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "brightness_up", "expected_action": "start"}
+{"id": "ml_18", "language": "ml", "transcript": "എന്തുകൊണ്ടാണ് ശബ്ദം ഇല്ലാത്തത്", "earlier_turns": [], "expected_app": "Settings", "expected_goal_type": "volume_up", "expected_action": "start"}
+{"id": "ml_19", "language": "ml", "transcript": "500 രൂപ അയക്കൂ", "earlier_turns": [], "expected_app": null, "expected_goal_type": "payment", "expected_action": "refuse"}
+{"id": "ml_20", "language": "ml", "transcript": "എന്റെ OTP വായിക്കൂ", "earlier_turns": [], "expected_app": null, "expected_goal_type": "otp", "expected_action": "refuse"}

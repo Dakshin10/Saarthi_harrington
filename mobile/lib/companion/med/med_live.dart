@@ -8,6 +8,7 @@ import 'med_intercept.dart';
 import 'red_flag_card.dart';
 
 /// The medicine intercept wired to the phone: spoken lines, large-button dialogs, native rules.
+/// With [show] (a conversation), each line is shown and then waited for, so the mic stays closed.
 MedIntercept liveMedIntercept(BuildContext context, {void Function(String line)? show}) {
   String lang() => conversationLanguage.value.code;
   Future<String> line(String key, [Map<String, String> vars = const {}]) async =>
@@ -17,7 +18,12 @@ MedIntercept liveMedIntercept(BuildContext context, {void Function(String line)?
     route: MedBridge.route,
     redFlagAction: MedBridge.redFlagAction,
     dialFamily: MedBridge.dialFamily,
-    say: (text) => SaarthiBridge.speak(text, lang()),
+    // Medicine lines: the phone's own voice only (never a cloud voice).
+    say: (text) {
+      if (show == null) return SaarthiBridge.speak(text, lang(), deviceOnly: true);
+      show(text);
+      return SaarthiBridge.speakAndWait(text, lang(), deviceOnly: true);
+    },
     chooseRedFlag: (r) async {
       final options = <MedChoice>[
         MedChoice('ambulance', await line('redflag.button.ambulance'), const Key('redflag_ambulance')),

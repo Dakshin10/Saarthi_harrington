@@ -455,6 +455,186 @@ MESSAGE_CATALOGUE: dict[str, dict[str, dict[str, str]]] = {
             "caption": "വേറെ എന്ത് സഹായം വേണം?",
         },
     },
+    "ask_what_to_do": {
+        "ta_mixed": {
+            "speech": "Enna udhavi venum? Sollunga.",
+            "caption": "Enna udhavi venum? Sollunga.",
+        },
+        "ta": {
+            "speech": "என்ன உதவி வேண்டும்? சொல்லுங்கள்.",
+            "caption": "என்ன உதவி வேண்டும்? சொல்லுங்கள்.",
+        },
+        "en": {
+            "speech": "What would you like to do?",
+            "caption": "What would you like to do?",
+        },
+        "hi": {
+            "speech": "आपको क्या करना है? बताइए।",
+            "caption": "आपको क्या करना है? बताइए।",
+        },
+        "kn": {  # NEEDS NATIVE REVIEW
+            "speech": "ನೀವು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?",
+            "caption": "ನೀವು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?",
+        },
+        "te": {  # NEEDS NATIVE REVIEW
+            "speech": "మీరు ఏం చేయాలనుకుంటున్నారు?",
+            "caption": "మీరు ఏం చేయాలనుకుంటున్నారు?",
+        },
+        "ml": {  # NEEDS NATIVE REVIEW
+            "speech": "നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?",
+            "caption": "നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?",
+        },
+    },
+    "ask_which_app": {
+        "ta_mixed": {
+            "speech": "Endha app-la udhavi venum?",
+            "caption": "Endha app-la udhavi venum?",
+        },
+        "ta": {
+            "speech": "எந்த செயலியில் உதவி வேண்டும்?",
+            "caption": "எந்த செயலியில் உதவி வேண்டும்?",
+        },
+        "en": {
+            "speech": "Which app would you like to use?",
+            "caption": "Which app would you like to use?",
+        },
+        "hi": {
+            "speech": "आपको किस ऐप में मदद चाहिए?",
+            "caption": "आपको किस ऐप में मदद चाहिए?",
+        },
+        "kn": {  # NEEDS NATIVE REVIEW
+            "speech": "ಯಾವ ಆಪ್‌ನಲ್ಲಿ ಸಹಾಯ ಬೇಕು?",
+            "caption": "ಯಾವ ಆಪ್‌ನಲ್ಲಿ ಸಹಾಯ ಬೇಕು?",
+        },
+        "te": {  # NEEDS NATIVE REVIEW
+            "speech": "ఏ యాప్‌లో సహాయం కావాలి?",
+            "caption": "ఏ యాప్‌లో సహాయం కావాలి?",
+        },
+        "ml": {  # NEEDS NATIVE REVIEW
+            "speech": "ഏത് ആപ്പിലാണ് സഹായം വേണ്ടത്?",
+            "caption": "ഏത് ആപ്പിലാണ് സഹായം വേണ്ടത്?",
+        },
+    },
+    "ask_clarify_task": {
+        "ta_mixed": {
+            "speech": "Konjam theliva sollunga, enna pannanum?",
+            "caption": "Konjam theliva sollunga, enna pannanum?",
+        },
+        "ta": {
+            "speech": "சற்று தெளிவாகச் சொல்லுங்கள், என்ன செய்ய வேண்டும்?",
+            "caption": "சற்று தெளிவாகச் சொல்லுங்கள், என்ன செய்ய வேண்டும்?",
+        },
+        "en": {
+            "speech": "Please tell me again what you would like to do.",
+            "caption": "Please tell me again what you would like to do.",
+        },
+        "hi": {
+            "speech": "कृपया फिर से बताइए, आपको क्या करना है?",
+            "caption": "कृपया फिर से बताइए, आपको क्या करना है?",
+        },
+        "kn": {  # NEEDS NATIVE REVIEW
+            "speech": "ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ, ಏನು ಮಾಡಬೇಕು?",
+            "caption": "ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ, ಏನು ಮಾಡಬೇಕು?",
+        },
+        "te": {  # NEEDS NATIVE REVIEW
+            "speech": "దయచేసి మళ్ళీ చెప్పండి, ఏం చేయాలి?",
+            "caption": "దయచేసి మళ్ళీ చెప్పండి, ఏం చేయాలి?",
+        },
+        "ml": {  # NEEDS NATIVE REVIEW
+            "speech": "ദയവായി വീണ്ടും പറയൂ, എന്താണ് ചെയ്യേണ്ടത്?",
+            "caption": "ദയവായി വീണ്ടും പറയൂ, എന്താണ് ചെയ്യേണ്ടത്?",
+        },
+    },
+    "ask_instead": {
+        "ta_mixed": {
+            "speech": "Sari, badhilaaga enna pannanum?",
+            "caption": "Sari, badhilaaga enna pannanum?",
+        },
+        "ta": {
+            "speech": "சரி, அதற்கு பதிலாக என்ன செய்ய வேண்டும்?",
+            "caption": "சரி, அதற்கு பதிலாக என்ன செய்ய வேண்டும்?",
+        },
+        "en": {
+            "speech": "What would you like instead?",
+            "caption": "What would you like instead?",
+        },
+        "hi": {
+            "speech": "इसकी जगह आप क्या करना चाहेंगे?",
+            "caption": "इसकी जगह आप क्या करना चाहेंगे?",
+        },
+        "kn": {  # NEEDS NATIVE REVIEW
+            "speech": "ಇದರ ಬದಲು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?",
+            "caption": "ಇದರ ಬದಲು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?",
+        },
+        "te": {  # NEEDS NATIVE REVIEW
+            "speech": "దీనికి బదులుగా మీరు ఏం చేయాలనుకుంటున్నారు?",
+            "caption": "దీనికి బదులుగా మీరు ఏం చేయాలనుకుంటున్నారు?",
+        },
+        "ml": {  # NEEDS NATIVE REVIEW
+            "speech": "ഇതിന് പകരം നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?",
+            "caption": "ഇതിന് പകരം നിങ്ങൾക്ക് എന്താണ് ചെയ്യേണ്ടത്?",
+        },
+    },
+    "ask_font_where": {
+        "ta_mixed": {
+            "speech": "WhatsApp-la ezhuthu perusa pannanuma, illa phone muzhuvadhumaa?",
+            "caption": "WhatsApp-la ezhuthu perusa pannanuma, illa phone muzhuvadhumaa?",
+        },
+        "ta": {
+            "speech": "வாட்ஸ்அப்பில் எழுத்தைப் பெரிதாக்கவா, அல்லது போன் முழுவதுமா?",
+            "caption": "வாட்ஸ்அப்பில் எழுத்தைப் பெரிதாக்கவா, அல்லது போன் முழுவதுமா?",
+        },
+        "en": {
+            "speech": "In WhatsApp, or on the whole phone?",
+            "caption": "In WhatsApp, or on the whole phone?",
+        },
+        "hi": {
+            "speech": "व्हाट्सऐप में, या पूरे फ़ोन में?",
+            "caption": "व्हाट्सऐप में, या पूरे फ़ोन में?",
+        },
+        "kn": {  # NEEDS NATIVE REVIEW
+            "speech": "WhatsApp ನಲ್ಲಿಯೇ, ಅಥವಾ ಇಡೀ ಫೋನ್‌ನಲ್ಲಿಯೇ?",
+            "caption": "WhatsApp ನಲ್ಲಿಯೇ, ಅಥವಾ ಇಡೀ ಫೋನ್‌ನಲ್ಲಿಯೇ?",
+        },
+        "te": {  # NEEDS NATIVE REVIEW
+            "speech": "WhatsApp లోనా, లేదా ఫోన్ మొత్తంలోనా?",
+            "caption": "WhatsApp లోనా, లేదా ఫోన్ మొత్తంలోనా?",
+        },
+        "ml": {  # NEEDS NATIVE REVIEW
+            "speech": "WhatsApp-ലോ, അതോ ഫോൺ മുഴുവനുമാണോ?",
+            "caption": "WhatsApp-ലോ, അതോ ഫോൺ മുഴുവനുമാണോ?",
+        },
+    },
+    "refuse_sensitive": {
+        "ta_mixed": {
+            "speech": "Mannikkavum, panam alladhu OTP udhavi naan seiya maatten.",
+            "caption": "Mannikkavum, panam alladhu OTP udhavi naan seiya maatten.",
+        },
+        "ta": {
+            "speech": "மன்னிக்கவும், பணம், OTP அல்லது கணக்கு மாற்றங்களுக்கு உதவ முடியாது.",
+            "caption": "மன்னிக்கவும், பணம், OTP அல்லது கணக்கு மாற்றங்களுக்கு உதவ முடியாது.",
+        },
+        "en": {
+            "speech": "Sorry, I cannot help with payments, OTPs, or deleting accounts.",
+            "caption": "Sorry, I cannot help with payments, OTPs, or deleting accounts.",
+        },
+        "hi": {
+            "speech": "माफ़ कीजिए, मैं पैसे, OTP या खाता हटाने में मदद नहीं कर सकती।",
+            "caption": "माफ़ कीजिए, मैं पैसे, OTP या खाता हटाने में मदद नहीं कर सकती।",
+        },
+        "kn": {  # NEEDS NATIVE REVIEW
+            "speech": "ಕ್ಷಮಿಸಿ, ಹಣ, OTP ಅಥವಾ ಖಾತೆ ಬದಲಾವಣೆಗೆ ಸಹಾಯ ಮಾಡಲು ಆಗುವುದಿಲ್ಲ.",
+            "caption": "ಕ್ಷಮಿಸಿ, ಹಣ, OTP ಅಥವಾ ಖಾತೆ ಬದಲಾವಣೆಗೆ ಸಹಾಯ ಮಾಡಲು ಆಗುವುದಿಲ್ಲ.",
+        },
+        "te": {  # NEEDS NATIVE REVIEW
+            "speech": "క్షమించండి, డబ్బు, OTP లేదా ఖాతా మార్పులలో నేను సహాయం చేయలేను.",
+            "caption": "క్షమించండి, డబ్బు, OTP లేదా ఖాతా మార్పులలో నేను సహాయం చేయలేను.",
+        },
+        "ml": {  # NEEDS NATIVE REVIEW
+            "speech": "ക്ഷമിക്കണം, പണം, OTP അല്ലെങ്കിൽ അക്കൗണ്ട് മാറ്റങ്ങളിൽ സഹായിക്കാനാകില്ല.",
+            "caption": "ക്ഷമിക്കണം, പണം, OTP അല്ലെങ്കിൽ അക്കൗണ്ട് മാറ്റങ്ങളിൽ സഹായിക്കാനാകില്ല.",
+        },
+    },
 }
 
 

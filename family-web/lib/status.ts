@@ -87,3 +87,29 @@ export function ageLine(age: number | null | undefined): string {
   if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 120) return "";
   return `${age} years old`;
 }
+
+export type ParentStatusInput = { name: string; status: Status };
+export type FamilySummary = { status: Status; text: string };
+
+const STATUS_RANK: Record<Status, number> = { alert: 0, check: 1, ok: 2 };
+
+/** One summary line across all linked parents, alert parents first, then check, then ok. */
+export function familyLine(lines: readonly ParentStatusInput[]): FamilySummary {
+  if (lines.length === 0) return { status: "ok", text: "" };
+  const sorted = [...lines].sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]);
+  const text = sorted
+    .map((item) => {
+      if (item.status === "alert") return `${item.name} needs you now.`;
+      if (item.status === "check") return `${item.name} has one thing to check.`;
+      return `${item.name} is doing well.`;
+    })
+    .join(" ");
+  return { status: sorted[0].status, text };
+}
+
+/** India-time long date label like "Sunday, 22 November". */
+export function todayDateLabel(now: Date): string {
+  const weekday = now.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", weekday: "long" });
+  const dayMonth = now.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
+  return `${weekday}, ${dayMonth}`;
+}

@@ -251,5 +251,36 @@ void main() {
       await poller.tick();
       expect(said, isEmpty);
     });
+
+    test('FamilyPoll.fromJson parses family_connected when present and leaves it null when omitted', () {
+      expect(FamilyPoll.fromJson({'family_connected': true}).familyConnected, isTrue);
+      expect(FamilyPoll.fromJson({'family_connected': false}).familyConnected, isFalse);
+      expect(FamilyPoll.fromJson({'pending': false}).familyConnected, isNull);
+    });
+
+    test('onConnectionStatus updates only when server reports family_connected or connected notice', () async {
+      final statuses = <bool>[];
+      var replyIndex = 0;
+      final replies = <DeviceReply?>[
+        const DeviceReply(200, {'pending': false, 'family_connected': true}),
+        null, // transient offline/unreachable poll should not flip connected back to false
+        const DeviceReply(200, {'pending': false, 'family_connected': false}),
+      ];
+      final api = FamilyLinkApi(
+        call: (_, __, ___) async => replies[replyIndex++],
+        baseUrl: () async => 'http://x',
+      );
+      final poller = FamilyPoller(
+        api: api,
+        say: (_, __) async => true,
+        onConnected: (_, __) async {},
+        onConnectionStatus: (connected) async => statuses.add(connected),
+      );
+
+      await poller.tick();
+      await poller.tick();
+      await poller.tick();
+      expect(statuses, [true, false]);
+    });
   });
 }

@@ -103,6 +103,16 @@ void main() {
       expect(log, ['say:It is time for small white tablet.']);
     });
 
+    test('an answer that asks back keeps the follow-up open', () async {
+      final asked = await intercept(const MedRouteResult(kind: 'answer', text: 'Shall I tell you the rest?', expectsAnswer: true))
+          .handle('all my medicines', 'en');
+      expect(asked.expectsAnswer, isTrue);
+      final plain = await intercept(const MedRouteResult(kind: 'answer', text: 'Nothing is due.')).handle('which tablet now', 'en');
+      expect(plain.expectsAnswer, isFalse);
+      expect(MedRouteResult.fromMap({'kind': 'answer', 'text': 'x', 'expectsAnswer': true}).expectsAnswer, isTrue);
+      expect(MedRouteResult.fromMap({'kind': 'answer', 'text': 'x'}).expectsAnswer, isFalse);
+    });
+
     test('taken is spoken and kept on the phone', () async {
       final out = await intercept(const MedRouteResult(kind: 'taken', text: 'Good. I marked small white tablet as taken.')).handle('I took it', 'en');
       expect(out.handled, isTrue);

@@ -1,26 +1,36 @@
 "use client";
-// The full day of one parent: status, rings, the brief, the day arc, nudges, Remind now and
-// everything that happened today.
+// Consolidated parent page (/parent/[id]):
+// Header -> Today path -> Medicines -> Saarthi noticed -> Everything that happened -> Teach -> This week.
 import { useEffect, useState } from "react";
-import { ageLine, dayStatus, todaysEvents, clock12 } from "@/lib/status";
+import { ageLine, dayStatus } from "@/lib/status";
 import type { Parent } from "@/lib/types";
 import { useParentDay } from "@/lib/use-parent-day";
-import { eventWords } from "@/lib/words";
-import { Card, ErrorNote, Loading, PageTitle, SectionTitle, StatusBadge, clockOf } from "./bits";
+import { Card, ErrorNote, Loading, SectionTitle, StatusBadge } from "./bits";
 import { DayPath } from "./day-path";
 import { MedRings } from "./med-rings";
 import { NudgeList } from "./nudges";
-import { RemindNow } from "./remind-now";
+import { ParentHistory } from "./parent/parent-history";
+import { ParentMedicines } from "./parent/parent-medicines";
+import { ParentTeach } from "./parent/parent-teach";
+import { ParentWeek } from "./parent/parent-week";
 
 export function ParentDayView({ parent }: { parent: Parent }) {
   const { day, brief, events, nudges, error, loading } = useParentDay(parent);
   const [now, setNow] = useState<Date | null>(null);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setNow(new Date());
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (loading || !now || !day) return;
+    const hash = typeof window !== "undefined" ? window.location.hash.slice(1) : "";
+    if (!hash) return;
+    document.getElementById(hash)?.scrollIntoView({ behavior: "smooth" });
+  }, [loading, now, day]);
 
   if (loading || !now) return <div className="mt-10"><Loading /></div>;
   if (error || !day) {
@@ -30,69 +40,52 @@ export function ParentDayView({ parent }: { parent: Parent }) {
       </div>
     );
   }
+
   const line = dayStatus(parent.elderName, day.dose_rings, events, now);
-  const today = todaysEvents(events, now);
   const age = ageLine(day.members[0]?.age);
+
   return (
-    <div className="space-y-6">
-      <p className="text-lg text-muted">
-        <span className="font-medium text-brown">{parent.elderName}</span>
-        {age && <span>, {age}</span>}
-      </p>
-      <PageTitle title={line.head} sub={line.status === "ok" ? undefined : line.sub} />
+    <div className="space-y-8 pt-6">
       <Card>
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-          <MedRings rings={day.dose_rings} size={132} />
+          <MedRings rings={day.dose_rings} size={128} />
           <div className="min-w-0 flex-1">
-            <StatusBadge status={line.status} />
-            <p className="mt-3 text-lg">{brief?.summary}</p>
-            <p className="mt-1 text-muted">{brief?.learned_week}</p>
+            <p className="text-sm text-muted">
+              <span className="font-display text-3xl italic font-normal text-charcoal">{parent.elderName}</span>
+              {age && <span className="ml-2">{age}</span>}
+            </p>
+            <div className="mt-2">
+              <StatusBadge status={line.status} />
+            </div>
+            <h1 className="mt-3 font-display text-2xl italic font-normal text-charcoal">{line.head}</h1>
+            {line.status !== "ok" && <p className="mt-1 text-sm text-charcoal">{line.sub}</p>}
+            {brief?.summary && <p className="mt-3 text-sm leading-relaxed text-muted">{brief.summary}</p>}
+            {brief?.learned_week && <p className="mt-1 text-xs text-muted">{brief.learned_week}</p>}
           </div>
         </div>
-        <div className="mt-8">
+      </Card>
+
+      <Card>
+        <SectionTitle>Today path</SectionTitle>
+        <div className="mt-4">
           <DayPath rings={day.dose_rings} events={events} now={now} />
         </div>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <SectionTitle>Saarthi noticed this week</SectionTitle>
-          <div className="mt-4">
-            <NudgeList nudges={nudges} />
-          </div>
-        </Card>
-        <Card>
-          <SectionTitle>Remind {parent.elderName} now</SectionTitle>
-          <div className="mt-4">
-            <RemindNow parent={parent} suggestions={day.dose_rings.filter((r) => r.status !== "taken").map((r) => r.label)} />
-          </div>
-        </Card>
-      </div>
+      <ParentMedicines parent={parent} day={day} />
 
       <Card>
-        <SectionTitle>Today</SectionTitle>
-        {day.dose_rings.length > 0 && (
-          <ul className="mt-4 flex flex-wrap gap-2">
-            {day.dose_rings.map((r) => (
-              <li key={r.label + r.scheduled_hhmm} className="rounded-full bg-ivory px-3 py-1.5 text-sm ring-1 ring-line">
-                <span className="tnum text-muted">{clock12(r.scheduled_hhmm)}</span> {r.label}: {r.status}
-              </li>
-            ))}
-          </ul>
-        )}
-        {today.length === 0 ? (
-          <p className="mt-4 text-muted">A quiet day so far.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-line">
-            {today.map((e) => (
-              <li key={e.id} className="flex items-center gap-4 py-3">
-                <span className="tnum w-20 shrink-0 text-sm text-muted">{clockOf(e.ts)}</span>
-                <span className={e.severity === "high" ? "text-bad" : ""}>{eventWords(e)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <SectionTitle>Saarthi noticed</SectionTitle>
+        <div className="mt-4">
+          <NudgeList nudges={nudges} />
+        </div>
       </Card>
+
+      <ParentHistory parent={parent} liveEvents={events} />
+
+      <ParentTeach parent={parent} />
+
+      <ParentWeek parent={parent} />
     </div>
   );
 }

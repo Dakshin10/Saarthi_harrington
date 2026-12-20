@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:saarthi/companion/companion_bridge.dart';
+import 'package:saarthi/companion/med/medicines_screen.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/med_reminders.dart';
 import 'package:saarthi/features/preferences/preferences_screen.dart';
@@ -64,20 +65,24 @@ void main() {
     });
   });
 
-  testWidgets('PreferencesScreen family switch follows share_with_family and defaults OFF', (tester) async {
+  testWidgets('PreferencesScreen family switch follows share_with_family and defaults OFF under More',
+      (tester) async {
     await tester.pumpWidget(const MaterialApp(home: PreferencesScreen()));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('family_consent_switch')),
-      150,
-      scrollable: find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first,
-    );
+    final list = find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.byKey(const Key('settings_more_for_family')), 150, scrollable: list);
+    await tester.tap(find.byKey(const Key('settings_more_for_family')));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.byKey(const Key('family_consent_switch')), 150, scrollable: list);
     final tile = tester.widget<SwitchListTile>(find.byKey(const Key('family_consent_switch')));
     expect(tile.value, isFalse);
+    expect(find.byKey(const Key('add_local_med_btn')), findsNothing);
   });
 
-  testWidgets('Settings adds a medicine through the phone engine as a local reminder', (tester) async {
+  testWidgets('MedicinesScreen adds a medicine through the phone engine as a local reminder',
+      (tester) async {
     final calls = <MethodCall>[];
     final saved = <Map<String, Object?>>[];
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -88,20 +93,23 @@ void main() {
           return {'reminders': saved, 'doses': []};
         case 'med.upsert':
           final args = Map<String, Object?>.from(call.arguments as Map);
-          saved.add({'id': 'm_1', 'label': args['label'], 'purpose': args['purpose'], 'times': args['times'], 'source': 'local', 'active': true});
+          saved.add({
+            'id': 'm_1',
+            'label': args['label'],
+            'purpose': args['purpose'],
+            'times': args['times'],
+            'source': 'local',
+            'active': true,
+          });
           return {'ok': true, 'id': 'm_1'};
       }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(CompanionBridge.channel, null));
 
-    await tester.pumpWidget(const MaterialApp(home: PreferencesScreen()));
+    await tester.pumpWidget(const MaterialApp(home: MedicinesScreen()));
     await tester.pumpAndSettle();
-    final list = find.descendant(of: find.byKey(const Key('settings_list')), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.byKey(const Key('add_local_med_btn')), 150, scrollable: list);
-    await tester.ensureVisible(find.byKey(const Key('add_local_med_btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('add_local_med_btn')));
+    await tester.tap(find.byKey(const Key('medicines_add')));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('med_add_label')), 'small white tablet');
@@ -113,7 +121,6 @@ void main() {
     expect(upsert['label'], 'small white tablet');
     expect(upsert['times'], ['08:00']);
     expect(upsert['source'], 'local');
-    await tester.scrollUntilVisible(find.byKey(const Key('med_item_m_1')), 150, scrollable: list);
     expect(find.text('small white tablet'), findsOneWidget);
   });
 }

@@ -257,6 +257,33 @@ class BackendClient(
         }.getOrNull()
     }
 
+    /** A short spoken answer to a question asked mid-guide; [resume] false means do not re-speak the step. */
+    data class AskAnswer(val text: String, val resume: Boolean, val kind: String)
+
+    /**
+     * POST /v1/sessions/{id}/ask. Sends only the question text (masked again on the server) and the
+     * step index; never screen text. Null on any failure: the caller says its own fallback line.
+     */
+    suspend fun ask(sessionId: String, question: String, language: String, stepIndex: Int?): AskAnswer? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val payload = JSONObject().apply {
+                    put("question", question.take(ASK_MAX_QUESTION_CHARS))
+                    put("language", language)
+                    if (stepIndex != null) put("step_index", stepIndex)
+                }
+                val req = authBuilder("$baseUrl/v1/sessions/$sessionId/ask")
+                    .post(payload.toString().toRequestBody(jsonMedia))
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = JSONObject(resp.body?.string() ?: "{}")
+                    val text = body.optString("answer_text").trim()
+                    if (text.isEmpty()) null else AskAnswer(text, body.optBoolean("resume", true), body.optString("kind", "answer"))
+                }
+            }.getOrNull()
+        }
+
     suspend fun endSession(sessionId: String) = withContext(Dispatchers.IO) {
         val req = authBuilder("$baseUrl/v1/sessions/$sessionId/end")
             .post("{}".toRequestBody(jsonMedia))
@@ -393,3 +420,6 @@ class BackendClient(
 
 /** Server Gemini deadline (12 s) plus upload and validation headroom. */
 private const val VISION_READ_TIMEOUT_SECONDS = 16L
+
+/** Matches the backend AskRequest.question limit. */
+private const val ASK_MAX_QUESTION_CHARS = 300

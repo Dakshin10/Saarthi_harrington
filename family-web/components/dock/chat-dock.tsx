@@ -115,18 +115,18 @@ function Panel({ current, lang }: { current: Parent; lang: string | null }) {
     }
   }
 
-  const label = words.placeholder(current.elderName);
+  const placeholder = "Ask Saarthi anything…";
   const bar = (floating: boolean) => (
-    <Bar value={text} busy={busy} floating={floating} label={label} words={words}
+    <Bar value={text} busy={busy} floating={floating} label={placeholder} words={words}
       onChange={(v) => { setText(v); setOpen(true); }} onFocus={() => setOpen(true)} onSubmit={() => void send()} />
   );
 
-  if (!open) return <div className="fixed bottom-5 left-1/2 z-30 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 lg:left-[calc(50%+130px)]">{bar(true)}</div>;
+  if (!open) return <div className="fixed bottom-5 left-1/2 z-30 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 lg:left-[calc(50%+100px)]">{bar(true)}</div>;
   return (
-    <aside aria-label={words.title} className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-line bg-card shadow-[-16px_0_48px_-24px_rgba(60,40,30,.35)] sm:w-[420px]">
+    <aside aria-label={words.title} className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-line bg-card shadow-[-16px_0_48px_-24px_rgba(74,36,16,.25)] sm:w-[420px]">
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
         <span className="size-2 rounded-full bg-sage" aria-hidden />
-        <h2 className="flex-1 font-display text-2xl text-terracotta-deep">{words.title}</h2>
+        <h2 className="flex-1 font-display text-2xl italic font-normal text-brown">{words.title}</h2>
         <button type="button" onClick={() => setOpen(false)} aria-label={words.close} className="rounded-full p-2 hover:bg-peach">
           <X className="size-5" aria-hidden />
         </button>

@@ -31,6 +31,7 @@ class CompanionBridgeLogic(
     private val lines: TemplateLines,
     private val setFamily: (familyId: String?, name: String?, phone: String?) -> Unit,
     private val clearFamily: () -> Unit = {},
+    private val getFamily: () -> Map<String, String?> = { emptyMap() },
     private val memory: MemoryBridge? = null,
     private val med: MedBridge? = null,
     private val taskBanner: TaskBanner? = null,
@@ -59,6 +60,7 @@ class CompanionBridgeLogic(
             setFamily(args["familyId"] as? String, args["name"] as? String, args["phone"] as? String)
             true
         }
+        "getFamilyLink" -> getFamily()
         "family.showTaskBanner" -> taskBanner?.let { showBanner(it, args) } ?: NOT_IMPLEMENTED
         "family.hideTaskBanner" -> taskBanner?.let { it.hide(); true } ?: NOT_IMPLEMENTED
         else -> if (method.startsWith("med.")) medCall(method, args) else memoryCall(method, args)
@@ -135,6 +137,13 @@ object CompanionBridge {
                 link.set(id ?: link.familyId(), name ?: link.familyName(), phone ?: link.familyPhone())
             },
             clearFamily = { link.clear() },
+            getFamily = {
+                mapOf(
+                    "familyId" to link.familyId(),
+                    "name" to link.familyName(),
+                    "phone" to link.familyPhone(),
+                )
+            },
             memory = MemoryBridge(
                 memoryStore,
                 dial = { phone -> openDialer(app, phone) },
@@ -165,6 +174,12 @@ object CompanionBridge {
                 else -> result.success(value.getOrNull())
             }
         }
+    }
+
+    /** A medicine bridge for native callers (the mid-guide Talk button). Same rules as the channel's. */
+    fun medBridgeFor(context: Context): MedBridge {
+        val app = context.applicationContext
+        return medBridge(app, PrefsFamilyLink.get(app), ConsentStore.get(app))
     }
 
     private fun medBridge(app: Context, link: PrefsFamilyLink, consent: ConsentStore): MedBridge {

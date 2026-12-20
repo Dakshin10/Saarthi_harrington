@@ -46,6 +46,14 @@ void main() {
     expect((apply.arguments as Map)['stopWhenISpeak'], isTrue);
   });
 
+  test('keep listening after Saarthi asks defaults ON, is saved and sent to the phone', () async {
+    expect((await SettingsStore.load()).keepListening, isTrue);
+    await SettingsStore.save(const SaarthiSettings(keepListening: false));
+    expect((await SettingsStore.load()).keepListening, isFalse);
+    final apply = calls.where((c) => c.method == 'applySettings').last;
+    expect((apply.arguments as Map)['keepListening'], isFalse);
+  });
+
   test('A09: voice defaults to daughter, is saved and sent to the phone', () async {
     expect((await SettingsStore.load()).voice, 'daughter');
     await SettingsStore.save(const SaarthiSettings(voice: 'son'));

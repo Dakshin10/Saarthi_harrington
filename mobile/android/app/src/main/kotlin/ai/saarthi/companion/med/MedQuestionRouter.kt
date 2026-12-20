@@ -13,10 +13,17 @@ data class MedRoute(
     val offerFamily: Boolean = false,
     /** RED_FLAG and DECLINE: the linked family member's name when a number is saved, for a "Call <name>" button. */
     val family: String? = null,
-    /** TAKEN: the open doses the senior said they took. The caller closes them through the engine. */
+    /** TAKEN / SNOOZE: the open doses meant. The caller closes or snoozes them through the engine. */
     val doseIds: List<String> = emptyList(),
+    /** The answer asked something back; pass this as [MedQuestionRouter.route]'s pending on the next turn. */
+    val followUp: Pending? = null,
 ) {
-    enum class Kind { RED_FLAG, ANSWER, DECLINE, TAKEN, NONE }
+    enum class Kind { RED_FLAG, ANSWER, DECLINE, TAKEN, SNOOZE, NONE }
+
+    /** An open follow-up question: "which one?" or "shall I tell you the rest?". */
+    data class Pending(val kind: FollowUp, val offset: Int = 0)
+
+    enum class FollowUp { WHICH_PURPOSE, WHICH_TAKEN, LIST_MORE }
 }
 
 /**
@@ -40,25 +47,34 @@ class MedQuestionRouter(
     private val clock: () -> Long,
     private val zone: () -> ZoneId,
 ) {
-    fun route(text: String, lang: String): MedRoute {
+    /**
+     * [pending]: the follow-up the previous answer asked (the caller keeps it for a short while).
+     * A red flag still wins; an answer that does not fit the follow-up is routed as usual.
+     */
+    fun route(text: String, lang: String, pending: MedRoute.Pending? = null): MedRoute {
         redFlags.detect(text)?.let { return MedRoute(MedRoute.Kind.RED_FLAG, lines.text("redflag.ask", lang), it.ruleId, family = family()) }
         val t = " ${RedFlagRules.normalize(text)} "
-        if (t.isBlank() || has(t, Phrases.SETUP)) return MedRoute(MedRoute.Kind.NONE)
+        if (t.isBlank()) return MedRoute(MedRoute.Kind.NONE)
         val saved = reminders().filter { it.active }
         val named = saved.filter { r -> RedFlagRules.normalize(r.label).let { it.isNotEmpty() && t.contains(" $it ") } }
-        val medical = named.isNotEmpty() || has(t, Phrases.MEDICAL)
         val byId = saved.associateBy { it.id }
         val open = doses().filter { it.state.isOpen && it.reminderId in byId }
         val took = has(t, Phrases.TOOK)
+        if (pending != null) answerFollowUp(pending, text, t, saved, named, open, byId, lang)?.let { return it }
+        // "Remind me later" while a dose is waiting is a snooze, not reminder setup.
+        if (open.isNotEmpty() && !took && has(t, Phrases.SNOOZE)) return snooze(open, lang)
+        if (has(t, Phrases.SETUP)) return MedRoute(MedRoute.Kind.NONE)
+        if (has(t, Phrases.LIST_ALL)) return list(saved, 0, lang)
+        val medical = named.isNotEmpty() || has(t, Phrases.MEDICAL)
         val asked = has(t, Phrases.DID_TAKE) || (took && (text.contains('?') || has(t, Phrases.ASK)))
         val takeTalk = took || asked || has(t, Phrases.TAKE_VERB)
         if (takeTalk && has(t, Phrases.ANOTHER) && (medical || open.isNotEmpty())) return decline(lang)
         if (asked && (medical || words(t) <= SHORT_WORDS)) return MedRoute(MedRoute.Kind.ANSWER, status(byId, open, lang))
         if (took && open.isNotEmpty() && plainClaim(t)) return taken(open, t, named, byId, lang)
         return when {
+            medical && has(t, Phrases.NEXT) -> MedRoute(MedRoute.Kind.ANSWER, next(saved, lang) ?: lines.text("med.answer.none", lang))
             medical && has(t, Phrases.WHICH_NOW) -> MedRoute(MedRoute.Kind.ANSWER, whichNow(saved, lang))
-            medical && (Phrases.PURPOSE_EN.containsMatchIn(t) || has(t, Phrases.PURPOSE)) ->
-                MedRoute(MedRoute.Kind.ANSWER, purpose(saved, named, lang))
+            medical && (Phrases.PURPOSE_EN.containsMatchIn(t) || has(t, Phrases.PURPOSE)) -> purposeRoute(saved, named, lang)
             medical && (text.contains('?') || has(t, Phrases.QUESTION)) -> decline(lang)
             else -> MedRoute(MedRoute.Kind.NONE)
         }
@@ -73,13 +89,74 @@ class MedQuestionRouter(
             val now = open.filter { it.dueAtMs == latest }
             return lines.text("med.answer.due", lang, mapOf("label" to labels(now.mapNotNull { byId[it.reminderId] }), "time" to now.first().time))
         }
+        return next(saved, lang) ?: lines.text("med.answer.none", lang)
+    }
+
+    /** The next scheduled dose after now (open doses are not "next"); null when nothing is scheduled. */
+    private fun next(saved: List<MedReminder>, lang: String): String? {
+        if (saved.isEmpty()) return null
         val nowMs = clock()
         val next = saved.mapNotNull { r -> ReminderSchedule.nextAfter(r, maxOf(nowMs, r.activatedAtMs), zone())?.let { r to it } }
-        if (next.isEmpty()) return lines.text("med.answer.none", lang)
+        if (next.isEmpty()) return null
         val soonest = next.minOf { it.second.epochMs }
         val due = next.filter { it.second.epochMs == soonest }
         val time = MedReminder.hhmm(due.first().second.local.let { it.hour * 60 + it.minute })
         return lines.text("med.answer.next", lang, mapOf("label" to labels(due.map { it.first }), "time" to time))
+    }
+
+    /** The reply to a follow-up question, or null when this utterance is not an answer to it. */
+    private fun answerFollowUp(
+        pending: MedRoute.Pending,
+        raw: String,
+        t: String,
+        saved: List<MedReminder>,
+        named: List<MedReminder>,
+        open: List<Dose>,
+        byId: Map<String, MedReminder>,
+        lang: String,
+    ): MedRoute? = when (pending.kind) {
+        MedRoute.FollowUp.LIST_MORE -> when (ai.saarthi.voice.ControlGrammar.match(raw)) {
+            ai.saarthi.voice.ControlGrammar.Command.YES -> list(saved, pending.offset, lang)
+            ai.saarthi.voice.ControlGrammar.Command.NO -> MedRoute(MedRoute.Kind.ANSWER, lines.text("med.list.stop", lang))
+            else -> null
+        }
+        MedRoute.FollowUp.WHICH_PURPOSE ->
+            named.singleOrNull()?.let { purposeRoute(saved, listOf(it), lang) }
+        MedRoute.FollowUp.WHICH_TAKEN ->
+            named.singleOrNull()?.takeIf { one -> open.any { it.reminderId == one.id } }?.let { taken(open, t, named, byId, lang) }
+    }
+
+    /** Every saved medicine, [LIST_PAGE] at a time; asks before reading the rest. */
+    private fun list(saved: List<MedReminder>, offset: Int, lang: String): MedRoute {
+        if (saved.isEmpty()) return MedRoute(MedRoute.Kind.ANSWER, lines.text("med.answer.none", lang))
+        val ordered = saved.sortedBy { it.times.firstOrNull() ?: 0 }
+        val page = ordered.drop(offset).take(LIST_PAGE)
+        if (page.isEmpty()) return MedRoute(MedRoute.Kind.ANSWER, lines.text("med.list.stop", lang))
+        val parts = mutableListOf<String>()
+        if (offset == 0) parts += lines.text("med.list.intro", lang, mapOf("count" to saved.size.toString()))
+        page.forEach { r ->
+            val times = r.times.joinToString(", ") { MedReminder.hhmm(it) }
+            val p = r.purpose?.takeIf { it != Purpose.OTHER }
+            parts += if (p != null) {
+                lines.text("med.list.item", lang, mapOf("label" to r.label, "purpose" to lines.text("med.purpose.${p.wire}", lang), "times" to times))
+            } else {
+                lines.text("med.list.item_no_purpose", lang, mapOf("label" to r.label, "times" to times))
+            }
+        }
+        val nextOffset = offset + page.size
+        val more = nextOffset < ordered.size
+        if (more) parts += lines.text("med.list.more", lang)
+        return MedRoute(
+            MedRoute.Kind.ANSWER,
+            parts.joinToString(" "),
+            followUp = if (more) MedRoute.Pending(MedRoute.FollowUp.LIST_MORE, nextOffset) else null,
+        )
+    }
+
+    /** "Later" for the dose that is waiting now; the engine decides whether one more snooze is allowed. */
+    private fun snooze(open: List<Dose>, lang: String): MedRoute {
+        val latest = open.maxBy { it.dueAtMs }
+        return MedRoute(MedRoute.Kind.SNOOZE, null, doseIds = listOf(latest.id))
     }
 
     /** A claim about taking it just now, by the speaker; see the class comment. */
@@ -101,7 +178,11 @@ class MedQuestionRouter(
             else -> open
         }
         val one = fits.singleOrNull()
-            ?: return MedRoute(MedRoute.Kind.ANSWER, lines.text("med.taken.which", lang, mapOf("labels" to labels(open.sortedBy { it.dueAtMs }.mapNotNull { byId[it.reminderId] }.distinct().reversed()))))
+            ?: return MedRoute(
+                MedRoute.Kind.ANSWER,
+                lines.text("med.taken.which", lang, mapOf("labels" to labels(open.sortedBy { it.dueAtMs }.mapNotNull { byId[it.reminderId] }.distinct().reversed()))),
+                followUp = MedRoute.Pending(MedRoute.FollowUp.WHICH_TAKEN),
+            )
         val label = byId.getValue(one.reminderId).label
         return MedRoute(MedRoute.Kind.TAKEN, lines.text("med.taken.done", lang, mapOf("label" to label)), doseIds = listOf(one.id))
     }
@@ -121,6 +202,15 @@ class MedQuestionRouter(
             items(DoseState.MISSED).takeIf { it.isNotEmpty() }?.let { lines.text("med.status.missed", lang, mapOf("items" to it)) },
         )
         return if (parts.isEmpty()) lines.text("med.status.nothing", lang) else parts.joinToString(" ")
+    }
+
+    private fun purposeRoute(saved: List<MedReminder>, named: List<MedReminder>, lang: String): MedRoute {
+        val asksWhich = saved.isNotEmpty() && (named.singleOrNull() ?: saved.singleOrNull()) == null
+        return MedRoute(
+            MedRoute.Kind.ANSWER,
+            purpose(saved, named, lang),
+            followUp = if (asksWhich) MedRoute.Pending(MedRoute.FollowUp.WHICH_PURPOSE) else null,
+        )
     }
 
     private fun purpose(saved: List<MedReminder>, named: List<MedReminder>, lang: String): String {
@@ -157,6 +247,9 @@ class MedQuestionRouter(
 
         /** An English "taken" with no "I" counts only this short ("taken", "already taken"). */
         const val CLAIM_WORDS = 2
+
+        /** "Tell me all my medicines" reads this many, then asks before the rest. */
+        const val LIST_PAGE = 5
     }
 
     /** A term ending in "~" matches as a word start (inflected Indic stems); others as whole words. */
@@ -205,6 +298,33 @@ class MedQuestionRouter(
             "ಯಾವ ಮಾತ್ರೆ~", "ಯಾವ ಔಷಧಿ~", "ಈಗ ಯಾವ ಮಾತ್ರೆ~", "ಮಾತ್ರೆ ಯಾವಾಗ~", "ಔಷಧಿ ಯಾವಾಗ~", "yaava maatre~",
             "ఏ మందు~", "ఏ మాత్ర~", "ఇప్పుడు ఏ మందు~", "మందు ఎప్పుడు~", "మాత్ర ఎప్పుడు~",
             "ഏത് മരുന്ന~", "ഏത് ഗുളിക~", "ഇപ്പോൾ ഏത് മരുന്ന~", "മരുന്ന് എപ്പോൾ~", "ഗുളിക എപ്പോൾ~",
+        )
+
+        /** "Tell me all my medicines." */
+        val LIST_ALL = n(
+            "all my medicine~", "all my tablet~", "all medicine~", "all the medicine~", "list my medicine~", "list of medicine~",
+            "list of my medicine~", "what are my medicine~", "tell me my medicine~", "which medicines do i take", "my medicines",
+            "எல்லா மருந்து~", "எல்லா மாத்திரை~", "என் மருந்துகள்", "ella marundhu~", "ella marunthu~", "ella maathirai~", "ella mathirai~",
+            "सारी दवा~", "सब दवा~", "मेरी दवाइयां", "मेरी दवाइयाँ", "मेरी दवाएं", "मेरी दवाएँ", "saari dawa~", "sab dawa~", "meri dawaiyan",
+            "ಎಲ್ಲಾ ಔಷಧಿ~", "ಎಲ್ಲಾ ಮಾತ್ರೆ~", "ನನ್ನ ಔಷಧಿಗಳು", "ella aushadhi~",
+            "అన్ని మందుల~", "అన్ని మందులు", "నా మందులు", "anni mandulu",
+            "എല്ലാ മരുന്ന~", "എന്റെ മരുന്നുകൾ", "ella marunnu~",
+        )
+
+        /** "When is my next medicine?" */
+        val NEXT = n(
+            "next medicine~", "next tablet~", "next dose~", "next pill~", "when is my next~",
+            "அடுத்த மாத்திரை~", "அடுத்த மருந்து~", "adutha maathirai~", "adutha mathirai~", "adutha marundhu~",
+            "अगली दवा~", "अगली गोली~", "agli dawa~", "agli goli~",
+            "ಮುಂದಿನ ಮಾತ್ರೆ~", "ಮುಂದಿನ ಔಷಧಿ~", "తదుపరి మందు~", "తర్వాతి మందు~", "അടുത്ത മരുന്ന~", "അടുത്ത ഗുളിക~",
+        )
+
+        /** "Later" / "remind me later" while a dose waits: snooze through the engine. */
+        val SNOOZE = n(
+            "later", "remind me later", "after some time", "in a while", "in some time", "snooze",
+            "அப்புறம்", "பிறகு", "aprom", "appuram", "apparam", "piragu",
+            "बाद में", "थोड़ी देर", "baad mein", "baad me", "thodi der",
+            "ಆಮೇಲೆ", "ನಂತರ", "amele", "తర్వాత", "తరువాత", "tarvata", "പിന്നെ", "പിന്നീട്", "pinne",
         )
 
         val PURPOSE = n(

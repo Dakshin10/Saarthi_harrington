@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../companion/family/family_link_api.dart';
 import 'app_language.dart';
+import 'conversation_context.dart';
 import 'conversation_language.dart';
 import 'saarthi_bridge.dart';
 
@@ -125,6 +126,8 @@ class GuidancePlan {
     this.goal,
     this.recipeId,
     this.serverConfirmRequested = false,
+    this.needsConfirmation,
+    this.understoodText,
     this.confidence,
   });
 
@@ -153,6 +156,12 @@ class GuidancePlan {
 
   /// The server's directive asked to confirm intent (`CONFIRM_INTENT`).
   final bool serverConfirmRequested;
+
+  /// Server decision on whether confirmation is needed (`needs_confirmation`); null on older servers.
+  final bool? needsConfirmation;
+
+  /// One-sentence summary in the user's language (`understood_text`).
+  final String? understoodText;
 
   /// Optional intent/plan confidence 0..1, if the server sends one (`plan.confidence` or
   /// `plan_confidence`). Absent today; ConfirmPolicy treats null as "no signal".
@@ -298,6 +307,16 @@ class SaarthiBackendApi {
     } catch (_) {
       // Best-effort warmup; offline handler resolves installed apps cleanly.
     }
+  }
+
+  /// The user's last requests and the task they led to, so "bigger" works in the next session too.
+  ConversationContext _context = const ConversationContext();
+
+  /// The conversation is over: the next request starts with no history.
+  void clearConversationContext() {
+    if (_context.isEmpty) return;
+    _context = const ConversationContext();
+    _sessionHasTask = true;
   }
 
   void clearCooldown() {
@@ -628,6 +647,7 @@ class SaarthiBackendApi {
             if (parsed.steps.isNotEmpty || parsed.isLiveAgent) {
               _sessionHasTask = true;
             }
+            _context = _context.after(message, plan: parsed, now: DateTime.now());
             final pkg = parsed.appPackage;
             if (pkg != null && pkg.isNotEmpty) {
               unawaited(SaarthiBridge.syncMemoryPack(pkg));
@@ -1174,6 +1194,11 @@ class SaarthiBackendApi {
         .toList();
     final directiveCaption = (directive['caption_text'] as String?) ??
         (directive['speech_text'] as String?);
+    final rawNeedsConfirm = data['needs_confirmation'];
+    final needsConfirmation = rawNeedsConfirm is bool ? rawNeedsConfirm : null;
+    final rawUnderstood = (data['understood_text'] as String?)?.trim();
+    final understoodText =
+        (rawUnderstood != null && rawUnderstood.isNotEmpty) ? rawUnderstood : null;
     final captionLower = (directiveCaption ?? '').toLowerCase();
     final isQuickMode = data['rate_limited'] == true ||
         captionLower.contains('quick guide mode') ||
@@ -1182,7 +1207,8 @@ class SaarthiBackendApi {
       _status = BackendStatus.rateLimited;
     }
 
-    final reply = directiveCaption ??
+    final reply = understoodText ??
+        directiveCaption ??
         pickLang(
           lang,
           en: "Let's walk through this together.",
@@ -1264,6 +1290,8 @@ class SaarthiBackendApi {
           recipeId: planMap['recipe_id'] as String?,
           isGroundedPlan: !serverLiveActive,
           serverConfirmRequested: directiveType == 'CONFIRM_INTENT',
+          needsConfirmation: needsConfirmation,
+          understoodText: understoodText,
           confidence: ((planMap['confidence'] ?? data['plan_confidence']) as num?)?.toDouble(),
         );
       }
@@ -1340,6 +1368,9 @@ class SaarthiBackendApi {
         isLiveAgent: true,
         settingsAction: settingsAction,
         backendStatus: _status,
+        serverConfirmRequested: directiveType == 'CONFIRM_INTENT',
+        needsConfirmation: needsConfirmation,
+        understoodText: understoodText,
       );
     }
 
@@ -1356,6 +1387,8 @@ class SaarthiBackendApi {
         chips: directiveType == 'ASK' ? directiveChips : const [],
         launchTargetOnStart: false,
         backendStatus: _status,
+        needsConfirmation: needsConfirmation,
+        understoodText: understoodText,
       );
     }
 
@@ -1397,6 +1430,8 @@ class SaarthiBackendApi {
         isLiveAgent: true,
         settingsAction: settingsAction,
         backendStatus: _status,
+        needsConfirmation: needsConfirmation,
+        understoodText: understoodText,
       );
     }
 
@@ -1521,6 +1556,7 @@ class SaarthiBackendApi {
                 'oem_family': oemFamily,
               if (osSkin != null && osSkin.isNotEmpty) 'os_skin': osSkin,
               if (osBuild != null && osBuild.isNotEmpty) 'os_build': osBuild,
+              ..._context.toJson(DateTime.now()),
             }),
           )
           .timeout(timeout);
@@ -1603,6 +1639,7 @@ class SaarthiBackendApi {
                   'oem_family': oemFamily,
                 if (osSkin != null && osSkin.isNotEmpty) 'os_skin': osSkin,
                 if (osBuild != null && osBuild.isNotEmpty) 'os_build': osBuild,
+                ..._context.toJson(DateTime.now()),
               }),
             )
             .timeout(_probeTimeout);

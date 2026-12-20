@@ -6,7 +6,9 @@ package ai.saarthi.voice
  * Supported commands (English, Tamil, Hindi, Kannada, Telugu, Malayalam: script and romanized).
  * Kannada, Telugu and Malayalam words: NEEDS NATIVE REVIEW.
  * Commands:
- *   REPEAT, SHOW_AGAIN, SLOWER, LOUDER, STOP, BACK, YES, NO, DONE, HELP
+ *   REPEAT, SHOW_AGAIN, SLOWER, LOUDER, STOP, BACK, YES, NO, DONE, HELP,
+ *   WHERE ("where is it?": pulse the highlight), CANT_FIND ("I can't find it": next recovery
+ *   rung), WRONG_SCREEN ("this is the wrong screen": back cue). None of them ever taps.
  *
  * Rules:
  * - Only matches utterances ≤ 4 words
@@ -17,9 +19,32 @@ package ai.saarthi.voice
  */
 object ControlGrammar {
 
-    enum class Command { REPEAT, SHOW_AGAIN, SLOWER, LOUDER, STOP, BACK, YES, NO, DONE, HELP }
+    enum class Command { REPEAT, SHOW_AGAIN, SLOWER, LOUDER, STOP, BACK, YES, NO, DONE, HELP, WHERE, CANT_FIND, WRONG_SCREEN }
 
     private val phrases: Map<Command, List<String>> = mapOf(
+        // Checked first: these longer phrases contain words ("no", "not") that the short commands use.
+        Command.CANT_FIND to listOf(
+            "i can't find it", "i cant find it", "can't find it", "cant find it", "can't find", "cant find",
+            "i cannot find it", "cannot find it", "not there", "it is not there", "it's not there", "i don't see it",
+            "नहीं मिल रहा", "नहीं मिला", "nahi mil raha", "nahi mila", "दिख नहीं रहा", "dikh nahi raha",
+            "கிடைக்கவில்லை", "கிடைக்கல", "kidaikkala", "kidaikkavillai", "காணோம்", "kaanom",
+            "ಸಿಗುತ್ತಿಲ್ಲ", "ಸಿಗ್ತಿಲ್ಲ", "sigtilla", "sigutilla",
+            "కనిపించడం లేదు", "దొరకడం లేదు", "kanipinchatledu", "dorakatledu",
+            "കാണുന്നില്ല", "കിട്ടുന്നില്ല", "kaanunnilla", "kittunnilla",
+        ),
+        Command.WRONG_SCREEN to listOf(
+            "wrong screen", "wrong page", "this is wrong", "different screen", "this is the wrong screen",
+            "गलत स्क्रीन", "galat screen", "गलत पेज", "galat page",
+            "தவறான திரை", "thappu screen", "தப்பான பக்கம்", "thappana pakkam",
+            "ತಪ್ಪು ಪರದೆ", "tappu screen", "తప్పు స్క్రీన్", "tappu screen", "തെറ്റായ സ്ക്രീൻ", "thettaya screen",
+        ),
+        Command.WHERE to listOf(
+            "where", "where is it", "where is that", "where is the button", "where do i tap", "where to tap",
+            "कहाँ है", "कहां है", "kahan hai", "kaha hai", "kahan",
+            "எங்கே", "எங்க", "எங்கே இருக்கு", "enga", "engey", "enga irukku",
+            "ಎಲ್ಲಿ", "ಎಲ್ಲಿದೆ", "elli", "ellide", "ఎక్కడ", "ఎక్కడ ఉంది", "ekkada", "ekkada undi",
+            "എവിടെ", "എവിടെയാണ്", "evide", "evideyaanu",
+        ),
         Command.SHOW_AGAIN to listOf(
             "show me again",
             "show again",
@@ -87,7 +112,7 @@ object ControlGrammar {
 
         for ((command, candidates) in phrases) {
             for (candidate in candidates) {
-                val threshold = if (command in setOf(Command.YES, Command.NO, Command.REPEAT, Command.STOP, Command.BACK, Command.HELP)) 1.0f else 0.85f
+                val threshold = if (command in EXACT_COMMANDS) 1.0f else 0.85f
                 if (tokenRatio(cleaned, candidate) >= threshold) {
                     return command
                 }
@@ -95,6 +120,11 @@ object ControlGrammar {
         }
         return null
     }
+
+    /** One-word commands that must match exactly ("where" alone, never "where is WhatsApp"). */
+    private val EXACT_COMMANDS = setOf(
+        Command.YES, Command.NO, Command.REPEAT, Command.STOP, Command.BACK, Command.HELP, Command.WHERE,
+    )
 
     /** Simple token-overlap ratio for fuzzy matching. */
     private fun tokenRatio(a: String, b: String): Float {
