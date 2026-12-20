@@ -4423,7 +4423,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         return when {
             "imagebutton" in c -> "image_button"
             "button" in c -> "button"
-            "edittext" in c -> "edit_text"
+            "edittext" in c || "autocompletetextview" in c -> "edit_text"
             "radiobutton" in c -> "radio"
             "checkbox" in c -> "checkbox"
             "switch" in c -> "switch"

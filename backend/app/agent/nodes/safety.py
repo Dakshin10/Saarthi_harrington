@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.agent.prompts.messages import get_message
 from app.agent.schemas import AskDirective, HoldDirective, SpeakDirective
 from app.agent.state import SessionState
 from app.safety.policy import (
@@ -131,6 +132,11 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     return {"directive": directive, "action_run": run.model_dump()}
 
 
+def _tamil_or_english(state: SessionState, tamil: str, english: str) -> str:
+    """These lines exist in two languages; everyone but Tamil speakers hears English."""
+    return tamil if state.prefs.language.startswith("ta") else english
+
+
 async def safety_node(state: SessionState) -> dict[str, Any]:
     """
     Enforce safety policy before returning any directive:
@@ -154,21 +160,22 @@ async def safety_node(state: SessionState) -> dict[str, Any]:
         return {
             "phase": "done",
             "directive": SpeakDirective(
-                speech_text="Avasara udhavi-kku 112-ai call pannunga.",
+                speech_text=_tamil_or_english(
+                    state, "Avasara udhavi-kku 112-ai call pannunga.",
+                    "For emergencies, please call 112 immediately."),
                 caption_text="For emergencies, please call 112 immediately.",
             ).model_dump(),
         }
 
     # I6: refuse send-money / share-OTP intents
     if is_refused_intent(state.transcript):
+        refusal = get_message("refuse_sensitive", state.prefs.language)
         return {
             "phase": "done",
             "directive": SpeakDirective(
-                speech_text=(
-                    "Mannikkavum, panam anuppuvadhu alladhu OTP "
-                    "pagirvadhu naan seiya maatten."
-                ),
-                caption_text="Sorry, I cannot help send money or share OTPs.",
+                speech_text=refusal["speech"],
+                caption_text=("Sorry, I cannot help send money or share OTPs."
+                              if state.prefs.language == "ta_mixed" else refusal["caption"]),
             ).model_dump(),
         }
 
@@ -180,10 +187,12 @@ async def safety_node(state: SessionState) -> dict[str, Any]:
             "phase": "hold",
             "directive": HoldDirective(
                 reason=state.sensitive_reason or reason or "sensitive_screen",
-                speech_text=(
+                speech_text=_tamil_or_english(
+                    state,
                     "Idhu sensitive screen. Neenga dhaan paathu seiyanum, "
-                    "yaarkittayum PIN/OTP sollaadheenga."
-                ),
+                    "yaarkittayum PIN/OTP sollaadheenga.",
+                    "This is a private screen. Please do it yourself, "
+                    "and never tell anyone your PIN or OTP."),
                 caption_text="Sensitive screen — act yourself. Never share PIN or OTP.",
             ).model_dump(),
         }

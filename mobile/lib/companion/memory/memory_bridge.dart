@@ -68,6 +68,15 @@ class MemoryBridge {
   static Future<String?> saveFamilyNumber(String phone) =>
       _call<String>('memory.saveFamilyNumber', {'phone': phone});
 
+  /// Everyone remembered, as (name, relation).
+  static Future<List<(String, String?)>> people() async {
+    final raw = await _call<List<dynamic>>('memory.people');
+    return [
+      for (final m in raw ?? const [])
+        if (m is Map && m['name'] is String) (m['name'] as String, m['relation'] as String?),
+    ];
+  }
+
   static Future<MemoryResolution?> resolve(String utterance) async =>
       MemoryResolution.fromMap(await _call<Map<dynamic, dynamic>>('memory.resolve', {'utterance': utterance}));
 

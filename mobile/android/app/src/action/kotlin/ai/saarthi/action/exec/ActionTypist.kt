@@ -17,6 +17,9 @@ import androidx.annotation.RequiresApi
  * a keyboard, so apps see normal input. Older phones, or no connection: ACTION_SET_TEXT on the
  * focused node.
  *
+ * A one-line field (a search box, a name) gets the new text instead of what was there; a longer
+ * field (a note) keeps its text and the new text is added.
+ *
  * Never types into a password field, whatever the server asked. Typed text is never logged.
  */
 class ActionTypist(private val service: AccessibilityService) {
@@ -40,17 +43,24 @@ class ActionTypist(private val service: AccessibilityService) {
             done(Outcome.REFUSED) // passwords are the user's to type
             return
         }
+        val existing = field.text?.toString().takeUnless { field.isShowingHintText }.orEmpty()
+        val replace = !field.isMultiLine
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val connection = (inputMethod as? InputMethod)?.currentInputConnection
             if (connection != null) {
-                val ok = runCatching { connection.commitText(text, 1, null) }.isSuccess
+                val ok = runCatching {
+                    if (replace && existing.isNotEmpty()) connection.setSelection(0, existing.length)
+                    connection.commitText(text, 1, null)
+                }.isSuccess
                 done(if (ok) Outcome.DONE else Outcome.REFUSED)
                 return
             }
         }
-        val existing = field.text?.toString().takeUnless { field.isShowingHintText }.orEmpty()
         val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, existing + text)
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                if (replace) text else existing + text,
+            )
         }
         val ok = runCatching { field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }.getOrDefault(false)
         done(if (ok) Outcome.DONE else Outcome.REFUSED)

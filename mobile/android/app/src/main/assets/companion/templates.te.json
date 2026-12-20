@@ -123,6 +123,10 @@
   "text": "{a} గారా లేక {b} గారా?",
   "review": "NEEDS NATIVE REVIEW"
  },
+ "memory.person_saved": {
+  "text": "సరే, {person} పేరు గుర్తుంచుకుంటాను.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
  "memory.dialing": {
   "text": "{person} గారి కోసం డయలర్ తెరిచాను. కాల్ చేయడానికి ఆకుపచ్చ బటన్ నొక్కండి.",
   "review": "NEEDS NATIVE REVIEW"

@@ -123,6 +123,10 @@
   "text": "Do you mean {a} or {b}?",
   "review": "ok"
  },
+ "memory.person_saved": {
+  "text": "Okay, I will remember {person}.",
+  "review": "ok"
+ },
  "memory.dialing": {
   "text": "I opened the dialer for {person}. Press the green button to call.",
   "review": "ok"

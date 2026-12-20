@@ -85,11 +85,50 @@ def test_picks_only_the_exact_person() -> None:
     assert move and move.step and move.step.element_id == "e11"
 
 
-def test_no_match_waits_once_then_asks() -> None:
+def test_no_match_tries_a_similar_spelling_then_asks() -> None:
     move = messaging_next(RAVI, search("Ravi", "[contact]"))
     assert move and move.step and move.step.action == "wait"
     move = messaging_next(RAVI, search("Ravi", "[contact]"), waits=1)
+    assert move and move.step and (move.step.action, move.step.text) == ("type_text", "Ra")
+    move = messaging_next(RAVI, search("Ra", "[contact]"), waits=2)
     assert move and move.ask == "no_person"
+
+
+@pytest.mark.parametrize(("goal", "who", "message"), [
+    ("Tell my son I reached safely", "son", "I reached safely"),
+    ("Tell my son I reached safely on WhatsApp", "son", "I reached safely"),
+    ("Tell Nihil that I'm on the way.", "Nihil", "I'm on the way"),
+])
+def test_tell_someone(goal: str, who: str, message: str) -> None:
+    assert parse_message_goal(goal) == MessageGoal(who, message)
+
+
+@pytest.mark.parametrize("goal", [
+    "Tell me how I can call", "Tell him I am late", "Tell Ravi I am late on telegram",
+])
+def test_tell_without_a_whatsapp_person(goal: str) -> None:
+    assert parse_message_goal(goal) is None
+
+
+NIHIL = MessageGoal("nihil", "good morning")
+
+
+def test_a_first_name_finds_the_full_contact() -> None:
+    move = messaging_next(NIHIL, search("nihil", "Nihil Mukkesh"))
+    assert move and move.step and (move.step.action, move.step.label) == ("tap", "Nihil Mukkesh")
+
+
+def test_two_people_with_that_first_name_ask() -> None:
+    move = messaging_next(NIHIL, search("nihil", "Nihil Mukkesh", "Nihil Kumar"))
+    assert move and move.step is None and move.ask == "which_person"
+
+
+def test_send_needs_the_person_that_was_picked() -> None:
+    screen = search("nihil", "Nihil Kumar", recipient="Nihil Kumar")
+    move = messaging_next(NIHIL, screen, chosen="Nihil Mukkesh")
+    assert move and move.step is None and move.ask == "wrong_person"
+    move = messaging_next(NIHIL, screen, chosen="Nihil Kumar")
+    assert move and move.step and move.step.label == "Send"
 
 
 def test_two_people_with_the_same_name_ask() -> None:

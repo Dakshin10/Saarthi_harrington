@@ -115,6 +115,22 @@ _TEXT: dict[str, dict[str, str]] = {
         "te": "{x} దొరకలేదు. WhatsApp లో ఉన్న పేరే చెప్పండి.",
         "ml": "{x} കണ്ടെത്തിയില്ല. WhatsApp-ൽ ഉള്ള പേര് തന്നെ പറയൂ.",
     },
+    # NEEDS NATIVE REVIEW: no_contact and ready_to_call.
+    "no_contact": {
+        "en": "I could not find {x} in your contacts.", "ta": "உங்கள் தொடர்புகளில் {x} கிடைக்கவில்லை.",
+        "ta_mixed": "Unga contacts-la {x} kidaikkala.", "hi": "आपके कॉन्टैक्ट्स में {x} नहीं मिला।",
+        "kn": "ನಿಮ್ಮ ಸಂಪರ್ಕಗಳಲ್ಲಿ {x} ಸಿಗಲಿಲ್ಲ.", "te": "మీ కాంటాక్ట్స్‌లో {x} దొరకలేదు.",
+        "ml": "നിങ്ങളുടെ കോൺടാക്റ്റുകളിൽ {x} കണ്ടെത്തിയില്ല.",
+    },
+    "ready_to_call": {
+        "en": "I found {x}. Press the green Call button to call.",
+        "ta": "{x} கிடைத்தது. அழைக்க பச்சை Call பட்டனை அழுத்துங்கள்.",
+        "ta_mixed": "{x} kidaichaachu. Call panna pachai Call button-a azhuthunga.",
+        "hi": "{x} मिल गया। कॉल करने के लिए हरा Call बटन दबाएँ।",
+        "kn": "{x} ಸಿಕ್ಕಿದೆ. ಕರೆ ಮಾಡಲು ಹಸಿರು Call ಬಟನ್ ಒತ್ತಿ.",
+        "te": "{x} దొరికింది. కాల్ చేయడానికి ఆకుపచ్చ Call బటన్ నొక్కండి.",
+        "ml": "{x} കണ്ടെത്തി. വിളിക്കാൻ പച്ച Call ബട്ടൺ അമർത്തൂ.",
+    },
     "wrong_person": {
         "en": "Someone other than {x} is selected, so I stopped. Nothing was sent.",
         "ta": "{x} தவிர வேறு ஒருவர் தேர்வாகியுள்ளார். அதனால் நிறுத்திவிட்டேன். எதுவும் அனுப்பவில்லை.",

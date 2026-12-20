@@ -6,6 +6,7 @@ import re
 import uuid
 from typing import Any
 
+from app.agent.contact_guides import contact_guide_plan, guide_goal, match_contact_guide
 from app.agent.intent_fidelity import (
     extract_direction,
     is_candidate_compatible,
@@ -450,6 +451,23 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
     raw_goal = state.goal.replace("_", " ").strip() if state.goal else ""
     query_candidates = [q for q in dict.fromkeys([raw_goal, raw_transcript]) if q]
     goal_text = (raw_goal or raw_transcript or "Task").strip()
+
+    # A WhatsApp call, photo or block for one person: always the same steps (zero LLM calls).
+    contact_guide = match_contact_guide(state.transcript or "")
+    if contact_guide is not None:
+        contact_plan = contact_guide_plan(contact_guide, guide_goal(state.transcript or ""))
+        contact_plan = _enrich_plan_why_text(contact_plan, state.prefs.language)
+        return {
+            "plan": contact_plan.model_dump(),
+            "plan_version": contact_plan.plan_version,
+            "plan_ahead": True,
+            "plan_confidence": 1.0,
+            "plan_layer": "contact_guide",
+            "live_agent_active": False,
+            "high_level_plan": [],
+            "current_step": 0,
+            "gemini_calls": state.gemini_calls,
+        }
 
     # Layer 1a: a state change ("turn on Wi-Fi") with a matching local recipe uses that recipe
     # (zero LLM calls). Its stored steps stay hints: the phone grounds each one on the live screen.

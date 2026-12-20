@@ -52,6 +52,22 @@ class PersonResolverTest {
     }
 
     @Test
+    fun aFirstNameFindsTheFullName() {
+        store.upsertPerson("Nihil Mukkesh", "son", "+919876543210", EntitySource.SENIOR_VOICE)
+        val r = PersonResolver.resolve("call nihil", people())
+        assertTrue(r is Resolution.Resolved)
+        assertEquals("Nihil Mukkesh", (r as Resolution.Resolved).person.name)
+        store.upsertPerson("Nihil Kumar", null, "+919811111111", EntitySource.SENIOR_VOICE)
+        assertTrue(PersonResolver.resolve("call nihil", people()) is Resolution.Ambiguous)
+    }
+
+    @Test
+    fun aVideoCallIsAWhatsappCall() {
+        withSon()
+        assertTrue(PersonResolver.resolve("Call my son on video", people())!!.whatsapp)
+    }
+
+    @Test
     fun twoSonsAreAmbiguous() {
         withSon()
         store.upsertPerson("Kumar", "son", "+919811111111", EntitySource.FAMILY)

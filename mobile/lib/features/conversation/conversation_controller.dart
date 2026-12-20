@@ -254,9 +254,15 @@ class ConversationController implements VoiceSessionHost {
     progress.onBackendStart();
     await SaarthiBridge.stopActiveGuidance();
     _lastUtterance = text;
-    if (ActionMode.active) return _actionReply(text);
+    // Saarthi never presses a call button, so a WhatsApp call is always shown, not done.
+    if (ActionMode.active && !_whatsAppCall.hasMatch(text)) return _actionReply(text);
     return _replyForPlan(await api.sendUtterance(text, language), text);
   }
+
+  static final RegExp _whatsAppCall = RegExp(
+    r'\bvideo\s*call\b|\bcall\b.*\b(video|whats\s?app)\b|\bwhats\s?app\s+(voice\s+)?call\b',
+    caseSensitive: false,
+  );
 
   /// "Do it for me" (action build, consent given, mode chosen): the phone does the task itself, so
   /// the guide planner is not asked first. If the run cannot start, Saarthi guides instead. With no

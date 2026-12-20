@@ -22,6 +22,7 @@ from typing import Any
 
 from app.agent.action_apps import named_app_for, only_opens
 from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
+from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
 from app.agent.action_intents import FINISHED_KINDS, match_intent
 from app.agent.action_known import local_day, recipe_plan_for, rung_knows
 from app.agent.action_messages import msg
@@ -56,6 +57,8 @@ from app.agent.action_wording import (
 )
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
+from app.agent.person_names import fits_name
+from app.agent.prompts.messages import get_message
 from app.agent.schemas import Element, ScreenSnapshot
 from app.agent.state import SessionState
 from app.core.config import get_settings
@@ -64,6 +67,8 @@ from app.nav.fingerprint import compute_fuzzy_fingerprint
 from app.safety.policy import is_refused_intent
 
 log = get_logger(__name__)
+
+_SEARCH_RETRIES = 3
 
 ACTION_EVENTS = frozenset({"ACTION_START", "ACTION_RESULT", "ACTION_CONTROL"})
 
@@ -82,6 +87,12 @@ def _signature(snap: ScreenSnapshot) -> str:
 
 def _shows_how(step: dict[str, str]) -> bool:
     return step.get("action") in ("tap", "long_press", "type_text") and bool(step.get("label"))
+
+
+def _refuse(run: ActionRun) -> dict[str, Any]:
+    """Payments and secret codes: say what Saarthi never does, not only that it stops."""
+    return _done(run, "refused", "refused_intent", run.language,
+                 speech=get_message("refuse_sensitive", run.language)["speech"])
 
 
 def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
@@ -508,7 +519,9 @@ def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dic
         return _done(run, "done", "message_sent", run.language,
                      speech=messaging_sentence("sent", run.language, goal.who, to_self=False))
     waits = sum(1 for s in run.executed if s["action"] == "wait")
-    move = messaging_next(goal, snap, waits=waits)
+    chosen = next((str(s.get("label")) for s in reversed(run.executed)
+                   if s["action"] == "tap" and goal.is_person(str(s.get("label") or ""))), None)
+    move = messaging_next(goal, snap, waits=waits, chosen=chosen)
     if move is None and snap.package != goal.package and waits < _EDITOR_WAITS:
         move = MessagingMove(WireStep(action="wait"), say="finding")  # WhatsApp is still opening
     if move is None:
@@ -523,6 +536,36 @@ def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dic
         return _done(run, "ask_user", move.ask, run.language, speech=say(move.ask), chip_list=[])
     assert move.step is not None
     return _command(run, snap, "recipe", [move.step], say(move.say) if move.say else None)
+
+
+def _calling_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """"Call Nihil": finds the person in Contacts and leaves the call button to the user."""
+    who = None if run.calling_off else parse_call_goal(run.goal)
+    if who is None:
+        return None
+    if first:
+        return _command(run, snap, "recipe", [open_contacts_step()])
+    opened = next((str(s.get("label")) for s in reversed(run.executed)
+                   if s["action"] == "tap" and fits_name(str(s.get("label") or ""), who)), None)
+    waits = sum(1 for s in run.executed if s["action"] == "wait")
+    move = calling_next(who, snap, opened=opened, waits=waits)
+    tapped = any(s["action"] == "tap" for s in run.executed)
+    if move is None and not tapped and waits < _EDITOR_WAITS:
+        return _command(run, snap, "recipe", [WireStep(action="wait")])  # still opening
+    if move is None:
+        run.calling_off = True
+        log.info("action_calling_miss", step=run.step_count)
+        return None
+    if move.found is not None:
+        return _done(run, "done", "ready_to_call", run.language,
+                     speech=messaging_sentence("ready_to_call", run.language, move.found,
+                                               to_self=False))
+    if move.ask is not None:
+        return _done(run, "ask_user", move.ask, run.language, chip_list=[],
+                     speech=messaging_sentence(move.ask, run.language, who, to_self=False))
+    assert move.step is not None
+    return _command(run, snap, "recipe", [move.step],
+                    messaging_sentence("finding", run.language, who, to_self=False))
 
 
 def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
@@ -610,6 +653,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             return opening
         if plan is None and (sending := _messaging_rung(run, snap, first=True)) is not None:
             return sending
+        if plan is None and (calling := _calling_rung(run, snap, first=True)) is not None:
+            return calling
         if plan is None and (opened := _open_rung(run, snap, first=True)) is not None:
             return opened
         app = named_app_for(run.goal) if plan is None else None
@@ -634,6 +679,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
         return own
     if not first and (move := _messaging_rung(run, snap, first=False)) is not None:
         return move
+    if not first and (calling := _calling_rung(run, snap, first=False)) is not None:
+        return calling
     if not first and (opened := _open_rung(run, snap, first=False)) is not None:
         return opened
     # After an intent opened a prefilled editor: the only step left is Save (confirmed).
@@ -691,14 +738,14 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             return _done(run, "ask_user", "empty_goal", run.language,
                          speech=msg("failed", run.language))
         if is_refused_intent(run.goal):
-            return _done(run, "refused", "refused_intent", run.language)
+            return _refuse(run)
         if snap is None:
             return _done(run, "failed", "no_screen", run.language)
         run.signatures.append(_signature(snap))
         if not rung_knows(run.goal, local_day(event), run.language):
             goal = await understand(run.goal, run.language)
             if is_refused_intent(goal):
-                return _done(run, "refused", "refused_intent", run.language)
+                return _refuse(run)
             if goal != run.goal:
                 run = run.model_copy(update={"goal": goal, "spoken": run.goal})
         return await _next_decision(run, snap, event, first=True)
@@ -785,6 +832,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     sig = _signature(snap)
     run.signatures = [*run.signatures, sig][-10:]
     limit = settings.action_loop_repeat_limit
+    if parse_call_goal(run.goal) or parse_message_goal(run.goal):
+        limit += _SEARCH_RETRIES  # searching again for another spelling stays on one screen
     last = run.signatures[-limit:]
     if len(last) == limit and len(set(last)) == 1 and not _bounds_itself(run):
         return _done(run, "failed", "loop_detected", lang, speech=msg("loop", lang))

@@ -12,6 +12,9 @@ void main() {
     MemoryResolution? resolution,
     (int, String)? last,
     bool dialOk = true,
+    List<(String, String?)> people = const [],
+    bool searchContacts = false,
+    List<String>? saved,
   }) {
     return MemoryIntercept(
       resolve: (_) async => resolution,
@@ -20,6 +23,12 @@ void main() {
         return dialOk;
       },
       lastCreated: () async => last,
+      people: () async => people,
+      canSearchContacts: () => searchContacts,
+      save: (name, relation) async {
+        saved?.add('$relation:$name');
+        return saved != null;
+      },
       forget: (id) async {
         forgotten.add(id);
         return true;
@@ -70,6 +79,34 @@ void main() {
   test('no number says so', () async {
     await build(resolution: const MemoryResolution(kind: 'no_number', name: 'Ravi')).handle('call my son');
     expect(said, ['memory.no_number:Ravi']);
+  });
+
+  test('remembers who my son is, then uses the name in a message', () async {
+    final saved = <String>[];
+    for (final line in ['Remember my son is Nihil Mukkesh', "my son's name is Nihil Mukkesh."]) {
+      expect((await build(saved: saved).handle(line)).rewrite, isNull);
+    }
+    expect(saved, ['son:Nihil Mukkesh', 'son:Nihil Mukkesh']);
+    expect(said.first, 'memory.person_saved:Nihil Mukkesh');
+
+    final out = await build(people: [('Nihil Mukkesh', 'son'), ('Sita', 'daughter')])
+        .handle('Tell my son I reached safely');
+    expect(out.rewrite, 'Tell Nihil Mukkesh I reached safely');
+    expect(MemoryIntercept.mightHandle('Tell my son I reached safely'), isTrue);
+  });
+
+  test('nobody saved: the request goes on unchanged', () async {
+    final out = await build().handle('Tell my son I reached safely');
+    expect(out.handled, isFalse);
+  });
+
+  test('without a number, Action mode looks in Contacts', () async {
+    final out = await build(
+      resolution: const MemoryResolution(kind: 'no_number', name: 'Nihil Mukkesh'),
+      searchContacts: true,
+    ).handle('call my son');
+    expect(out.rewrite, 'Call Nihil Mukkesh');
+    expect(said, isEmpty);
   });
 
   test('anything else passes through', () async {

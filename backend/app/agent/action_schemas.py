@@ -243,6 +243,8 @@ class ActionRun(BaseModel):
     recipe_step: int = 0
     # The WhatsApp message recipe stops for good once it meets a screen it does not know.
     messaging_off: bool = False
+    # Likewise the search for a person to call in Contacts.
+    calling_off: bool = False
     # Likewise the settings rung, once the page it opened is not one it knows.
     setting_off: bool = False
     sum_off: bool = False

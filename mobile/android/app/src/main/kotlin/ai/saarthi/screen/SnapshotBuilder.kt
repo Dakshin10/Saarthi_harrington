@@ -193,7 +193,7 @@ object SnapshotBuilder {
             "imagebutton" in c -> "image_button"
             "radiobutton" in c -> "radio"
             "button" in c -> "button"
-            "edittext" in c -> "edit_text"
+            "edittext" in c || "autocompletetextview" in c -> "edit_text"
             "checkbox" in c -> "checkbox"
             "switch" in c || "toggle" in c -> "switch"
             "textview" in c -> "text"

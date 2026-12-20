@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.agent.contact_guides import guide_goal, match_contact_guide
 from app.agent.intent_fidelity import (
     is_bare_or_unclear_utterance,
     is_chitchat_utterance,
@@ -530,6 +531,22 @@ async def _classify_utterance(state: SessionState) -> dict[str, Any]:
             "intent_class": "unsupported_sensitive",
             "goal": transcript,
             "directive": SpeakDirective(speech_text=speech, caption_text=caption).model_dump(),
+        }
+
+    # A call, a photo or a block for one person in WhatsApp: the plan node knows the steps.
+    if match_contact_guide(transcript) is not None:
+        return {
+            **_CLEARED_PLAN,
+            "intent_class": "task",
+            "app": "WhatsApp",
+            "goal": guide_goal(transcript),
+            "directive": None,
+            "grounding_source_urls": [],
+            "nav_destination_id": None,
+            "plan_ahead": False,
+            "failures_this_step": 0,
+            "steps_done": [],
+            "turns": [*state.turns[-5:], {"role": "user", "text": transcript}],
         }
 
     norm = get_transcript_normalizer().normalize(transcript, state.prefs.language)

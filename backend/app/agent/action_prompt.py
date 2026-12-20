@@ -62,7 +62,8 @@ def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) 
     return (
         f"Goal: {sanitize_untrusted_text(run.goal, max_len=300)}\n"
         f"{own}"
-        f"Language: {language_label(run.language)}\n"
+        f"Language: {language_label(run.language)}. Everything the user reads or hears is in this "
+        "language, even when the request has words from another one.\n"
         f"App package: {snap.package}\n"
         f"IME visible: {snap.keyboard_visible} | Can scroll down: {snap.can_scroll_down}\n"
         f"Steps done so far (last 5): {done_lines}\n"

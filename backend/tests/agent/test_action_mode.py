@@ -384,7 +384,7 @@ async def test_send_alone_becomes_confirm_action(monkeypatch: pytest.MonkeyPatch
 
 async def test_call_button_is_never_pressed(monkeypatch: pytest.MonkeyPatch) -> None:
     scripted(monkeypatch, {"action": "tap", "element_id": "e2", "reason": "call"})
-    st = await start(new_state(), "call Ravi", CHAT)
+    st = await start(new_state(), "call Ravi on whatsapp", CHAT)
     d = st.directive or {}
     assert d["type"] == "ACTION_DONE" and d["reason_code"] == "veto:call_button"
     assert "call button yourself" in d["speech_text"]
