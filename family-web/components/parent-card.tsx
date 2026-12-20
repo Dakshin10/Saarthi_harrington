@@ -64,7 +64,7 @@ export function ParentCard({ parent, dayState, now }: { parent: Parent; dayState
       className={`group flex flex-col rounded-[24px] border p-6 shadow-[0_6px_18px_rgba(74,36,16,0.05)] transition hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${CARD_TONE[line.status]}`}
     >
       <div className="flex items-start gap-4">
-        <MedRings rings={day.dose_rings} size={72} single status={line.status} />
+        <MedRings rings={day.dose_rings} size={84} single status={line.status} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <h2 className="truncate font-display text-2xl italic font-normal text-charcoal">{parent.elderName}</h2>
@@ -83,7 +83,7 @@ export function ParentCard({ parent, dayState, now }: { parent: Parent; dayState
       )}
 
       <div className="mt-4">
-        <DayPath rings={day.dose_rings} events={events} now={now} compact />
+        <DayPath rings={day.dose_rings} events={events} now={now} />
       </div>
 
       {latestTwo.length > 0 && (

@@ -15,6 +15,8 @@ import type { MemoryWords } from "@/lib/words";
 
 const GraphCanvas = dynamic(() => import("@/components/memory/graph-canvas"), { ssr: false, loading: () => <Loading /> });
 
+const GRAPH_HEIGHT = 600;
+
 function Legend({ words }: { words: MemoryWords }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
@@ -55,7 +57,7 @@ function Picked({ node, words }: { node: GNode; words: MemoryWords }) {
   const label = words.kinds[kindOf(node.kind)] ?? node.kind;
   return (
     <Card>
-      <p className="text-xs font-medium uppercase tracking-wider text-muted">{label}</p>
+      <p className="text-sm font-medium text-muted">{label}</p>
       <h2 className="mt-1 font-display text-2xl italic font-normal text-charcoal">{node.label}</h2>
       <ul className="mt-3 space-y-2">
         {node.facts.map((f) => (
@@ -75,13 +77,17 @@ function MemoryGraph({ parent, words }: { parent: Parent; words: MemoryWords }) 
         g.nodes.length <= 1 ? (
           <EmptyNote text={words.empty(parent.elderName)} />
         ) : (
-          <div className="space-y-4">
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
             <Card className="p-3 sm:p-4">
-              <GraphCanvas g={g} centerLabel={parent.elderName} onPick={(n) => setPicked(n.id === g.center ? { ...n, label: parent.elderName } : n)} />
+              <GraphCanvas g={g} height={GRAPH_HEIGHT} centerLabel={parent.elderName} onPick={(n) => setPicked(n.id === g.center ? { ...n, label: parent.elderName } : n)} />
             </Card>
-            <Legend words={words} />
-            <NodeButtons g={g} picked={picked} onPick={setPicked} />
-            {picked ? <Picked node={picked} words={words} /> : <p className="text-muted">{words.graphHint}</p>}
+            <div className="space-y-5">
+              {picked ? <Picked node={picked} words={words} /> : <Card><p className="text-muted">{words.graphHint}</p></Card>}
+              <Card className="space-y-5">
+                <Legend words={words} />
+                <NodeButtons g={g} picked={picked} onPick={setPicked} />
+              </Card>
+            </div>
           </div>
         )
       }

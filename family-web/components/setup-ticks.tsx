@@ -33,7 +33,7 @@ export function SetupTicks({ parent }: { parent: Parent }) {
   if (!setup) return null;
   const { done, total, reported } = setupProgress(setup);
   return (
-    <Card className="mt-6">
+    <Card>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <SectionTitle>{words.title(parent.elderName)}</SectionTitle>
         {reported && <span className="tnum text-sm text-muted">{words.progress(done, total)}</span>}

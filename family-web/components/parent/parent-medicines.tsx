@@ -1,5 +1,6 @@
 "use client";
-// Medicines section on /parent/[id]#medicines: today's doses, phone medicine list, Remind now, and Add medicine.
+// Medicines on /parent/[id]#medicines: today's doses beside the phone's medicine list, and the
+// Remind now and Add medicine forms, which the page places separately.
 import { useCallback, useEffect, useState } from "react";
 import { AddMedicine } from "@/components/add-medicine";
 import { Card, ErrorNote, Loading, SectionTitle } from "@/components/bits";
@@ -21,7 +22,7 @@ const DOSE_WORDS: Record<DoseStatus, { text: string; tone: string }> = {
 
 const LIST_REFRESH_MS = 20_000;
 
-function useMedicineList(parent: Parent) {
+export function useMedicineList(parent: Parent) {
   const [list, setList] = useState<MedList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async (signal?: AbortSignal) => {
@@ -48,68 +49,78 @@ function useMedicineList(parent: Parent) {
   return { list, error, reload };
 }
 
-export function ParentMedicines({ parent, day }: { parent: Parent; day: Day }) {
-  const meds = useMedicineList(parent);
+export function ParentMedicines({ parent, day, meds }: { parent: Parent; day: Day; meds: ReturnType<typeof useMedicineList> }) {
   const rings = [...day.dose_rings].sort((a, b) => a.scheduled_hhmm.localeCompare(b.scheduled_hhmm));
-  const pendingSuggestions = rings.filter((r) => r.status !== "taken").map((r) => r.label);
 
   return (
-    <section id="medicines" aria-labelledby="medicines-heading" className="space-y-4 scroll-mt-6">
+    <section id="medicines" aria-labelledby="medicines-heading" className="scroll-mt-24">
       <Card>
         <h2 id="medicines-heading" className="font-display text-2xl italic font-normal text-charcoal">
           Medicines
         </h2>
-        {rings.length === 0 ? (
-          <p className="mt-3 text-muted">No medicine reminders are shared yet.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-line">
-            {rings.map((r) => (
-              <li key={r.label + r.scheduled_hhmm} className="flex items-center gap-4 py-2.5">
-                <span className="tnum w-20 shrink-0 text-sm text-muted">{clock12(r.scheduled_hhmm)}</span>
-                <span className="min-w-0 flex-1 text-base text-charcoal">{r.label}</span>
-                <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${DOSE_WORDS[r.status]?.tone ?? ""}`}>
-                  {DOSE_WORDS[r.status]?.text ?? r.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="mt-4 grid gap-x-10 gap-y-6 lg:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-semibold text-charcoal">Today&apos;s doses</h3>
+            {rings.length === 0 ? (
+              <p className="mt-3 text-muted">No medicine reminders are shared yet.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-line">
+                {rings.map((r) => (
+                  <li key={r.label + r.scheduled_hhmm} className="flex items-center gap-4 py-3.5">
+                    <span className="tnum w-20 shrink-0 text-sm text-muted">{clock12(r.scheduled_hhmm)}</span>
+                    <span className="min-w-0 flex-1 text-base text-charcoal">{r.label}</span>
+                    <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${DOSE_WORDS[r.status]?.tone ?? ""}`}>
+                      {DOSE_WORDS[r.status]?.text ?? r.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
-        <div className="mt-6 border-t border-line pt-5">
-          <h3 className="text-sm font-semibold text-charcoal">{parent.elderName}&apos;s saved list</h3>
-          {meds.error ? (
-            <div className="mt-3"><ErrorNote message={meds.error} /></div>
-          ) : !meds.list ? (
-            <div className="mt-3"><Loading label="Loading the medicine list" /></div>
-          ) : (
-            <MedicineList
-              rows={medicineRows(meds.list)}
-              name={parent.elderName}
-              lang={day.caregiver_language}
-              updatedAt={meds.list.updated_at}
-            />
-          )}
+          <div className="max-lg:border-t max-lg:border-line max-lg:pt-5">
+            <h3 className="text-sm font-semibold text-charcoal">{parent.elderName}&apos;s saved list</h3>
+            {meds.error ? (
+              <div className="mt-3"><ErrorNote message={meds.error} /></div>
+            ) : !meds.list ? (
+              <div className="mt-3"><Loading label="Loading the medicine list" /></div>
+            ) : (
+              <MedicineList
+                rows={medicineRows(meds.list)}
+                name={parent.elderName}
+                lang={day.caregiver_language}
+                updatedAt={meds.list.updated_at}
+              />
+            )}
+          </div>
+        </div>
+        <p className="mt-5 border-t border-line pt-4 text-sm text-muted">
+          Reminders are set on {parent.elderName}&apos;s phone and ring there even without internet.
+        </p>
+      </Card>
+    </section>
+  );
+}
+
+export function MedicineActions({ parent, day, wide, onSent }: { parent: Parent; day: Day; wide: boolean; onSent: () => void }) {
+  const pending = [...day.dose_rings]
+    .sort((a, b) => a.scheduled_hhmm.localeCompare(b.scheduled_hhmm))
+    .filter((r) => r.status !== "taken")
+    .map((r) => r.label);
+  return (
+    <div className={`grid gap-5 md:grid-cols-2 ${wide ? "" : "xl:grid-cols-1"}`}>
+      <Card>
+        <SectionTitle>Remind {parent.elderName} now</SectionTitle>
+        <div className="mt-4">
+          <RemindNow parent={parent} suggestions={pending} />
         </div>
       </Card>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <SectionTitle>Remind {parent.elderName} now</SectionTitle>
-          <div className="mt-4">
-            <RemindNow parent={parent} suggestions={pendingSuggestions} />
-          </div>
-        </Card>
-        <Card>
-          <SectionTitle>{addMedWords(day.caregiver_language).title}</SectionTitle>
-          <div className="mt-4">
-            <AddMedicine parent={parent} lang={day.caregiver_language} onSent={() => void meds.reload()} />
-          </div>
-        </Card>
-      </div>
-
-      <p className="text-xs text-muted">
-        Reminders are set on {parent.elderName}&apos;s phone and ring there even without internet.
-      </p>
-    </section>
+      <Card>
+        <SectionTitle>{addMedWords(day.caregiver_language).title}</SectionTitle>
+        <div className="mt-4">
+          <AddMedicine parent={parent} lang={day.caregiver_language} onSent={onSent} />
+        </div>
+      </Card>
+    </div>
   );
 }

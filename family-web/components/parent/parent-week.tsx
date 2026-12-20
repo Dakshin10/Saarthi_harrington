@@ -37,7 +37,7 @@ export function ParentWeek({ parent }: { parent: Parent }) {
   }, [open, letters, parent]);
 
   return (
-    <section id="week" aria-labelledby="week-heading" className="scroll-mt-6">
+    <section id="week" aria-labelledby="week-heading" className="scroll-mt-24">
       <Card>
         <button
           type="button"
@@ -73,7 +73,7 @@ export function ParentWeek({ parent }: { parent: Parent }) {
               <ul className="space-y-4">
                 {letters.map((l) => (
                   <li key={l.day} className="rounded-2xl border border-line bg-ivory p-4">
-                    <p className="text-xs font-medium uppercase tracking-wider text-muted">{longDate(l.day)}</p>
+                    <p className="text-sm font-medium text-muted">{longDate(l.day)}</p>
                     <p className="mt-1.5 font-display text-xl italic font-normal text-charcoal">{l.summary}</p>
                     {l.learned.length > 0 && (
                       <p className="mt-1.5 text-xs text-muted">Learned: {l.learned.join(", ")}</p>

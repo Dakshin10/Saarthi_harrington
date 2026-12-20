@@ -36,7 +36,7 @@ export function PackMaker({ parent, skills, words }: { parent: Parent; skills: S
     <Card>
       <SectionTitle>{words.makerTitle}</SectionTitle>
       <p className="mt-2 text-muted">{words.makerIntro}</p>
-      <form onSubmit={submit} className="mt-4 space-y-4">
+      <form onSubmit={submit} className="mt-4 grid gap-x-8 gap-y-4 lg:grid-cols-2">
         <label className="block text-brown">
           {words.fTitle}
           <input className={FIELD} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} required />
@@ -45,7 +45,7 @@ export function PackMaker({ parent, skills, words }: { parent: Parent; skills: S
           {words.fGoal}
           <textarea className={FIELD} value={goal} onChange={(e) => setGoal(e.target.value)} maxLength={300} rows={2} required />
         </label>
-        <fieldset>
+        <fieldset className="lg:col-start-2 lg:row-span-3 lg:row-start-1">
           <legend className="text-brown">{words.fLessons}</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {skills.map((s) => (
@@ -60,7 +60,7 @@ export function PackMaker({ parent, skills, words }: { parent: Parent; skills: S
           {words.fNever}
           <textarea className={FIELD} value={never} onChange={(e) => setNever(e.target.value)} rows={3} />
         </label>
-        <button type="submit" className="rounded-2xl bg-brown px-5 py-2 text-white hover:opacity-90">
+        <button type="submit" className="justify-self-start rounded-full bg-terracotta px-5 py-2.5 font-medium text-white hover:bg-terracotta-deep">
           {words.makeDraft}
         </button>
       </form>

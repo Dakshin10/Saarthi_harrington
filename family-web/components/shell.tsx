@@ -8,8 +8,9 @@ import { Home, Menu, Network, Settings, X } from "lucide-react";
 import { useFamilyDays } from "@/lib/family-days-context";
 import { NAV, type NavHref } from "@/lib/nav";
 import { useParents } from "@/lib/parents-context";
-import { dayStatus, type Status } from "@/lib/status";
+import { dayStatus, todayDateLabel, type Status } from "@/lib/status";
 import { ChatDock } from "./dock/chat-dock";
+import { Initials } from "./bits";
 import { LandscapeFooter, LeafSprig, SaarthiWordmark } from "./saarthi-art";
 
 export { NAV };
@@ -44,7 +45,7 @@ function Nav({ onPick }: { onPick: () => void }) {
   const homeActive = path === "/";
 
   return (
-    <nav aria-label="Main" className="flex h-full flex-col gap-5">
+    <nav aria-label="Main" className="flex h-full flex-col gap-6">
       <Link href="/" onClick={onPick} className="px-1">
         <SaarthiWordmark size={30} />
       </Link>
@@ -80,11 +81,12 @@ function Nav({ onPick }: { onPick: () => void }) {
                       onPick();
                     }}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm transition ${
+                    className={`flex items-center gap-2.5 rounded-xl px-2 py-2 text-sm transition ${
                       active ? "bg-peach font-medium text-brown" : "text-charcoal hover:bg-peach/60"
                     }`}
                   >
-                    <span className="truncate">{p.elderName}</span>
+                    <Initials name={p.elderName} className={`size-6 text-[10px] ${active ? "bg-card" : ""}`} />
+                    <span className="min-w-0 flex-1 truncate">{p.elderName}</span>
                     {status && (
                       <span
                         className={`size-2 shrink-0 rounded-full ${DOT_CLASS[status]}`}
@@ -129,8 +131,21 @@ function Nav({ onPick }: { onPick: () => void }) {
   );
 }
 
+/** Today's date, filled in after the first render so the server and browser never disagree. */
+function TodayDate() {
+  const [label, setLabel] = useState("");
+  useEffect(() => {
+    const tick = () => setLabel(todayDateLabel(new Date()));
+    tick();
+    const t = setInterval(tick, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return <p className="ml-auto hidden shrink-0 text-sm text-muted lg:block">{label}</p>;
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const onParentPage = usePathname().startsWith("/parent/");
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -139,8 +154,8 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [open]);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[200px_1fr]">
-      <aside className="hidden border-r border-line bg-card px-3 py-6 lg:block">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[236px_minmax(0,1fr)]">
+      <aside className="hidden border-r border-line bg-card px-4 py-6 lg:block">
         <div className="sticky top-6 h-[calc(100dvh-3rem)]">
           <Nav onPick={() => undefined} />
         </div>
@@ -167,11 +182,18 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
 
       <div className="relative flex min-h-[calc(100dvh-56px)] flex-col overflow-x-clip lg:min-h-dvh">
-        <LeafSprig className="pointer-events-none absolute right-0 top-0 z-0 h-24 w-24 opacity-85 sm:h-28 sm:w-28" />
-        <main className="relative z-10 mx-auto w-full max-w-[760px] flex-1 px-4 pb-12 sm:px-6">{children}</main>
-        <LandscapeFooter className="pointer-events-none relative z-0 mt-auto h-28 w-full sm:h-36" />
+        {/* On a wide screen the Ask bar sits in this row, so it never covers the page; on a phone it floats. */}
+        <div className="z-30 flex items-center gap-6 border-line bg-ivory lg:sticky lg:top-0 lg:h-[72px] lg:border-b lg:px-8">
+          <ChatDock />
+          <TodayDate />
+        </div>
+        {/* The parent page opens on its own hills, so it skips the sprig and the footer. */}
+        <div className="relative flex flex-1 flex-col">
+          {!onParentPage && <LeafSprig className="pointer-events-none absolute right-0 top-0 z-0 hidden h-28 w-28 opacity-85 sm:block" />}
+          <main className="relative z-10 w-full flex-1 px-4 pb-24 sm:px-6 lg:px-8 lg:pb-10">{children}</main>
+          {!onParentPage && <LandscapeFooter className="pointer-events-none relative z-0 mt-auto h-28 w-full sm:aspect-[8/1] sm:h-auto" />}
+        </div>
       </div>
-      <ChatDock />
     </div>
   );
 }

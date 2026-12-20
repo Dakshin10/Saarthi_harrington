@@ -53,9 +53,9 @@ function Facts({ parent, words }: { parent: Parent; words: MemoryWords }) {
         facts.length === 0 ? (
           <EmptyNote text={words.empty(parent.elderName)} />
         ) : (
-          <div className="space-y-4">
+          <div className="gap-5 md:columns-2 2xl:columns-3">
             {groupFacts(facts).map((g) => (
-              <Card key={g.kind}>
+              <Card key={g.kind} className="mb-5 break-inside-avoid">
                 <SectionTitle>{words.kinds[g.kind] ?? g.kind}</SectionTitle>
                 <ul className="mt-3 space-y-3">
                   {g.facts.map((f) => <FactRow key={f.id} parent={parent} fact={f} words={words} />)}
@@ -83,10 +83,10 @@ function TraceList({ traces, words, name }: { traces: Trace[]; words: MemoryWord
         )}
       </Card>
       <SectionTitle>{words.latest}</SectionTitle>
-      <ul className="space-y-3">
+      <ul className="grid gap-4 lg:grid-cols-2">
         {traces.map((t) => (
           <li key={t.id}>
-            <Card>
+            <Card className="h-full">
               <p className="font-display text-xl italic font-normal text-charcoal">&ldquo;{t.query}&rdquo;</p>
               <ul className="mt-2 space-y-1 text-charcoal">
                 {t.items.map((it) => (

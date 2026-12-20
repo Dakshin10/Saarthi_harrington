@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   // The site never talks to the Saarthi backend from the browser: /api/* is a same-origin
   // proxy (app/api/[...path]/route.ts), so the backend needs no CORS change.
   poweredByHeader: false,
+  // The dev badge would otherwise cover the sidebar note.
+  devIndicators: { position: "bottom-right" },
   async headers() {
     return [
       {

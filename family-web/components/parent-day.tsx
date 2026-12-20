@@ -1,21 +1,24 @@
 "use client";
 // Consolidated parent page (/parent/[id]):
-// Header -> Today path -> Medicines -> Saarthi noticed -> Everything that happened -> Teach -> This week.
+// Header with the day scene, then two columns on a wide screen (medicines and history beside what
+// Saarthi noticed, the reminder forms and the week), then Teach across the full width.
+// On a phone the same blocks run in one column, ordered by the max-xl:order-* classes.
 import { useEffect, useState } from "react";
 import { ageLine, dayStatus } from "@/lib/status";
 import type { Parent } from "@/lib/types";
 import { useParentDay } from "@/lib/use-parent-day";
 import { Card, ErrorNote, Loading, SectionTitle, StatusBadge } from "./bits";
-import { DayPath } from "./day-path";
+import { DayScene } from "./day-scene";
 import { MedRings } from "./med-rings";
 import { NudgeList } from "./nudges";
 import { ParentHistory } from "./parent/parent-history";
-import { ParentMedicines } from "./parent/parent-medicines";
+import { MedicineActions, ParentMedicines, useMedicineList } from "./parent/parent-medicines";
 import { ParentTeach } from "./parent/parent-teach";
 import { ParentWeek } from "./parent/parent-week";
 
 export function ParentDayView({ parent }: { parent: Parent }) {
   const { day, brief, events, nudges, error, loading } = useParentDay(parent);
+  const meds = useMedicineList(parent);
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -42,13 +45,21 @@ export function ParentDayView({ parent }: { parent: Parent }) {
   }
 
   const line = dayStatus(parent.elderName, day.dose_rings, events, now);
+  // With nothing logged yet the history is one line, so the forms take the wide column instead.
+  const quiet = events.length === 0;
+  const history = <ParentHistory parent={parent} liveEvents={events} />;
+  const actions = (
+    <div className="max-xl:order-3">
+      <MedicineActions parent={parent} day={day} wide={quiet} onSent={() => void meds.reload()} />
+    </div>
+  );
   const age = ageLine(day.members[0]?.age);
 
   return (
-    <div className="space-y-8 pt-6">
-      <Card>
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-          <MedRings rings={day.dose_rings} size={128} />
+    <div className="space-y-5 pt-6">
+      <section className="grid overflow-hidden rounded-3xl border border-line bg-card shadow-[0_6px_16px_rgba(74,36,16,0.05)] xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
+          <MedRings rings={day.dose_rings} size={148} />
           <div className="min-w-0 flex-1">
             <p className="text-sm text-muted">
               <span className="font-display text-3xl italic font-normal text-charcoal">{parent.elderName}</span>
@@ -63,29 +74,36 @@ export function ParentDayView({ parent }: { parent: Parent }) {
             {brief?.learned_week && <p className="mt-1 text-xs text-muted">{brief.learned_week}</p>}
           </div>
         </div>
-      </Card>
+        <DayScene rings={day.dose_rings} events={events} now={now} />
+      </section>
 
-      <Card>
-        <SectionTitle>Today path</SectionTitle>
-        <div className="mt-4">
-          <DayPath rings={day.dose_rings} events={events} now={now} />
+      <div className="flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,1.7fr)_minmax(360px,1fr)]">
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+          <div className="max-xl:order-1">
+            <ParentMedicines parent={parent} day={day} meds={meds} />
+          </div>
+          {quiet ? (
+            actions
+          ) : (
+            // Fills whatever height the right column leaves and scrolls inside.
+            <div className="max-xl:order-4 xl:min-h-[440px] xl:grow xl:basis-0">{history}</div>
+          )}
         </div>
-      </Card>
-
-      <ParentMedicines parent={parent} day={day} />
-
-      <Card>
-        <SectionTitle>Saarthi noticed</SectionTitle>
-        <div className="mt-4">
-          <NudgeList nudges={nudges} />
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+          <Card className="max-xl:order-2">
+            <SectionTitle>Saarthi noticed</SectionTitle>
+            <div className="mt-4">
+              <NudgeList nudges={nudges} />
+            </div>
+          </Card>
+          {quiet ? <div className="max-xl:order-4">{history}</div> : actions}
+          <div className="max-xl:order-5">
+            <ParentWeek parent={parent} />
+          </div>
         </div>
-      </Card>
-
-      <ParentHistory parent={parent} liveEvents={events} />
+      </div>
 
       <ParentTeach parent={parent} />
-
-      <ParentWeek parent={parent} />
     </div>
   );
 }
