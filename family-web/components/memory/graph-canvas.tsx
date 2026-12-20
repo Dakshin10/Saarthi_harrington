@@ -15,6 +15,9 @@ const MUTED = "#75655a";
 const LINE = "#ecc9ad";
 const CLUSTER_RADIUS = 170;
 const LABEL_ROOM = 56;
+/** Below this width the graph is drawn shorter, so a phone is not mostly empty canvas. */
+const NARROW = 500;
+const NARROW_HEIGHT = 360;
 
 const radius = (n: GNode, center: string) => (n.id === center ? 10 : 4 + Math.min(6, Math.sqrt(n.facts.length) * 1.7));
 
@@ -90,6 +93,7 @@ export default function GraphCanvas({
   const wrap = useRef<HTMLDivElement>(null);
   const fg = useRef<ForceGraphMethods<N, L> | undefined>(undefined);
   const [w, setW] = useState(0);
+  const h = w > 0 && w < NARROW ? Math.min(height, NARROW_HEIGHT) : height;
   const font = useMemo(() => getComputedStyle(document.body).fontFamily, []);
   const data = useMemo(
     () => ({
@@ -116,12 +120,12 @@ export default function GraphCanvas({
   }, [data, g.center, w]);
 
   return (
-    <div ref={wrap} className="w-full" style={{ height }}>
+    <div ref={wrap} className="w-full" style={{ height: h }}>
       {w > 0 && (
         <ForceGraph2D<GNode, { rel: string }>
           ref={fg}
           width={w}
-          height={height}
+          height={h}
           graphData={data}
           cooldownTicks={120}
           cooldownTime={4000}

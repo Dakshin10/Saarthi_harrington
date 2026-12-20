@@ -44,8 +44,8 @@ function Settings({ parent }: { parent: Parent }) {
   if (error) return <ErrorNote message={error} />;
   if (!members || !day) return <Loading />;
   return (
-    <div className="space-y-6">
-      <Card>
+    <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+      <Card className="lg:col-span-2">
         <SectionTitle>About you</SectionTitle>
         <div className="mt-4">
           <ProfileForm
@@ -55,7 +55,7 @@ function Settings({ parent }: { parent: Parent }) {
           />
         </div>
       </Card>
-      <Card>
+      <Card className="lg:col-span-2 xl:col-span-1 xl:row-span-2">
         <SectionTitle>Family following {parent.elderName}</SectionTitle>
         <ul className="mt-3 divide-y divide-line">
           {members.map((m) => (
@@ -84,9 +84,6 @@ function Settings({ parent }: { parent: Parent }) {
           Stop following {parent.elderName}
         </button>
       </Card>
-      <p className="text-xs text-muted">
-        Saarthi guides; your parent does every tap. You see summaries only, never messages or screens.
-      </p>
     </div>
   );
 }

@@ -55,31 +55,32 @@ export default function Home() {
   const showAllId = current?.familyId ?? parents[0]?.familyId ?? null;
 
   return (
-    <div className="pt-4">
-      <div className="flex justify-end">
-        <p className="text-xs text-muted">{todayDateLabel(now)}</p>
-      </div>
-
-      <header className="mb-8 mt-2">
+    <div className="pt-6">
+      <p className="text-sm text-muted lg:hidden">{todayDateLabel(now)}</p>
+      <header className="mb-7 mt-1">
         <h1 className="font-display text-4xl italic font-normal text-charcoal sm:text-[42px]">
           {greeting(now)}{me ? `, ${me}` : ""}.
         </h1>
         {parents.length > 0 && summary.text && (
-          <p className={`mt-2 text-sm font-medium ${SUMMARY_TONE[summary.status]}`}>{summary.text}</p>
+          <p className={`mt-2 text-base font-medium ${SUMMARY_TONE[summary.status]}`}>{summary.text}</p>
         )}
       </header>
 
       {parents.length === 0 ? (
         <NeedParent />
       ) : (
-        <>
-          <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.9fr)_minmax(340px,1fr)]">
+          {/* A lone or odd last card takes the full row, so no hole is left beside it. */}
+          <div className="grid gap-5 md:grid-cols-2 md:[&>*:last-child:nth-child(odd)]:col-span-2">
             {parents.map((p) => (
               <ParentCard key={p.familyId} parent={p} dayState={days[p.familyId]} now={now} />
             ))}
           </div>
-          <FamilyTimeline perParent={perParent} now={now} showAllParentId={showAllId} />
-        </>
+          {/* As tall as the cards beside it; a long day scrolls inside. */}
+          <div className="relative xl:min-h-[420px]">
+            <FamilyTimeline perParent={perParent} now={now} showAllParentId={showAllId} />
+          </div>
+        </div>
       )}
     </div>
   );

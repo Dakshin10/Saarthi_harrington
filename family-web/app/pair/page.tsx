@@ -82,12 +82,12 @@ function Pair() {
             pattern="\d{6}"
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className="tnum rounded-2xl border border-line bg-ivory px-3 py-2 text-2xl tracking-[0.3em] text-charcoal"
+            className="tnum w-full min-w-0 rounded-2xl border border-line bg-ivory px-3 py-2 text-2xl tracking-[0.3em] text-charcoal"
           />
         </label>
         <label className="grid gap-1 text-sm text-muted">
           Your name
-          <input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kavya" className="rounded-2xl border border-line bg-ivory px-3 py-2 text-base text-charcoal" />
+          <input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kavya" className="w-full min-w-0 rounded-2xl border border-line bg-ivory px-3 py-2 text-base text-charcoal" />
         </label>
         <button disabled={busy || code.length !== 6} className="rounded-full bg-terracotta px-6 py-3 font-medium text-white hover:bg-terracotta-deep disabled:opacity-50">
           Link
@@ -111,10 +111,12 @@ export default function PairPage() {
   return (
     <>
       <PageTitle title="Link a parent" sub="Follow your parent's day: medicines, scam alerts and lessons." />
-      <Suspense>
-        <Pair />
-      </Suspense>
-      <CurrentSetup />
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(340px,1fr)] xl:[&>*:only-child]:col-span-2">
+        <Suspense>
+          <Pair />
+        </Suspense>
+        <CurrentSetup />
+      </div>
     </>
   );
 }

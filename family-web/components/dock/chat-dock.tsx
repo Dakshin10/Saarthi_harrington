@@ -121,7 +121,7 @@ function Panel({ current, lang }: { current: Parent; lang: string | null }) {
       onChange={(v) => { setText(v); setOpen(true); }} onFocus={() => setOpen(true)} onSubmit={() => void send()} />
   );
 
-  if (!open) return <div className="fixed bottom-5 left-1/2 z-30 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 lg:left-[calc(50%+100px)]">{bar(true)}</div>;
+  if (!open) return <div className="fixed bottom-5 left-1/2 z-30 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 lg:static lg:w-full lg:max-w-[640px] lg:translate-x-0">{bar(true)}</div>;
   return (
     <aside aria-label={words.title} className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-line bg-card shadow-[-16px_0_48px_-24px_rgba(74,36,16,.25)] sm:w-[420px]">
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">

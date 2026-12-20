@@ -21,7 +21,6 @@ export function NudgeItem({ nudge }: { nudge: Nudge }) {
     <li className={`rounded-2xl border px-4 py-3 ${tone}`}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-base">
-          <span className="mr-2 font-semibold text-charcoal">Saarthi noticed</span>
           {nudge.text}
         </p>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="shrink-0 rounded-full px-3 py-1 text-sm text-charcoal underline decoration-sage/50 underline-offset-4 hover:bg-peach">

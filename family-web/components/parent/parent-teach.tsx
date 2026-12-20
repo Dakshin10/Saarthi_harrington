@@ -67,8 +67,8 @@ export function ParentTeach({ parent }: { parent: Parent }) {
   const title = (id: string) => skills?.find((s) => s.id === id)?.title ?? id;
 
   return (
-    <section id="teach" aria-labelledby="teach-heading" className="space-y-4 scroll-mt-6">
-      <h2 id="teach-heading" className="font-display text-2xl italic font-normal text-charcoal">
+    <section id="teach" aria-labelledby="teach-heading" className="space-y-4 pt-4 scroll-mt-20">
+      <h2 id="teach-heading" className="font-display text-3xl italic font-normal text-charcoal">
         Teach {parent.elderName}
       </h2>
 
@@ -77,13 +77,13 @@ export function ParentTeach({ parent }: { parent: Parent }) {
 
       {skills && (
         <>
-          <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Card>
               <SectionTitle>Send a lesson</SectionTitle>
               <p className="mt-1 text-sm text-muted">
                 Saarthi asks first. Nothing starts unless {parent.elderName} says yes, and every tap is theirs.
               </p>
-              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                 {skills.map((s) => (
                   <li key={s.id}>
                     <button
@@ -122,7 +122,11 @@ export function ParentTeach({ parent }: { parent: Parent }) {
             <SectionTitle>{words.title}</SectionTitle>
             <p className="text-sm text-muted">{words.intro(parent.elderName)}</p>
             {packs && packs.length === 0 && <p className="text-sm text-muted">{words.empty}</p>}
-            {packs?.map((p) => <PackRow key={p.name} parent={parent} pack={p} lang={lang} words={words} />)}
+            {packs && packs.length > 0 && (
+              <div className="grid items-start gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+                {packs.map((p) => <PackRow key={p.name} parent={parent} pack={p} lang={lang} words={words} />)}
+              </div>
+            )}
             <PackMaker parent={parent} skills={skills} words={words} />
           </div>
         </>

@@ -77,8 +77,8 @@ export function Bar({ value, busy, floating, label, words, onChange, onFocus, on
   return (
     <form
       onSubmit={submit}
-      className={`flex items-center gap-2 rounded-full border border-line bg-card py-1.5 pl-4 pr-1.5 focus-within:border-terracotta ${
-        floating ? "shadow-[0_10px_28px_-12px_rgba(74,36,16,.22)]" : ""
+      className={`flex items-center gap-2 rounded-full border border-line bg-card py-1.5 pl-4 pr-1.5 focus-within:border-terracotta focus-within:ring-2 focus-within:ring-terracotta ${
+        floating ? "shadow-[0_10px_28px_-12px_rgba(74,36,16,.22)] lg:shadow-none" : ""
       }`}
     >
       <Sparkles className="size-4 shrink-0 text-terracotta" aria-hidden />
@@ -90,7 +90,7 @@ export function Bar({ value, busy, floating, label, words, onChange, onFocus, on
         autoFocus={!floating}
         placeholder={label}
         aria-label={label}
-        className="h-9 min-w-0 flex-1 bg-transparent text-sm text-charcoal outline-none placeholder:text-muted"
+        className="h-9 min-w-0 flex-1 bg-transparent text-sm text-charcoal outline-none! placeholder:text-muted"
       />
       <button
         type="submit"

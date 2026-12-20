@@ -49,13 +49,13 @@ export function AddMedicine({ parent, lang, onSent }: { parent: Parent; lang: st
         void send();
       }}
     >
-      <p className="text-muted">{w.intro(parent.elderName)}</p>
-      <label className="flex flex-col gap-1 text-brown">
+      <p className="text-sm text-muted">{w.intro(parent.elderName)}</p>
+      <label className="flex flex-col gap-1 text-sm text-brown">
         {w.name}
         <input value={label} maxLength={LABEL_MAX} onChange={(e) => setLabel(e.target.value)} placeholder={w.namePlaceholder} className={field} />
       </label>
       <fieldset className="space-y-2">
-        <legend className="text-brown">{w.times}</legend>
+        <legend className="text-sm text-brown">{w.times}</legend>
         {times.map((t, i) => (
           <div key={i} className="flex items-center gap-2">
             <input type="time" value={t} onChange={(e) => setTime(i, e.target.value)} aria-label={`${w.times} ${i + 1}`} className={field} />
@@ -72,7 +72,7 @@ export function AddMedicine({ parent, lang, onSent }: { parent: Parent; lang: st
           </button>
         )}
       </fieldset>
-      <label className="flex flex-col gap-1 text-brown">
+      <label className="flex flex-col gap-1 text-sm text-brown">
         {w.purpose}
         <select value={purpose} onChange={(e) => setPurpose(e.target.value)} className={field}>
           {Object.entries(w.purposes).map(([k, v]) => (

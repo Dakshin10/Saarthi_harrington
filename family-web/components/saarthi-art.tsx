@@ -45,7 +45,7 @@ export function SaarthiWordmark({ size = 32 }: { size?: number }) {
       <SaarthiFlower size={size} />
       <span className="inline-flex items-baseline gap-1.5">
         <span className="font-display text-2xl font-bold leading-none text-brown">Saarthi</span>
-        <span className="text-xs text-muted">for family</span>
+        <span className="whitespace-nowrap text-xs text-muted">for family</span>
       </span>
     </span>
   );

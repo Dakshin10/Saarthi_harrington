@@ -41,7 +41,7 @@ export function ErrorNote({ message }: { message: string }) {
 
 export function NeedParent() {
   return (
-    <Card>
+    <Card className="max-w-2xl">
       <p className="text-lg">No parent is linked in this browser yet.</p>
       <p className="mt-2 text-muted">
         On your parent&apos;s phone, open Saarthi, then Settings, then Connect family, and show the pairing code.

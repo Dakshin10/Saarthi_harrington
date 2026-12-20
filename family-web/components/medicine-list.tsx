@@ -31,16 +31,16 @@ export function MedicineList({
     <>
       <ul className="mt-3 divide-y divide-line">
         {rows.map((r) => (
-          <li key={r.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:gap-4">
+          <li key={r.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
             <div className="min-w-0 flex-1">
-              <p className="text-lg font-medium text-brown">{r.label}</p>
-              <p className="text-muted">
+              <p className="text-base font-medium text-brown">{r.label}</p>
+              <p className="text-sm text-muted">
                 {r.times.map(clock12).join(", ") || "No time set"}
                 {r.purpose && ` · ${purposes[r.purpose] ?? r.purpose}`}
                 {` · Added by ${r.addedBy === "family" ? "family" : name}`}
               </p>
             </div>
-            <span className={`self-start rounded-full px-3 py-1 text-sm font-medium sm:self-center ${STATE[r.state].tone}`}>
+            <span className={`self-start rounded-full px-3 py-0.5 text-xs font-medium sm:self-center ${STATE[r.state].tone}`}>
               {STATE[r.state].text}
             </span>
           </li>

@@ -51,8 +51,8 @@ export function ParentHistory({ parent, liveEvents }: { parent: Parent; liveEven
   };
 
   return (
-    <section id="history" aria-labelledby="history-heading" className="scroll-mt-6">
-      <Card>
+    <section id="history" aria-labelledby="history-heading" className="scroll-mt-24 xl:h-full">
+      <Card className="xl:flex xl:h-full xl:flex-col">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="history-heading" className="font-display text-2xl italic font-normal text-charcoal">
             Everything that happened
@@ -87,10 +87,10 @@ export function ParentHistory({ parent, liveEvents }: { parent: Parent; liveEven
           <p className="mt-4 text-sm text-muted">{words.empty(parent.elderName)}</p>
         )}
 
-        <div className="mt-4 space-y-5">
+        <div className="mt-4 space-y-5 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-2" tabIndex={0} role="region" aria-labelledby="history-heading">
           {days.map((d) => (
             <div key={d.day}>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+              <h3 className="text-sm font-semibold text-charcoal">
                 {dateOf(d.events[0].ts)}
               </h3>
               <ul className="mt-2 divide-y divide-line">
@@ -113,7 +113,7 @@ export function ParentHistory({ parent, liveEvents }: { parent: Parent; liveEven
             <button
               type="button"
               onClick={older}
-              className="mt-5 rounded-full border border-line bg-card px-5 py-2 text-sm text-charcoal hover:bg-peach"
+              className="mt-5 self-start rounded-full border border-line bg-card px-5 py-2 text-sm text-charcoal hover:bg-peach"
             >
               {words.older}
             </button>
