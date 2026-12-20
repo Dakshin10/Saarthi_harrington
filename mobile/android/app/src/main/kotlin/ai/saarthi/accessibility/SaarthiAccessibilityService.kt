@@ -30,6 +30,7 @@ import ai.saarthi.perception.PerceptionDiagnostics
 import ai.saarthi.perception.PerceptionResolution
 import ai.saarthi.perception.PerceptionStageTimings
 import ai.saarthi.perception.PixelFrame
+import ai.saarthi.perception.ScreenGrounder
 import ai.saarthi.perception.StaleReason
 import ai.saarthi.perception.VisualStateGate
 import ai.saarthi.settings.NativeSettings
@@ -403,10 +404,18 @@ class SaarthiAccessibilityService : AccessibilityService() {
             // Scam Shield S5: allowlisted message notifications; dropped unread without consent.
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
         info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+        // Keep the input-method flag only when this build's accessibility XML asked for it (the
+        // action flavor's config does; the guide config does not, so guide flags are unchanged).
+        val xmlImeFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            info.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+        } else {
+            0
+        }
         info.flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
             AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
             AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
-            AccessibilityServiceInfo.FLAG_REQUEST_ENHANCED_WEB_ACCESSIBILITY
+            AccessibilityServiceInfo.FLAG_REQUEST_ENHANCED_WEB_ACCESSIBILITY or
+            xmlImeFlag
         info.notificationTimeout = 16
         serviceInfo = info
         snapshotSource = AndroidSnapshotSource(this)
@@ -419,6 +428,81 @@ class SaarthiAccessibilityService : AccessibilityService() {
             language = { language },
         )
         tryRestoreInterruptedSession()
+        modeHooks.onServiceConnected(modeHost)
+    }
+
+    /** Optional flavor extension (no-op in the guide flavor). See ai.saarthi.mode.ModeHooks. */
+    private val modeHooks: ai.saarthi.mode.ModeHooks = ai.saarthi.mode.ModeHooksProvider.instance
+
+    private val modeHost = object : ai.saarthi.mode.ModeHost {
+        override val service: AccessibilityService get() = this@SaarthiAccessibilityService
+        override val language: String get() = this@SaarthiAccessibilityService.language
+        override fun speak(text: String, language: String) {
+            if (::ttsSpeaker.isInitialized && text.isNotBlank()) {
+                ttsSpeaker.speak(text, GuidedStrings.localeFor(language))
+            }
+        }
+        override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
+        override fun groundOnScreen(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) =
+            groundForMode(request, onPoint)
+        override fun startGuidedReplay(stepsJson: String, language: String, completionText: String) {
+            startGuidance(stepsJson = stepsJson, language = language, completionText = completionText)
+        }
+    }
+
+    /** Lets a flavor supply the service's input connection (Android 13+); the guide flavor keeps the default. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreateInputMethod(): android.accessibilityservice.InputMethod =
+        (modeHooks.createInputMethod() as? android.accessibilityservice.InputMethod) ?: super.onCreateInputMethod()
+
+    /**
+     * Read-only redacted capture of the current app screen, built like the guide's own snapshot
+     * (same node walk, Redactor and sensitive-screen check). Element bounds are normalized to the
+     * physical screen. Null when no app window can be read.
+     */
+    private fun captureRedactedScreen(): ai.saarthi.mode.CapturedScreen? {
+        val roots = activeAppRoots()
+        val root = roots.firstOrNull() ?: return null
+        val (physW, physH) = AndroidSnapshotSource.readPhysicalScreenSize(this)
+        val screenW = physW.toFloat().coerceAtLeast(1f)
+        val screenH = physH.toFloat().coerceAtLeast(1f)
+        if (cachedSafeTopPx < 0f || cachedNavHeightPx < 0f) refreshCachedInsets()
+        val rawNodes = mutableListOf<ScreenNormalizer.RawNode>()
+        val rects = mutableListOf<RectF>()
+        val pkg = root.packageName?.toString() ?: return null
+        // All of the app's windows: a small suggestion popup is a window of its own, and reading only
+        // the top one would hide the page under it. Android leaves out windows that cannot be touched.
+        for (window in roots.filter { it.packageName?.toString() == pkg }) {
+            collectNodes(
+                node = window,
+                screenW = screenW,
+                screenH = screenH,
+                safeTop = cachedSafeTopPx.coerceAtLeast(0f),
+                safeBottom = screenH - cachedNavHeightPx.coerceAtLeast(0f),
+                clickableAncestorRect = null,
+                clickableAncestorId = null,
+                outNodes = rawNodes,
+                outRects = rects,
+                offscreenNodes = mutableListOf(),
+                offscreenRects = mutableListOf(),
+            )
+        }
+        val local = SensitiveScreenDetector.evaluate(pkg, rawNodes)
+        val redacted = ScreenNormalizer.normalizeAndRedact(
+            snapshotId = "act_${SystemClock.uptimeMillis()}",
+            packageName = pkg,
+            windowClass = root.className?.toString(),
+            rawNodes = rawNodes,
+            imeVisible = detectKeyboardBounds().first,
+        ) ?: return null
+        return ai.saarthi.mode.CapturedScreen(
+            snapshot = redacted,
+            screenWidth = physW,
+            screenHeight = physH,
+            sensitive = local.isSensitive || redacted.isSensitive,
+            sensitiveReason = local.reason,
+            capturedAtMs = SystemClock.uptimeMillis(),
+        )
     }
 
     /** Scam Shield: always on, independent of guidance sessions. */
@@ -482,6 +566,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        modeHooks.onServiceDestroyed()
         scamShieldHost?.shutdown()
         scamShieldHost = null
         teardownCompletely()
@@ -1665,7 +1750,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         if (!sessionActive) return
         event ?: return
         val pkg = event.packageName?.toString().orEmpty()
-        if (pkg == packageName || pkg == "ai.saarthi") return
+        if (pkg == packageName || ai.saarthi.OwnPackage.isOwn(pkg)) return
 
         if (isV2Active) {
             handleV2Event(event)
@@ -2189,14 +2274,14 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val appWindows = windows
             .filter {
                 it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
-                    it.root?.packageName?.toString() != "ai.saarthi"
+                    !ai.saarthi.OwnPackage.isOwn(it.root?.packageName?.toString())
             }
             .sortedByDescending { it.layer }
         for (w in appWindows) {
             w.root?.let { roots.add(it) }
         }
         val active = rootInActiveWindow
-        if (active != null && active.packageName?.toString() != "ai.saarthi" && roots.none { it == active }) {
+        if (active != null && !ai.saarthi.OwnPackage.isOwn(active.packageName?.toString()) && roots.none { it == active }) {
             roots.add(active)
         }
         return roots
@@ -2259,7 +2344,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 autoLaunchPackage = null
                 autoLaunchGraceUntilMs = 0L
                 mainHandler.removeCallbacks(autoLaunchGraceRunnable)
-            } else if ((pkg.isEmpty() || pkg == "ai.saarthi") && System.currentTimeMillis() < autoLaunchGraceUntilMs) {
+            } else if ((pkg.isEmpty() || ai.saarthi.OwnPackage.isOwn(pkg)) && System.currentTimeMillis() < autoLaunchGraceUntilMs) {
                 showImmediateStepCard(idx)
                 return
             } else if (System.currentTimeMillis() >= autoLaunchGraceUntilMs) {
@@ -4013,17 +4098,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val consent = NativeSettings.cloudVisionConsent(this)
         if (!consent.granted || !consent.serverEnabled) return null
         val engine = ocrEngine.takeIf { it.verifiedForRedaction }
-        val screenPolicy = ScreenRiskClassifier.classify(
-            ScreenRiskClassifier.Evidence(
-                observation = frame.observation,
-                nodes = rawNodesOf(snap),
-                ocr = ocr,
-                ocrEngineVerified = engine != null,
-                financialPackages = SafetyConfigCache.sensitivePackages,
-                // "pin" is handled by SensitiveTerms (it skips "PIN code" address fields).
-                extraSensitiveKeywords = SafetyConfigCache.sensitiveKeywords - "pin",
-            ),
-        )
+        val screenPolicy = classifyForCloud(frame, snap, ocr, engine != null)
         count("visual_policy:${screenPolicy.decision.name.lowercase()}")
         val liveScreen = { liveScreenFor(frame.observation) }
         val client = backendClient ?: return null
@@ -4105,6 +4180,128 @@ class SaarthiAccessibilityService : AccessibilityService() {
             // The device's own checked state for the control Gemini points at (state conflicts fail safe).
             deviceChecked = { c -> c.a11yNodeId?.let { id -> redacted.elements.firstOrNull { it.id == id }?.checked } },
             onStateDecision = onStateDecision,
+        )
+    }
+
+    /**
+     * One described control for the optional flavor ([ai.saarthi.mode.ModeHost.groundOnScreen]). Captured
+     * without Saarthi's overlays; every gate of the guide's cloud stage applies. Any problem gives null.
+     */
+    private fun groundForMode(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) {
+        val consent = NativeSettings.cloudVisionConsent(this)
+        val snap = snapshotSource?.capture(lastWindowStateClass, now())
+        val redacted = snap?.let(::redactForBackend)
+        val allowed = consent.granted && consent.serverEnabled && redacted?.isSensitive == false
+        if (!allowed || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            count("action_ground:unavailable")
+            onPoint(null)
+            return
+        }
+        val obs = observationFor(snap, overlayInFrame = false)
+        captureCleanScreen(
+            appWindowIdFor(snap),
+            object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    val bmp = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                    buffer.close()
+                    if (bmp == null) {
+                        onPoint(null)
+                        return
+                    }
+                    serviceScope.launch(Dispatchers.Default) {
+                        val point = runCatching { groundInFrame(request, snap, redacted, frameOf(bmp, obs)) }
+                            .onFailure { count("action_ground:error") }
+                            .getOrNull()
+                        withContext(Dispatchers.Main) { onPoint(point) }
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    count("action_ground:screenshot_failed")
+                    onPoint(null)
+                }
+            },
+            onTransparentNs = {},
+            onDropped = { reason ->
+                count("action_ground:$reason")
+                onPoint(null)
+            },
+        )
+    }
+
+    private fun frameOf(bmp: Bitmap, obs: ObservationId): PixelFrame {
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        return PixelFrame(bmp.width, bmp.height, px, obs).also { bmp.recycle() }
+    }
+
+    private var modeGroundSession: String? = null
+    private var modeGroundCalls = 0
+
+    /** Worker thread. */
+    private fun groundInFrame(
+        request: ai.saarthi.mode.GroundRequest,
+        snap: ScreenSnapshot,
+        redacted: RedactedSnapshot,
+        frame: PixelFrame,
+    ): Pair<Float, Float>? {
+        if (modeGroundSession != request.sessionId) {
+            modeGroundSession = request.sessionId
+            modeGroundCalls = 0
+        }
+        val client = BackendClient(request.backendUrl, TokenStore()).apply { setDeviceJwt(request.deviceJwt) }
+        val grounder = ScreenGrounder(
+            pipeline = visualPipeline,
+            ocrEngine = { ocrEngine },
+            classify = { f, ocr, verified -> classifyForCloud(f, snap, ocr, verified) },
+            gate = { policy -> cloudGateInputs(policy, modeGroundCalls) },
+            consentStillGranted = { NativeSettings.cloudVisionConsent(this).granted },
+            liveScreen = ::liveScreenFor,
+            count = ::count,
+        )
+        return grounder.ground(
+            ScreenGrounder.Request(
+                description = request.description,
+                goal = request.goal,
+                language = request.language,
+                taskKey = "a${request.sessionId.takeLast(12).filter { it.isLetterOrDigit() }}",
+                expectedScripts = OcrScriptRouter.scriptsForLanguage(request.language),
+                nowMs = now(),
+            ),
+            frame,
+            AccessibilityCandidates.fromSnapshot(redacted, frame.observation),
+        ) { payload ->
+            modeGroundCalls++
+            VisionGroundHttpTransport(client, request.sessionId).ground(payload)
+        }
+    }
+
+    private fun classifyForCloud(frame: PixelFrame, snap: ScreenSnapshot, ocr: OcrResult.Success?, verified: Boolean) =
+        ScreenRiskClassifier.classify(
+            ScreenRiskClassifier.Evidence(
+                observation = frame.observation,
+                nodes = rawNodesOf(snap),
+                ocr = ocr,
+                ocrEngineVerified = verified,
+                financialPackages = SafetyConfigCache.sensitivePackages,
+                // "pin" is handled by SensitiveTerms (it skips "PIN code" address fields).
+                extraSensitiveKeywords = SafetyConfigCache.sensitiveKeywords - "pin",
+            ),
+        )
+
+    private fun cloudGateInputs(policy: ScreenRiskClassifier.Result, escalations: Int): CloudVisionGate.Inputs {
+        val consent = NativeSettings.cloudVisionConsent(this)
+        return CloudVisionGate.Inputs(
+            consentGranted = consent.granted,
+            consentDisclosureVersion = consent.disclosureVersion,
+            serverCloudEnabled = consent.serverEnabled,
+            sdkInt = Build.VERSION.SDK_INT,
+            sensitiveScreen = false,
+            secureWindow = false,
+            networkAvailable = true,
+            taskEscalations = escalations,
+            screenPolicy = policy,
         )
     }
 
@@ -4226,7 +4423,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         return when {
             "imagebutton" in c -> "image_button"
             "button" in c -> "button"
-            "edittext" in c -> "edit_text"
+            "edittext" in c || "autocompletetextview" in c -> "edit_text"
             "radiobutton" in c -> "radio"
             "checkbox" in c -> "checkbox"
             "switch" in c -> "switch"

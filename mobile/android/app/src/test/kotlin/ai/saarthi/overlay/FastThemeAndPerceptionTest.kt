@@ -22,15 +22,15 @@ class FastThemeAndPerceptionTest {
     @Test
     fun themeTokensMatchFlutterSaarthiColors() {
         // Values come from mobile/design_tokens.json (u2); Flutter SaarthiColors aliases hold the same values.
-        assertEquals(0xFFFDF6EE.toInt(), SaarthiOverlayTheme.CREAM_BG)
-        assertEquals(0xFFFFFDFA.toInt(), SaarthiOverlayTheme.CARD_WARM)
-        assertEquals(0xFFFBEADB.toInt(), SaarthiOverlayTheme.PEACH_SOFT)
-        assertEquals(0xFFF0DFCF.toInt(), SaarthiOverlayTheme.PEACH_BORDER)
-        assertEquals(0xFFB3562B.toInt(), SaarthiOverlayTheme.TERRACOTTA)
-        assertEquals(0xFF9A4A1C.toInt(), SaarthiOverlayTheme.AMBER_GLOW)
-        assertEquals(0xFFF2A93B.toInt(), SaarthiOverlayTheme.HIGHLIGHT_GOLD)
-        assertEquals(0xFF4A2410.toInt(), SaarthiOverlayTheme.INK_DARK)
-        assertEquals(0xFF6B4A36.toInt(), SaarthiOverlayTheme.INK_MUTED)
+        assertEquals(0xFFFAF1EB.toInt(), SaarthiOverlayTheme.CREAM_BG)
+        assertEquals(0xFFFFFAF6.toInt(), SaarthiOverlayTheme.CARD_WARM)
+        assertEquals(0xFFFBE8DC.toInt(), SaarthiOverlayTheme.PEACH_SOFT)
+        assertEquals(0xFFF2DFD4.toInt(), SaarthiOverlayTheme.PEACH_BORDER)
+        assertEquals(0xFFB04E26.toInt(), SaarthiOverlayTheme.TERRACOTTA)
+        assertEquals(0xFF96441C.toInt(), SaarthiOverlayTheme.AMBER_GLOW)
+        assertEquals(0xFFF2A356.toInt(), SaarthiOverlayTheme.HIGHLIGHT_GOLD)
+        assertEquals(0xFF4A1B10.toInt(), SaarthiOverlayTheme.INK_DARK)
+        assertEquals(0xFF6B473B.toInt(), SaarthiOverlayTheme.INK_MUTED)
     }
 
     @Test

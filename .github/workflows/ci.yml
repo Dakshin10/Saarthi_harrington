@@ -81,6 +81,9 @@ jobs:
       - name: Run check_guide_only.sh
         run: bash scripts/check_guide_only.sh
 
+      - name: Run check_action_isolation.sh
+        run: bash scripts/check_action_isolation.sh
+
   family-web:
     name: Family website (lint, types, tests, build)
     runs-on: ubuntu-latest
@@ -121,13 +124,13 @@ jobs:
         working-directory: mobile/android
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --console=plain
+          ./gradlew :app:testGuideDebugUnitTest :app:testActionDebugUnitTest --console=plain
       - name: Verify no Teach Mode / crawler in release
         working-directory: mobile/android
         run: ./gradlew :app:verifyNoTeachModeInRelease --console=plain
       - name: Android lint (no errors allowed)
         working-directory: mobile/android
-        run: ./gradlew :app:lintDebug --console=plain
+        run: ./gradlew :app:lintGuideDebug :app:lintActionDebug --console=plain
 
   flutter:
     name: Flutter — analyze + test

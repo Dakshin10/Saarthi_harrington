@@ -22,6 +22,9 @@ object PersonResolver {
 
     private val WHATSAPP = Regex("""whats\s?app|watsapp|வாட்ஸ்\s?அப்|வாட்ஸ்அப்|व्हाट्सएप|वॉट्सऐप|ವಾಟ್ಸ್?\s?ಆ?ಪ್|ವಾಟ್ಸಾಪ್|వాట్సాప్|వాట్సప్|വാട്സ്\s?ആപ്പ്|വാട്സ്ആപ്പ്|വാട്സാപ്പ്""")
 
+    /** A video call is a WhatsApp call: the phone's own dialer only makes voice calls. */
+    private val VIDEO = Regex("""\bvideo\b""")
+
     /**
      * Case endings that may follow a name or relation word: -ukku, -kku, -ko, -ai, -kitta, -ji;
      * Kannada -ige/-nige/-ge/-kke, Telugu -ki/-ku, Malayalam -e/-ine/-nu/-ye/-ode.
@@ -43,8 +46,10 @@ object PersonResolver {
     fun resolve(utterance: String, people: List<Person>): Resolution? {
         if (!isCallRequest(utterance)) return null
         val tokens = tokens(utterance)
-        val whatsapp = WHATSAPP.containsMatchIn(utterance.lowercase())
+        val lower = utterance.lowercase()
+        val whatsapp = WHATSAPP.containsMatchIn(lower) || VIDEO.containsMatchIn(lower)
         val matched = people.filter { p -> p.aliases.any { matches(tokens, it.normalized) } }
+            .ifEmpty { people.filter { p -> nameWords(p.name).any { word -> tokens.any { tokenMatches(it, word) } } } }
         return when {
             matched.isEmpty() -> null
             matched.size > 1 -> Resolution.Ambiguous(matched[0], matched[1], whatsapp)
@@ -56,6 +61,9 @@ object PersonResolver {
             }
         }
     }
+
+    /** "Nihil" is enough for the saved "Nihil Mukkesh". */
+    private fun nameWords(name: String) = tokens(name).filter { it.length >= MIN_PREFIX }
 
     private fun tokens(utterance: String) =
         MemoryNormalizer.normalize(utterance).split(' ').filter { it.isNotEmpty() }

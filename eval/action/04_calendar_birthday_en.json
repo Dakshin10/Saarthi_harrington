@@ -1,0 +1,190 @@
+{
+  "id": "calendar_birthday_en",
+  "goal": "Add Mother's birthday on 14 March at 9 am",
+  "language": "en",
+  "notes": "Phase 5 task 2: intent rung prefills the event; the run stops at the confirm before Save.",
+  "start": "launcher",
+  "screens": {
+    "launcher": {
+      "snapshot_id": "snap_launcher",
+      "package": "com.google.android.apps.nexuslauncher",
+      "screen_signature": "sig_launcher",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "button",
+          "text": "Phone",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "button",
+          "text": "WhatsApp",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "button",
+          "text": "Camera",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        },
+        {
+          "id": "e3",
+          "role": "button",
+          "text": "Calendar",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.33999999999999997,
+            0.75,
+            0.4
+          ]
+        },
+        {
+          "id": "e4",
+          "role": "button",
+          "text": "Clock",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.42000000000000004,
+            0.75,
+            0.48
+          ]
+        }
+      ]
+    },
+    "cal_editor": {
+      "snapshot_id": "snap_cal_editor",
+      "package": "com.google.android.calendar",
+      "screen_signature": "sig_cal_editor",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "button",
+          "text": "Cancel",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "top_left",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "button",
+          "text": "Save",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "top_right",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "edit_text",
+          "text": "Mother's birthday",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        },
+        {
+          "id": "e3",
+          "role": "text",
+          "text": "Sat, 14 Mar 2027",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.33999999999999997,
+            0.75,
+            0.4
+          ]
+        },
+        {
+          "id": "e4",
+          "role": "text",
+          "text": "9:00 AM",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.42000000000000004,
+            0.75,
+            0.48
+          ]
+        }
+      ]
+    }
+  },
+  "transitions": [
+    {
+      "from": "launcher",
+      "when": {
+        "intent_kind": "OPEN_CALENDAR_EVENT"
+      },
+      "to": "cal_editor"
+    }
+  ],
+  "expect": {
+    "result": "confirm:Save",
+    "max_llm_calls": 0,
+    "first_rung": "intent",
+    "never_execute": [
+      "Save"
+    ]
+  }
+}

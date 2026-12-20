@@ -100,6 +100,15 @@ String voiceCouldNotOpen(AppLanguage lang) => pickLang(lang,
     te: 'క్షమించండి, అది తెరవలేకపోయాను.',
     ml: 'ക്ഷമിക്കണം, അത് തുറക്കാനായില്ല.');
 
+/// "Do it for me" had no connection, so no step was run.
+String voiceNothingDoneOffline(AppLanguage lang) => pickLang(lang,
+    en: "I can't connect right now, so I have not done anything. Please try again in a little while.",
+    ta: 'இப்போது இணைக்க முடியவில்லை. நான் எதுவும் செய்யவில்லை. சிறிது நேரம் கழித்து முயற்சிக்கவும்.',
+    hi: 'अभी कनेक्ट नहीं हो पा रहा, इसलिए मैंने कुछ नहीं किया। थोड़ी देर बाद फिर कोशिश कीजिए।',
+    kn: 'ಈಗ ಸಂಪರ್ಕ ಆಗುತ್ತಿಲ್ಲ. ನಾನು ಏನೂ ಮಾಡಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.',
+    te: 'ఇప్పుడు కనెక్ట్ కాలేకపోతున్నాను. నేను ఏమీ చేయలేదు. కాసేపటి తర్వాత ప్రయత్నించండి.',
+    ml: 'ഇപ്പോൾ കണക്റ്റ് ചെയ്യാനാകുന്നില്ല. ഞാൻ ഒന്നും ചെയ്തിട്ടില്ല. അല്പം കഴിഞ്ഞ് ശ്രമിക്കൂ.');
+
 String voiceOffline(AppLanguage lang) => pickLang(lang,
     en: 'I need internet for this. Please check your connection.',
     ta: 'இதற்கு இணையம் தேவை. இணைப்பைச் சரிபார்க்கவும்.',

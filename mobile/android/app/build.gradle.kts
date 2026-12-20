@@ -15,6 +15,10 @@ val saarthiOcrModelBaseUrl = (project.findProperty("saarthi.ocrModelBaseUrl") as
 // Selective Cloud Vision: comma list of accepted on-device redaction engine tokens
 // (`<engine_id>@<engine_version>#<model_sha256>`). Empty (the default) = no engine accepted, so no
 // screenshot leaves the phone. Set only for acceptance-test builds once the privacy tests pass.
+// The on-device text blurrer that passed the privacy qualification on the S24 FE (VISUAL_GROUNDING.md 9.5).
+// Debug builds accept exactly this engine and these model files. Release builds accept none by default.
+val qualifiedRedactionEngine =
+    "ppocrv5-ncnn-mobile@paddle3.0.0-v5-fp16#f9c868c8c481f076d6e39a3cd4537ea606e6f0168932d015b13dadfd3b9031a1"
 val saarthiRedactionEnginesAccepted = (project.findProperty("saarthi.redactionEnginesAccepted") as String?)?.trim().orEmpty()
 // Financial apps: "app" = whole-app deny-list, "shadow" (default) = deny-list plus counters of what the
 // screen-level classifier would decide, "screen" = per-screen classification, failing closed (D17).
@@ -94,6 +98,27 @@ android {
     }
     buildFeatures {
         buildConfig = true
+        // IDeviceControl.aidl (optional Shizuku executor) lives only in src/action/aidl.
+        aidl = true
+    }
+    // Action mode (docs/ACTION_MODE_PLAN.md 1.5): "guide" is the Gradle default and the Play candidate; it
+    // never acts on the screen. "action" (ai.saarthi.action) adds the consented "Do it for me" mode.
+    // All action code lives in src/action and src/testAction; scripts/check_action_isolation.sh
+    // guards that. A plain Flutter command builds action (pubspec
+    // `default-flavor: action`); pass `--flavor guide` for the Play build.
+    flavorDimensions += "mode"
+    productFlavors {
+        create("guide") {
+            dimension = "mode"
+            isDefault = true
+            buildConfigField("boolean", "ACTION_MODE", "false")
+        }
+        create("action") {
+            dimension = "mode"
+            applicationIdSuffix = ".action"
+            versionNameSuffix = "-action"
+            buildConfigField("boolean", "ACTION_MODE", "true")
+        }
     }
     externalNativeBuild {
         cmake {
@@ -109,6 +134,11 @@ android {
         jvmTarget = "17"
     }
     buildTypes {
+        debug {
+            if (saarthiRedactionEnginesAccepted.isEmpty()) {
+                buildConfigField("String", "REDACTION_ENGINES_ACCEPTED", "\"$qualifiedRedactionEngine\"")
+            }
+        }
         release {
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -148,6 +178,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // Optional Shizuku executor for action mode only (Apache-2.0). Never in the guide flavor.
+    "actionImplementation"("dev.rikka.shizuku:api:13.1.5")
+    "actionImplementation"("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
@@ -290,8 +324,12 @@ tasks.register("verifyDemoBuild") {
 }
 
 tasks.configureEach {
-    when (name) {
-        "assembleRelease", "bundleRelease", "preReleaseBuild" -> dependsOn("verifyNoTeachModeInRelease")
-        "assembleDemo", "bundleDemo", "preDemoBuild" -> dependsOn("verifyDemoBuild", "verifyNoTeachModeInRelease")
+    // With the "mode" flavors the per-variant tasks are e.g. preGuideReleaseBuild; the aggregate
+    // assembleRelease / bundleRelease still exist.
+    val preRelease = name.startsWith("pre") && name.endsWith("ReleaseBuild")
+    val preDemo = name.startsWith("pre") && name.endsWith("DemoBuild")
+    when {
+        name == "assembleRelease" || name == "bundleRelease" || preRelease -> dependsOn("verifyNoTeachModeInRelease")
+        name == "assembleDemo" || name == "bundleDemo" || preDemo -> dependsOn("verifyDemoBuild", "verifyNoTeachModeInRelease")
     }
 }

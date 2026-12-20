@@ -123,6 +123,10 @@
   "text": "{a}-ஆ அல்லது {b}-ஆ?",
   "review": "NEEDS NATIVE REVIEW"
  },
+ "memory.person_saved": {
+  "text": "சரி, {person} பெயரை நினைவில் வைத்துக்கொள்கிறேன்.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
  "memory.dialing": {
   "text": "{person}-க்கு டயலரைத் திறந்தேன். அழைக்க பச்சை பொத்தானை அழுத்துங்கள்.",
   "review": "NEEDS NATIVE REVIEW"

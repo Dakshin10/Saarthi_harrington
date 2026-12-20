@@ -487,7 +487,7 @@ To build and install on a physical Android 8.0+ phone over USB:
 ```bash
 cd mobile
 flutter build apk --debug
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
+adb install -r build/app/outputs/flutter-apk/app-action-debug.apk
 ```
 
 Forward the backend port to the USB-connected phone (Windows PowerShell):

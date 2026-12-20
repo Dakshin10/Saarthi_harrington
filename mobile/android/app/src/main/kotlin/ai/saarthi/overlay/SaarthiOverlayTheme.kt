@@ -12,7 +12,7 @@ object SaarthiOverlayTheme {
     // Core Flutter SaarthiColors equivalents
     val CREAM_BG: Int = SaarthiTokens.LIGHT.bg
     val CARD_WARM: Int = SaarthiTokens.LIGHT.surface
-    const val CARD_WARM_SURFACE: Int = 0xFAFDF7F0.toInt()
+    const val CARD_WARM_SURFACE: Int = 0xFFFEF8F4.toInt()
     val PEACH_SOFT: Int = SaarthiTokens.LIGHT.card
     val PEACH_BORDER: Int = SaarthiTokens.LIGHT.divider
     val TERRACOTTA: Int = SaarthiTokens.LIGHT.primary
@@ -33,21 +33,19 @@ object SaarthiOverlayTheme {
 
     // Action / Status semantic tokens
     const val WHITE: Int = 0xFFFFFFFF.toInt()
-    const val STATUS_SUCCESS: Int = 0xFF2E7D32.toInt()
+    const val STATUS_SUCCESS: Int = 0xFF3F6429.toInt()
     const val STATUS_SPEAKING: Int = 0xFFD97736.toInt()
-    const val STATUS_HOLD: Int = 0xFF8C4A1A.toInt()
-    const val NOTICE_BG: Int = 0xFFF5E2D0.toInt()
-    const val NOTICE_INK: Int = 0xFF6B3813.toInt()
+    const val STATUS_HOLD: Int = 0xFF96441C.toInt()
+    const val NOTICE_BG: Int = 0xFFFBE8DC.toInt()
+    const val NOTICE_INK: Int = 0xFF6B2E17.toInt()
     const val STOP_SURFACE: Int = 0xFFFBE6E2.toInt()
-    const val STOP_INK: Int = 0xFF8C261A.toInt()
+    const val STOP_INK: Int = 0xFFA82A17.toInt()
 
     // MicBubble / Waveform / Circle-to-Ask accent tokens
     const val BUBBLE_LISTENING: Int = 0xFFD97736.toInt()
-    const val BUBBLE_THINKING: Int = 0xFF6B3813.toInt()
-    const val ORB_GRADIENT_START: Int = 0xFF9C4B18.toInt()
-    const val ORB_GRADIENT_END: Int = 0xFF6B3813.toInt()
-    const val WAVEFORM_CORE: Int = 0xFFFFB300.toInt()
-    const val WAVEFORM_EDGE: Int = 0x66D97736
+    const val BUBBLE_THINKING: Int = 0xFFB04E26.toInt()
+    const val WAVEFORM_CORE: Int = 0xFFE8683A.toInt()
+    const val WAVEFORM_EDGE: Int = 0x66F2A356
     const val CIRCLE_SCRIM: Int = 0xB31A110B.toInt()
     const val CIRCLE_HINT_INK: Int = 0xF0FFFBF5.toInt()
 

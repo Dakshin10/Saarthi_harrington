@@ -1,0 +1,609 @@
+package ai.saarthi.action.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Sends action_* messages to the backend. */
+fun interface ActionLink {
+    fun send(message: JSONObject)
+}
+
+/** Captures the current screen as a redacted snapshot (null when it cannot be read). */
+fun interface ScreenSource {
+    fun capture(): SnapshotView?
+}
+
+enum class ConfirmAnswer(val wire: String) { APPROVED("approved"), DENIED("denied"), TIMEOUT("timeout") }
+
+data class ConfirmPrompt(
+    val commandId: String,
+    val label: String,
+    val speech: String,
+    val reason: String?,
+    val details: ConfirmDetails? = null,
+)
+
+/** The confirm card. [answer] may be called at most once; anything else counts as a denial. */
+interface ConfirmPrompter {
+    fun ask(prompt: ConfirmPrompt, answer: (ConfirmAnswer) -> Unit)
+
+    fun dismiss()
+}
+
+/** What the user sees and hears. Speech and captions come from the server, except "Stopped". */
+interface ActionUi {
+    fun acting(caption: String, speech: String)
+
+    fun ripple(x: Float, y: Float)
+
+    /** This run will stop and ask before it sends or saves. */
+    fun willAsk() = Unit
+
+    /** The user said yes on the confirm card. */
+    fun confirmed() = Unit
+
+    fun done(done: ActDone)
+
+    /** The server is taking a while: the user must not be left in silence. */
+    fun waiting()
+
+    fun stopped(speech: String)
+
+    fun failed(reasonCode: String)
+}
+
+/** Launches apps and the allow-listed intents (calendar entry, timer, a settings page). */
+interface IntentLauncher {
+    fun openApp(packageName: String): Boolean
+
+    fun openIntent(spec: Map<String, Any?>): Boolean
+}
+
+/** Vision rung: grounds a described target to a normalized point (null when it cannot). */
+fun interface VisionGrounder {
+    fun ground(description: String, view: SnapshotView, result: (Pair<Float, Float>?) -> Unit)
+}
+
+/** Plays a finished run back through guide mode ("Show me how I did that"). Never taps. */
+fun interface TeachBackPlayer {
+    fun play(steps: JSONArray, language: String)
+}
+
+/** Time and delayed work, on the thread that owns the core. */
+interface Scheduler {
+    fun nowMs(): Long
+
+    /** Runs [block] after [delayMs]; the returned function cancels it. */
+    fun post(delayMs: Long, block: () -> Unit): () -> Unit
+}
+
+/**
+ * The phone side of one action run, with no Android types.
+ *
+ * Loop discipline:
+ * - One command at a time. A command id runs at most once; a repeat gets the same result again.
+ * - A command planned on another snapshot is answered INVALID (stale_snapshot) and not run.
+ * - Every step is re-checked on a fresh capture: the planned element must still be there (same
+ *   label and role) and the local veto must still allow it. Otherwise the chunk stops and the
+ *   server re-plans from the new screen.
+ * - A confirm card that is dismissed, times out or fails counts as "no" (fails closed).
+ * - A step with no answer from the executor in time is UNKNOWN: the run stops.
+ * - Stop works from every state: inputs are released, late callbacks are ignored, and "Stopped"
+ *   is spoken at once in the user's language.
+ *
+ * All methods must be called on one thread (the main thread in the app).
+ */
+class ActionRunCore(
+    private val executor: ActionExecutor,
+    private val screen: ScreenSource,
+    private val link: ActionLink,
+    private val prompter: ConfirmPrompter,
+    private val ui: ActionUi,
+    private val launcher: IntentLauncher,
+    private val scheduler: Scheduler,
+    private val nextSeq: () -> Int,
+    private val grounder: VisionGrounder = VisionGrounder { _, _, result -> result(null) },
+    private val teachBack: TeachBackPlayer = TeachBackPlayer { _, _ -> },
+    private val log: (event: String, fields: Map<String, Any?>) -> Unit = { _, _ -> },
+) {
+    enum class State {
+        IDLE,
+
+        /** Leaving Saarthi's own screen (it is never read or tapped) before the first capture. */
+        PREPARING,
+        AWAITING_SERVER,
+        CONFIRMING,
+        EXECUTING,
+        DONE,
+        STOPPED,
+        ;
+
+        val isActive: Boolean
+            get() = this == PREPARING || this == AWAITING_SERVER || this == CONFIRMING || this == EXECUTING
+    }
+
+    var state: State = State.IDLE
+        private set
+    var runId: String? = null
+        private set
+    var language: String = "en"
+        private set
+    private var visionConsent = false
+
+    /** The snapshot the server is planning on (the last one sent). */
+    private var sentView: SnapshotView? = null
+    private val results = LinkedHashMap<String, JSONObject>()
+    private var currentCommandId: String? = null
+    private var epoch = 0
+
+    /** When the last message left for the server, to log how long it took to answer. */
+    private var sentAtMs = 0L
+    /** Command ids the user said yes to (a confirmed step runs alone, once). */
+    private val confirmed = mutableSetOf<String>()
+    private val timers = mutableListOf<() -> Unit>()
+
+    // --- entry points ---------------------------------------------------------------------
+
+    /** Returns false only when a run is already active. Later failures are told through [ActionUi.failed]. */
+    fun start(goal: String, language: String, visionConsent: Boolean, localDate: String?, utcOffsetMinutes: Int?): Boolean {
+        if (state.isActive) return false
+        reset()
+        this.language = language
+        this.visionConsent = visionConsent
+        state = State.PREPARING
+        val begin = { view: SnapshotView -> sendStart(view, goal, localDate, utcOffsetMinutes) }
+        val view = usableScreen()
+        if (view != null) {
+            begin(view)
+        } else {
+            // Started from Saarthi itself: go Home, then wait until another app's screen can be read.
+            executor.globalHome { }
+            awaitScreen(scheduler.nowMs() + PREPARE_TIMEOUT_MS, epoch, begin)
+        }
+        return true
+    }
+
+    private fun usableScreen(): SnapshotView? = if (executor.canControl()) screen.capture() else null
+
+    private fun awaitScreen(deadlineMs: Long, myEpoch: Int, ready: (SnapshotView) -> Unit) {
+        timers += scheduler.post(PREPARE_POLL_MS) {
+            if (myEpoch != epoch || state != State.PREPARING) return@post
+            val view = usableScreen()
+            when {
+                view != null -> ready(view)
+                scheduler.nowMs() >= deadlineMs -> fail("no_screen")
+                else -> awaitScreen(deadlineMs, myEpoch, ready)
+            }
+        }
+    }
+
+    private fun sendStart(view: SnapshotView, goal: String, localDate: String?, utcOffsetMinutes: Int?) {
+        state = State.AWAITING_SERVER
+        sentView = view
+        link.send(
+            JSONObject()
+                .put("type", "action_start")
+                .put("seq", nextSeq())
+                .put("goal", goal)
+                .put("language", language)
+                .put("vision_consent", visionConsent)
+                .put("local_date", localDate ?: JSONObject.NULL)
+                .put("utc_offset_minutes", utcOffsetMinutes ?: JSONObject.NULL)
+                .put("screen", ActionWire.snapshotJson(view)),
+        )
+        armServerTimeout()
+        log("action_start_sent", mapOf("elements" to view.elements.size))
+    }
+
+    /** The backend could not be reached. The run ends now; nothing more is tapped. */
+    fun onLinkFailure(code: String) {
+        if (state == State.PREPARING || state == State.AWAITING_SERVER) fail("link_$code")
+    }
+
+    private fun fail(reasonCode: String) {
+        epoch++
+        cancelTimers()
+        executor.releaseAll()
+        state = State.DONE
+        ui.failed(reasonCode)
+    }
+
+    fun onServerMessage(msg: JSONObject) {
+        when (msg.optString("type")) {
+            "action_step", "confirm_action" -> {
+                val cmd = ActionWire.parseCommand(msg)
+                if (cmd == null) {
+                    log("action_command_malformed", emptyMap())
+                    return
+                }
+                onCommand(cmd)
+            }
+            "action_done" -> ActionWire.parseDone(msg)?.let(::onDone)
+            "action_teach_back" -> {
+                if (msg.optString("run_id") == runId) teachBack.play(msg.optJSONArray("steps") ?: JSONArray(), language)
+            }
+        }
+    }
+
+    fun stop() {
+        val wasActive = state.isActive
+        epoch++
+        executor.releaseAll()
+        prompter.dismiss()
+        cancelTimers()
+        state = State.STOPPED
+        currentCommandId = null
+        ui.stopped(stoppedText(language))
+        val id = runId
+        if (wasActive && id != null) {
+            link.send(JSONObject().put("type", "action_control").put("seq", nextSeq()).put("run_id", id).put("command", "STOP"))
+        }
+        log("action_stop", mapOf("was_active" to wasActive))
+    }
+
+    /** Ends the run without a word (the user is changing the message). Nothing more is tapped. */
+    fun abandon() {
+        val id = runId
+        val wasActive = state.isActive
+        epoch++
+        cancelTimers()
+        executor.releaseAll()
+        state = State.STOPPED
+        currentCommandId = null
+        if (wasActive && id != null) {
+            link.send(JSONObject().put("type", "action_control").put("seq", nextSeq()).put("run_id", id).put("command", "STOP"))
+        }
+        log("action_abandon", mapOf("was_active" to wasActive))
+    }
+
+    fun steer(text: String) {
+        val id = runId ?: return
+        if (state == State.DONE || state == State.STOPPED || state == State.IDLE || text.isBlank()) return
+        link.send(
+            JSONObject().put("type", "action_control").put("seq", nextSeq()).put("run_id", id)
+                .put("command", "STEER").put("text", text.take(200)),
+        )
+    }
+
+    /** "Show me how I did that": asks the server for the guide replay of the finished run. */
+    fun requestTeachBack() {
+        val id = runId ?: return
+        if (state != State.DONE) return
+        link.send(JSONObject().put("type", "action_control").put("seq", nextSeq()).put("run_id", id).put("command", "TEACH_BACK"))
+    }
+
+    // --- commands -------------------------------------------------------------------------
+
+    private fun onCommand(cmd: ActCommand) {
+        if (state == State.IDLE || state == State.DONE || state == State.STOPPED) return
+        if (runId == null && state == State.AWAITING_SERVER) runId = cmd.runId
+        if (cmd.runId != runId) return
+        results[cmd.commandId]?.let {
+            // Run-once: a repeated command id gets the same answer and is never executed again.
+            link.send(it)
+            return
+        }
+        if (state != State.AWAITING_SERVER) return
+        cancelTimers()
+        currentCommandId = cmd.commandId
+        log(
+            "action_command",
+            mapOf("rung" to cmd.rung, "steps" to cmd.steps.size, "server_ms" to scheduler.nowMs() - sentAtMs),
+        )
+        val planned = sentView
+        if (planned == null || cmd.snapshotId != planned.snapshotId) {
+            finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
+            return
+        }
+        if (SnapshotFreshness.isStale(planned, scheduler.nowMs()) && !stillShowing(planned)) {
+            finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
+            return
+        }
+        var needsConfirm = cmd.requiresConfirm
+        var confirmReason = cmd.confirmReason
+        val kept = mutableListOf<ActStep>()
+        for ((i, step) in cmd.steps.withIndex()) {
+            when (val v = LocalActionSafety.check(step, planned)) {
+                is LocalActionSafety.Verdict.Refuse -> {
+                    if (i == 0) {
+                        finish(cmd, Outcome.REFUSED, 0, "local_veto:${v.reason}")
+                        return
+                    }
+                    break
+                }
+                is LocalActionSafety.Verdict.Confirm -> {
+                    if (i == 0) {
+                        needsConfirm = true
+                        confirmReason = confirmReason ?: v.reason
+                        kept += step
+                    }
+                    break
+                }
+                LocalActionSafety.Verdict.Allow -> kept += step
+            }
+            if (needsConfirm) break // a confirmed step always runs alone
+        }
+        if (needsConfirm) {
+            askConfirm(cmd, kept.take(1), planned, confirmReason)
+        } else {
+            execute(cmd, kept, planned)
+        }
+    }
+
+    /** After a slow answer: is the screen still exactly the one the step was planned on? */
+    private fun stillShowing(planned: SnapshotView): Boolean {
+        val fresh = screen.capture() ?: return false
+        return SnapshotFreshness.sameScreen(planned, fresh, scheduler.nowMs())
+    }
+
+    private fun askConfirm(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView, reason: String?) {
+        state = State.CONFIRMING
+        val myEpoch = epoch
+        var answered = false
+        val step = steps.first()
+        val label = planned.element(step.elementId)?.label?.ifBlank { null } ?: step.label.orEmpty()
+        val onAnswer: (ConfirmAnswer) -> Unit = answer@{ answer ->
+            if (answered || myEpoch != epoch || state != State.CONFIRMING || currentCommandId != cmd.commandId) return@answer
+            answered = true
+            cancelTimers()
+            prompter.dismiss()
+            log("action_confirm", mapOf("answer" to answer.wire))
+            if (answer == ConfirmAnswer.APPROVED) {
+                confirmed += cmd.commandId
+                ui.confirmed()
+                execute(cmd, steps, planned)
+            } else {
+                finish(cmd, Outcome.REFUSED, 0, "user_${answer.wire}", confirm = answer)
+            }
+        }
+        log("action_confirm_shown", mapOf("reason" to reason))
+        timers += scheduler.post(CONFIRM_TIMEOUT_MS) { onAnswer(ConfirmAnswer.TIMEOUT) }
+        try {
+            // Only the server's confirm message carries a question; a step the phone itself stopped
+            // carries a progress sentence, which must not be shown as one.
+            val question = if (cmd.requiresConfirm) cmd.speechText else ""
+            val details = if (cmd.requiresConfirm) cmd.details else null
+            prompter.ask(ConfirmPrompt(cmd.commandId, label, question, reason, details), onAnswer)
+        } catch (_: RuntimeException) {
+            onAnswer(ConfirmAnswer.DENIED) // a card that cannot be shown is a "no"
+        }
+    }
+
+    private fun execute(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView) {
+        state = State.EXECUTING
+        if (steps.any { it.intent?.optString("kind") in ASKS_LATER }) ui.willAsk()
+        // After a "yes" the caption is the question that was just answered: not shown again.
+        if (cmd.commandId in confirmed) ui.acting("", "") else ui.acting(cmd.captionText, cmd.speechText)
+        runStep(cmd, steps, planned, 0, epoch)
+    }
+
+    private fun runStep(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView, i: Int, myEpoch: Int) {
+        if (myEpoch != epoch || state != State.EXECUTING) return
+        if (i == steps.size) {
+            finish(cmd, Outcome.DONE, i, null)
+            return
+        }
+        if (!executor.canControl()) {
+            finish(cmd, Outcome.REFUSED, i, "cannot_control")
+            return
+        }
+        val fresh = screen.capture()
+        if (fresh == null) {
+            finish(cmd, Outcome.REFUSED, i, "no_screen")
+            return
+        }
+        val step = steps[i]
+        // Re-identify the planned element on the screen as it is now.
+        val freshStep = if (step.elementId != null) {
+            val plannedEl = planned.element(step.elementId)
+            val found = plannedEl?.let { SnapshotFreshness.reidentify(it, fresh) }
+            if (found == null) {
+                val reason = if (i == 0) "target_not_found" else "chunk_revalidation_failed"
+                finish(cmd, if (i == 0) Outcome.INVALID else Outcome.DONE, i, reason)
+                return
+            }
+            step.copy(elementId = found.id)
+        } else {
+            step
+        }
+        when (val v = LocalActionSafety.check(freshStep, fresh)) {
+            is LocalActionSafety.Verdict.Refuse -> {
+                finish(cmd, Outcome.REFUSED, i, "local_veto:${v.reason}")
+                return
+            }
+            is LocalActionSafety.Verdict.Confirm -> if (!(i == 0 && cmd.commandId in confirmed)) {
+                // The fresh screen needs a "yes" this chunk did not get: stop and let the server ask.
+                finish(cmd, if (i == 0) Outcome.INVALID else Outcome.DONE, i, "confirm_needed")
+                return
+            }
+            LocalActionSafety.Verdict.Allow -> Unit
+        }
+        val target = ActionCommandMapper.resolve(freshStep, fresh)
+        var answered = false
+        val limit = if (target is ActionCommandMapper.Target.NeedsGrounding) VISION_STEP_TIMEOUT_MS else STEP_TIMEOUT_MS
+        val cancelTimeout = scheduler.post(limit) {
+            if (!answered && myEpoch == epoch) {
+                answered = true
+                executor.releaseAll()
+                finish(cmd, Outcome.UNKNOWN, i, "step_timeout")
+            }
+        }
+        timers += cancelTimeout
+        perform(target, fresh) { outcome, reason ->
+            if (answered || myEpoch != epoch) return@perform
+            answered = true
+            cancelTimeout()
+            when (outcome) {
+                Outcome.DONE -> {
+                    timers += scheduler.post(STEP_GAP_MS) { runStep(cmd, steps, planned, i + 1, myEpoch) }
+                }
+                else -> finish(cmd, outcome, i, reason ?: "executor_${outcome.name.lowercase()}")
+            }
+        }
+    }
+
+    private fun perform(target: ActionCommandMapper.Target, fresh: SnapshotView, done: (Outcome, String?) -> Unit) {
+        val plain: (Outcome) -> Unit = { done(it, null) }
+        when (target) {
+            is ActionCommandMapper.Target.Tap -> {
+                ui.ripple(target.x, target.y)
+                executor.tap(target.x, target.y, plain)
+            }
+            is ActionCommandMapper.Target.LongPress -> {
+                ui.ripple(target.x, target.y)
+                executor.longPress(target.x, target.y, plain)
+            }
+            is ActionCommandMapper.Target.TypeInto -> {
+                ui.ripple(target.x, target.y)
+                executor.tap(target.x, target.y) { focused ->
+                    if (focused != Outcome.DONE) done(focused, "focus_failed") else executor.typeText(target.text, plain)
+                }
+            }
+            is ActionCommandMapper.Target.Swipe -> executor.swipe(target.x1, target.y1, target.x2, target.y2, plain)
+            ActionCommandMapper.Target.Back -> executor.globalBack(plain)
+            ActionCommandMapper.Target.Home -> executor.globalHome(plain)
+            is ActionCommandMapper.Target.OpenApp ->
+                done(if (launcher.openApp(target.packageName)) Outcome.DONE else Outcome.REFUSED, "open_app_failed")
+            is ActionCommandMapper.Target.OpenIntent ->
+                done(if (launcher.openIntent(target.spec)) Outcome.DONE else Outcome.REFUSED, "open_intent_failed")
+            is ActionCommandMapper.Target.Wait -> timers += scheduler.post(target.millis) { done(Outcome.DONE, null) }
+            is ActionCommandMapper.Target.NeedsGrounding -> {
+                if (!visionConsent) {
+                    done(Outcome.REFUSED, "vision_no_consent")
+                    return
+                }
+                grounder.ground(target.description, fresh) { point ->
+                    if (!state.isActive) return@ground
+                    if (point == null) {
+                        // Nothing was touched: the server may try another way.
+                        done(Outcome.INVALID, "vision_not_grounded")
+                        return@ground
+                    }
+                    // Looking took seconds: the point only counts on the screen it was found on.
+                    val live = screen.capture()
+                    if (live == null || live.packageName != fresh.packageName || live.signature != fresh.signature) {
+                        done(Outcome.INVALID, "vision_screen_changed")
+                        return@ground
+                    }
+                    when (val t = ActionCommandMapper.resolveVisionPoint(point.first, point.second, live)) {
+                        is ActionCommandMapper.Target.Tap -> {
+                            ui.ripple(t.x, t.y)
+                            executor.tap(t.x, t.y, plain)
+                        }
+                        is ActionCommandMapper.Target.Reject -> done(Outcome.REFUSED, "vision_${t.reason}")
+                        else -> done(Outcome.REFUSED, "vision_unexpected")
+                    }
+                }
+            }
+            is ActionCommandMapper.Target.Reject -> done(Outcome.INVALID, target.reason)
+        }
+    }
+
+    /** Sends the result with a fresh screen, after the screen has had a moment to settle. */
+    private fun finish(cmd: ActCommand, outcome: Outcome, executed: Int, reason: String?, confirm: ConfirmAnswer? = null) {
+        if (state == State.STOPPED) return
+        cancelTimers()
+        state = State.AWAITING_SERVER
+        val myEpoch = epoch
+        val settle = if (executed > 0) SETTLE_MS else 0L
+        fun send(looksLeft: Int) {
+            if (myEpoch != epoch || state != State.AWAITING_SERVER) return
+            val view = screen.capture()
+            if (view == null && looksLeft > 0) {
+                // The step opened another app and its window is not up yet.
+                timers += scheduler.post(LOOK_AGAIN_MS) { send(looksLeft - 1) }
+                return
+            }
+            if (view != null) sentView = view
+            val msg = JSONObject()
+                .put("type", "action_result")
+                .put("seq", nextSeq())
+                .put("run_id", cmd.runId)
+                .put("command_id", cmd.commandId)
+                .put("outcome", outcome.name)
+                .put("executed", executed)
+                .put("reason_code", reason ?: JSONObject.NULL)
+                .put("confirm", confirm?.wire ?: JSONObject.NULL)
+                .put("screen", view?.let(ActionWire::snapshotJson) ?: JSONObject.NULL)
+            results[cmd.commandId] = msg
+            if (results.size > MAX_REMEMBERED) results.remove(results.keys.first())
+            currentCommandId = null
+            link.send(msg)
+            armServerTimeout()
+            log("action_result_sent", mapOf("outcome" to outcome.name, "executed" to executed, "reason" to reason))
+        }
+        if (settle == 0L) send(0) else timers += scheduler.post(settle) { send(LOOKS) }
+    }
+
+    private fun onDone(done: ActDone) {
+        if (state == State.STOPPED || state == State.IDLE || state == State.DONE) return
+        if (runId != null && done.runId.isNotEmpty() && done.runId != runId) return
+        if (runId == null) runId = done.runId.ifEmpty { null }
+        epoch++
+        cancelTimers()
+        prompter.dismiss()
+        state = State.DONE
+        ui.done(done)
+        log("action_done", mapOf("outcome" to done.outcome, "reason" to done.reasonCode))
+    }
+
+    private fun armServerTimeout() {
+        sentAtMs = scheduler.nowMs()
+        val myEpoch = epoch
+        timers += scheduler.post(WAITING_MS) {
+            if (myEpoch == epoch && state == State.AWAITING_SERVER) ui.waiting()
+        }
+        timers += scheduler.post(SERVER_TIMEOUT_MS) {
+            if (myEpoch == epoch && state == State.AWAITING_SERVER) {
+                fail("server_timeout")
+            }
+        }
+    }
+
+    private fun cancelTimers() {
+        timers.forEach { it() }
+        timers.clear()
+    }
+
+    private fun reset() {
+        epoch++
+        cancelTimers()
+        results.clear()
+        confirmed.clear()
+        runId = null
+        currentCommandId = null
+        sentView = null
+    }
+
+    companion object {
+        const val CONFIRM_TIMEOUT_MS = 20_000L
+        const val STEP_TIMEOUT_MS = 6_000L
+
+        /** Reading the screen, blurring it and Gemini's answer (the phone waits up to 16 s for that). */
+        const val VISION_STEP_TIMEOUT_MS = 24_000L
+        const val STEP_GAP_MS = 350L
+        /** Extra looks for a screen that cannot be read yet, under a second in all. */
+        const val LOOKS = 3
+        const val LOOK_AGAIN_MS = 300L
+        const val SETTLE_MS = 700L
+        const val SERVER_TIMEOUT_MS = 30_000L
+        const val WAITING_MS = 3_500L
+        /** Intents that only fill something in: the user is asked before it is sent or saved. */
+        private val ASKS_LATER = setOf("SEND_TEXT", "OPEN_CALENDAR_EVENT")
+        private const val PREPARE_POLL_MS = 200L
+        private const val PREPARE_TIMEOUT_MS = 4_000L
+        private const val MAX_REMEMBERED = 32
+
+        private val STOPPED = mapOf(
+            "en" to "Stopped.",
+            "ta" to "நிறுத்திவிட்டேன்.",
+            "ta_mixed" to "Niruthitten.",
+            "hi" to "रोक दिया।",
+            "kn" to "ನಿಲ್ಲಿಸಿದೆ.",
+            "te" to "ఆపేశాను.",
+            "ml" to "നിർത്തി.",
+        )
+
+        fun stoppedText(language: String): String = STOPPED[language] ?: STOPPED.getValue("en")
+    }
+}

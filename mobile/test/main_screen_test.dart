@@ -11,19 +11,28 @@ import 'package:saarthi/companion/companion_bridge.dart';
 import 'package:saarthi/companion/family/family_link_api.dart';
 import 'package:saarthi/companion/family/family_pair_screen.dart';
 import 'package:saarthi/companion/med/medicines_screen.dart';
+import 'package:saarthi/core/action_mode.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/core/conversation_language.dart';
 import 'package:saarthi/core/design_tokens.dart';
-import 'package:saarthi/core/saarthi_ui.dart';
 import 'package:saarthi/core/settings_store.dart';
 import 'package:saarthi/core/user_profile.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
+import 'package:saarthi/features/main/destination_icons.dart';
+import 'package:saarthi/features/main/home_conversation.dart';
+import 'package:saarthi/features/main/home_scenery.dart';
 import 'package:saarthi/features/main/main_header_widgets.dart';
 import 'package:saarthi/features/main/main_screen.dart';
-import 'package:saarthi/features/voice_session/voice_session_screen.dart';
+import 'package:saarthi/features/main/voice_interaction_view.dart';
+import 'package:saarthi/features/main/main_talk_widgets.dart';
 import 'package:saarthi/main.dart';
+
+import 'support/type_box.dart';
+
+Color familyIconColor(WidgetTester tester) =>
+    tester.widget<DestinationIcon>(find.byKey(const Key('main_family_icon'))).color;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -142,7 +151,7 @@ void main() {
     expect(find.text('சாரதியிடம் பேசுங்கள்'), findsOneWidget);
   });
 
-  testWidgets('A typed request opens the voice screen, and the main screen is clean after the guide starts',
+  testWidgets('A typed request opens the conversation page, and home is back after the guide starts',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -152,14 +161,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await openMainTypeField(tester);
     await tester.enterText(find.byKey(const Key('main_type_field')), 'WhatsApp font size');
     await tester.tap(find.byKey(const Key('main_send_btn')));
     await tester.pump();
-    expect(find.byType(VoiceSessionScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(HomeConversation), findsOneWidget);
+    expect(find.byType(VoiceInteractionView), findsOneWidget, reason: 'the request opens the conversation page');
+    expect(tester.state<NavigatorState>(find.byType(Navigator)).canPop(), isFalse);
     await tester.pumpAndSettle();
 
     expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
-    expect(find.byType(VoiceSessionScreen), findsNothing);
+    expect(find.byType(HomeConversation), findsNothing);
     expect(find.byType(MainScreen), findsOneWidget);
     expect(find.text('WhatsApp font size'), findsNothing);
     expect(find.text('Start Guidance'), findsNothing);
@@ -194,6 +206,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Settings has neither Medicines nor Connect family tile.
+    await tester.ensureVisible(find.byKey(const Key('main_settings_btn')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('main_settings_btn')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('family_connect_tile')), findsNothing);
@@ -257,12 +271,8 @@ void main() {
     expect(hostCalls.where((c) => c.method == 'startGuidance'), hasLength(1));
   });
 
-  testWidgets('Top greeting includes user name when saved and LandscapeFooter is flush at bottom with spacing',
+  testWidgets('Top greeting includes user name when saved',
       (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
     UserProfileStore.current.value = const UserProfile(name: 'Lakshmi', age: 72);
     await tester.pumpWidget(
       MaterialApp(
@@ -278,13 +288,6 @@ void main() {
 
     expect(find.byKey(const Key('main_greeting')), findsOneWidget);
     expect(find.text('Good morning, Lakshmi!'), findsOneWidget);
-
-    expect(find.byType(LandscapeFooter), findsOneWidget);
-    final footerBottom = tester.getBottomLeft(find.byType(LandscapeFooter)).dy;
-    final footerTop = tester.getTopLeft(find.byType(LandscapeFooter)).dy;
-    final cardsBottom = tester.getBottomLeft(find.byKey(const Key('main_medicines_card'))).dy;
-    expect(footerBottom, 844.0);
-    expect(footerTop - cardsBottom, greaterThanOrEqualTo(24.0));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -314,6 +317,41 @@ void main() {
     expect(find.text('Good morning!'), findsOneWidget);
   });
 
+  for (final hasActionMode in [false, true]) {
+    testWidgets('groups are evenly spaced on a tall phone (action mode: $hasActionMode)', (tester) async {
+      tester.view.physicalSize = const Size(390, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      addTearDown(ActionMode.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SaarthiTheme.light,
+          home: const MainScreen(accessibilityEnabled: true, familyPolling: false),
+        ),
+      );
+      ActionMode.available.value = hasActionMode;
+      await tester.pumpAndSettle();
+
+      final groups = [
+        find.byType(MainTopBar),
+        find.byKey(const Key('main_status_row')),
+        find.byKey(const Key('main_greeting')),
+        find.byKey(const Key('primary_action')),
+        find.byType(MainTypeBox),
+        if (hasActionMode) find.byKey(const Key('action_mode_toggle')),
+        find.byType(MainDestinationCards),
+        find.byType(LandscapeFooter),
+      ].map(tester.getRect).toList();
+      final gaps = [for (var i = 1; i < groups.length; i++) groups[i].top - groups[i - 1].bottom];
+      for (final gap in gaps) {
+        expect(gap, moreOrLessEquals(gaps.first, epsilon: 0.5), reason: '$gaps');
+      }
+      expect(gaps.first, greaterThanOrEqualTo(SaarthiSpace.md));
+      expect(groups.last.bottom, moreOrLessEquals(1200));
+      expect(groups[3].center.dx, moreOrLessEquals(195, epsilon: 0.5));
+    });
+  }
+
   testWidgets('Family button shows red when disconnected and green when connected to website',
       (tester) async {
     await tester.pumpWidget(
@@ -328,8 +366,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final disconnectedIcon = tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon')));
-    expect(disconnectedIcon.color, kFamilyDisconnectedLight);
+    expect(familyIconColor(tester), kFamilyDisconnectedLight);
     expect(find.bySemanticsLabel('Family, Not connected'), findsOneWidget);
 
     await tester.pumpWidget(
@@ -344,8 +381,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final connectedIcon = tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon')));
-    expect(connectedIcon.color, SaarthiPalette.light.success);
+    expect(familyIconColor(tester), SaarthiPalette.light.success);
     expect(find.bySemanticsLabel('Family, Connected'), findsOneWidget);
   });
 
@@ -362,21 +398,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      familyIconColor(tester),
       kFamilyDisconnectedLight,
     );
 
     CompanionBridge.familyConnected.value = true;
     await tester.pump();
     expect(
-      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      familyIconColor(tester),
       SaarthiPalette.light.success,
     );
 
     CompanionBridge.familyConnected.value = false;
     await tester.pump();
     expect(
-      tester.widget<FamilyPeopleIcon>(find.byKey(const Key('main_family_icon'))).color,
+      familyIconColor(tester),
       kFamilyDisconnectedLight,
     );
   });

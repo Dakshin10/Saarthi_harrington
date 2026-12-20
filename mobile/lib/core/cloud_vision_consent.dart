@@ -5,7 +5,8 @@ import 'app_language.dart';
 import 'saarthi_bridge.dart';
 
 /// Visual intelligence Phase 3: Cloud Vision consent. Separate from Smart sight (on-device only).
-/// OFF by default. Granting needs an explicit "I agree" on [CloudVisionDisclosure] text of a known version.
+/// ON by default (owner decision, 2026-12-19): the [CloudVisionDisclosure] text is part of what the user
+/// agrees to when setting Saarthi up, and nothing asks again. Settings can turn it off, and it stays off.
 @immutable
 class CloudVisionConsentState {
   const CloudVisionConsentState({this.granted = false, this.disclosureVersion});
@@ -28,14 +29,21 @@ class CloudVisionConsentStore {
     var s = const CloudVisionConsentState();
     try {
       final p = await SharedPreferences.getInstance();
-      final granted = p.getBool(_granted) ?? false;
-      final version = p.getString(_version);
-      // Consent counts only for the disclosure text shown now: a changed text (new processor) asks again.
+      final granted = p.getBool(_granted) ?? true;
+      // A consent given to an older text (another processor) does not cover the text shown now.
+      final version = p.getString(_version) ?? CloudVisionDisclosure.version;
       final current = granted && version == CloudVisionDisclosure.version;
       s = CloudVisionConsentState(granted: current, disclosureVersion: current ? version : null);
     } catch (_) {}
     current.value = s;
     return s;
+  }
+
+  /// At app start, on a phone that finished setup: tells the native code and the server that vision is on,
+  /// unless the user turned it off. Also learns whether the server has its vision switch on.
+  static Future<void> keepOn(CloudVisionConsentSender send) async {
+    final s = await load();
+    if (s.granted) await set(granted: true, send: send);
   }
 
   /// Saves on the phone, tells native code, and tells the server (if [send] is given).

@@ -1,0 +1,75 @@
+"""The prompt of action mode's tree rung: fixed rules, and the current screen."""
+from __future__ import annotations
+
+from app.agent.action_schemas import ActionRun
+from app.agent.nodes.vision_fallback import is_tree_sparse
+from app.agent.prompts.sanitization import (
+    UNTRUSTED_DATA_RULE,
+    format_compact_snapshot,
+    sanitize_untrusted_text,
+)
+from app.agent.schemas import ScreenSnapshot
+from app.agent.spoken_language import language_label
+
+SYSTEM_PREFIX = (
+    "You are Saarthi's action agent. You operate an Android phone for an elderly user in India, "
+    "one screen at a time, to finish the user's goal.\n"
+    "Pick the next action from the current redacted screen. Use ONLY element_id values from the "
+    "Elements list. NEVER output coordinates or bounds.\n"
+    "Actions: tap, long_press, type_text (element_id of an edit field + text), scroll_up, "
+    "scroll_down, back, home, open_app (package), wait, ask_user (question in say, up to 3 "
+    "options), done (the goal is visibly complete on this screen).\n"
+    "Tap only an element whose own text names the target. If the app you need is not open, use "
+    "open_app; never tap a home screen widget to open an app.\n"
+    "You may add up to 2 follow-on steps in `then` ONLY when the screen is predictable (for "
+    "example: type into a field, then tap Next). Each is re-checked on the phone.\n"
+    "Never touch payment, banking, password, PIN or OTP controls. Never press a call button: "
+    "calls stop at the dialer and the user presses call. Before sending a message, deleting, "
+    "installing or changing security settings, set risk to medium.\n"
+    "To message someone: open the app's search, type the person's name, tap the chat whose name "
+    "matches, type the message into the message field, then tap Send (risk medium). If several "
+    "names match, use ask_user. The user's own chat (\"myself\") is the one marked (You): "
+    "search for (You). Never send to a chat whose name you have not seen on screen.\n"
+    "To search or find something: once the results are visible, answer done. Do not pick a result "
+    "unless the goal says to open or play one.\n"
+    "Never ask which app, which settings page or which way to use: choose it yourself with "
+    "open_app (Settings is com.android.settings). Never invent options.\n"
+    "Press a switch at most once. Flags * and o mean on and off: when the switch already shows "
+    "what the goal asks, answer done.\n"
+    "If the goal is unclear or a choice is the user's (which contact, which date), use "
+    "ask_user. If the tree has no usable element for the target, leave element_id empty and "
+    "describe the target in target_description.\n"
+    "`say` is one short sentence in the user's language describing what you are doing.\n"
+    f"{UNTRUSTED_DATA_RULE}"
+)
+
+
+def vision_may_help(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    """Gemini may look at the screen when the list of elements cannot name everything on it."""
+    if not run.vision_consent:
+        return False
+    nameless = any(e.visible and e.clickable and not (e.text or e.desc or "").strip()
+                   for e in snap.elements)
+    return nameless or is_tree_sparse(snap)
+
+
+def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) -> str:
+    done_lines = [f"{s.get('action')}:{s.get('label', '')[:40]}" for s in run.executed[-5:]]
+    steer = [sanitize_untrusted_text(s, max_len=120) for s in run.steering[-3:]]
+    err = f"\nPREVIOUS ATTEMPT ERROR: {retry_error}. Fix it." if retry_error else ""
+    own = (f"User's own words: {sanitize_untrusted_text(run.spoken, max_len=300)}\n"
+           if run.spoken else "")
+    return (
+        f"Goal: {sanitize_untrusted_text(run.goal, max_len=300)}\n"
+        f"{own}"
+        f"Language: {language_label(run.language)}. Everything the user reads or hears is in this "
+        "language, even when the request has words from another one.\n"
+        f"App package: {snap.package}\n"
+        f"IME visible: {snap.keyboard_visible} | Can scroll down: {snap.can_scroll_down}\n"
+        f"Steps done so far (last 5): {done_lines}\n"
+        f"User corrections (latest last): {steer}\n"
+        f"Vision available: {vision_may_help(run, snap)}\n"
+        f"Elements (id|role|text|flags|[l,t,r,b]):\n"
+        f"{format_compact_snapshot(snap, goal=run.goal, max_items=40)}"
+        f"{err}"
+    )

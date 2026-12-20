@@ -25,15 +25,16 @@ object AppLaunchHelper {
         val launchIntent: Intent? = null,
     )
 
-    private const val SETTINGS_PACKAGE = "com.android.settings"
+    private val START_FRESH = setOf("com.android.settings", "com.whatsapp", "com.whatsapp.w4b")
 
     /**
      * Flags for starting a guided task in [packageName]. Settings resumes on the last sub-page
      * it showed (real-user test 2026-12-11: a "Brighter screen" lesson opened on the Bluetooth
      * page and found nothing to highlight), so it is started fresh at its main screen.
+     * WhatsApp too: it resumes on the "Send to..." list that a declined message left open.
      */
     fun startFlags(packageName: String): Int =
-        if (packageName == SETTINGS_PACKAGE) {
+        if (packageName in START_FRESH) {
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         } else {
             Intent.FLAG_ACTIVITY_NEW_TASK

@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -24,8 +23,8 @@ class ConfettiView(context: Context, private val animate: Boolean) : View(contex
     private data class P(val x: Float, val y0: Float, val speed: Float, val size: Float, val spin: Float, val color: Int)
 
     private val colors = intArrayOf(
-        SaarthiOverlayTheme.HIGHLIGHT_GOLD, 0xFF4CAF50.toInt(), 0xFF2196F3.toInt(),
-        0xFFE91E63.toInt(), 0xFFFF9800.toInt(), 0xFF9C27B0.toInt(),
+        SaarthiOverlayTheme.HIGHLIGHT_GOLD, SaarthiOverlayTheme.TERRACOTTA, 0xFFE8683A.toInt(),
+        0xFFFFC46B.toInt(), 0xFFF4A78F.toInt(), 0xFF6F9A4E.toInt(),
     )
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var particles: List<P> = emptyList()
@@ -86,36 +85,8 @@ class ConfettiView(context: Context, private val animate: Boolean) : View(contex
     }
 }
 
-/** A simple smiling face, drawn with vectors on a canvas. */
-private class SmileView(context: Context) : View(context) {
-    private val face = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SaarthiOverlayTheme.HIGHLIGHT_GOLD }
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = SaarthiOverlayTheme.INK_DARK
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val eye = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SaarthiOverlayTheme.INK_DARK }
-    private val arc = RectF()
-
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val r = minOf(width, height) / 2f
-        val cx = width / 2f
-        val cy = height / 2f
-        canvas.drawCircle(cx, cy, r, face)
-        canvas.drawCircle(cx - r * 0.35f, cy - r * 0.2f, r * 0.1f, eye)
-        canvas.drawCircle(cx + r * 0.35f, cy - r * 0.2f, r * 0.1f, eye)
-        ink.strokeWidth = r * 0.1f
-        arc.set(cx - r * 0.5f, cy - r * 0.35f, cx + r * 0.5f, cy + r * 0.5f)
-        canvas.drawArc(arc, 20f, 140f, false, ink)
-    }
-}
-
 /**
- * The touchable part of the celebration: smile, message and two buttons. Small and centred; it
+ * The touchable part of the celebration: the flower, message and two buttons. Small and centred; it
  * is the only celebration surface that takes touches.
  */
 class CelebrationPanel(context: Context) : LinearLayout(context) {
@@ -130,15 +101,13 @@ class CelebrationPanel(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_HORIZONTAL
         val pad = (20 * density).toInt()
         setPadding(pad, pad, pad, pad)
-        background = GradientDrawable().apply {
-            cornerRadius = 24 * density
-            setColor(palette.cardBg)
-            setStroke((1 * density).toInt().coerceAtLeast(1), palette.cardBorder)
-        }
+        background = GlassSurfaces.pane(density, 32f)
         elevation = 8 * density
 
-        val size = (72 * density).toInt()
-        addView(SmileView(context), LayoutParams(size, size))
+        val size = (FLOWER_VIEW_DP * density).toInt()
+        val flower = SaarthiFlowerView(context)
+        addView(flower, LayoutParams(size, size))
+        post { flower.setMood(FlowerArt.Mood.DONE) }
         message.apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             setTextColor(palette.ink)
@@ -152,14 +121,12 @@ class CelebrationPanel(context: Context) : LinearLayout(context) {
             val primary = b === doneButton
             b.isAllCaps = false
             b.setTextColor(if (primary) palette.primaryFg else palette.tonalFg)
-            b.background = GradientDrawable().apply {
-                cornerRadius = 24 * density
-                setColor(if (primary) palette.primaryBg else palette.tonalBg)
-            }
+            b.background = if (primary) GlassSurfaces.button(density, 28f) else GlassSurfaces.plainButton(density, 28f)
+            b.stateListAnimator = null
             b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             b.minHeight = (48 * density).toInt()
             b.minimumHeight = (48 * density).toInt()
-            row.addView(b, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+            row.addView(b, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
                 marginStart = (4 * density).toInt()
                 marginEnd = (4 * density).toInt()
             })
@@ -169,8 +136,10 @@ class CelebrationPanel(context: Context) : LinearLayout(context) {
 
     fun bind(text: String, lang: String, onDone: () -> Unit, onShowAgain: () -> Unit) {
         message.text = text
+        SaarthiFonts.apply(message, bold = true)
         doneButton.text = CelebrationText.doneLabel(lang)
         againButton.text = CelebrationText.showAgainLabel(lang)
+        listOf(doneButton, againButton).forEach { SaarthiFonts.apply(it, bold = true) }
         doneButton.setOnClickListener { onDone() }
         againButton.setOnClickListener { onShowAgain() }
         message.setOnClickListener { onDone() }
@@ -179,5 +148,10 @@ class CelebrationPanel(context: Context) : LinearLayout(context) {
     /** TalkBack hears the message once, when the panel appears. */
     fun announceOnce(text: String) {
         announceForAccessibility(text)
+    }
+
+    private companion object {
+        /** The flower is about half of this; the rest is room for its light and sparkles. */
+        const val FLOWER_VIEW_DP = 144
     }
 }

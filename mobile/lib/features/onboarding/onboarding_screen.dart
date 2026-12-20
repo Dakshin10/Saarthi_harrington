@@ -8,6 +8,8 @@ import '../../core/app_language.dart';
 import '../../core/backend_api.dart';
 import '../../core/design_tokens.dart';
 import '../../core/saarthi_bridge.dart';
+import '../../core/saarthi_flower.dart';
+import '../../core/saarthi_glass.dart';
 import '../../core/saarthi_ui.dart';
 import '../../core/settings_store.dart';
 import '../../core/conversation_language.dart';
@@ -36,7 +38,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late int _step = widget.initialStep;
   late bool _checking = widget.initialStep == 0;
   bool _consentTrace = false;
-  bool _visualFallback = false;
 
   /// A40: the step and language last read aloud, so each is spoken once.
   String? _spokenFor;
@@ -392,12 +393,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _acceptConsentAndFinish() {
-    // U21a: keep the phone's Smart sight setting in step with this consent (was server only).
-    SettingsStore.save(SettingsStore.current.value.copyWith(smartSight: _visualFallback));
+    // The home screen turns vision on next (VisionAlwaysOn): the text agreed to here covers it.
     SaarthiBackendApi().updateConsentPreferences(
       lang: appLanguage.value,
       consentTrace: _consentTrace,
-      visualFallback: _visualFallback,
+      visualFallback: SettingsStore.current.value.smartSight,
     );
     SharedPreferences.getInstance().then((p) => p.setBool(kOnboardingDoneKey, true)).catchError((_) => false);
     // First completion only: the flower introduces Saarthi, then Main opens by itself.
@@ -414,7 +414,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     if (_checking) {
-      return const Scaffold(body: SizedBox.shrink());
+      return const SaarthiScaffold(body: SizedBox.shrink());
     }
     final isConsent = _step >= _consentStepIndex;
     final step = isConsent ? null : _steps[_step];
@@ -432,9 +432,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 en: step.cancelEn!, ta: step.cancelTa!, hi: step.cancelHi!, kn: step.cancelKn!, te: step.cancelTe!, ml: step.cancelMl!);
 
         final p = SaarthiPalette.of(context);
-        // Short screens keep the language rows and buttons in view: smaller hero, no landscape.
+        // Short screens keep the language rows and buttons in view: smaller hero.
         final compact = MediaQuery.sizeOf(context).height < 760;
-        return Scaffold(
+        return SaarthiScaffold(
           body: SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -451,10 +451,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ),
                 Expanded(
-                  child: Stack(
-                    children: [
-                      const Positioned(right: -6, top: 0, child: LeafSprig()),
-                      SingleChildScrollView(
+                  child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(SaarthiSpace.xl, SaarthiSpace.lg, SaarthiSpace.xl, 0),
                         child: isConsent
                             ? Column(
@@ -466,17 +463,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   OnboardingConsentStep(
                                     lang: lang,
                                     consentTrace: _consentTrace,
-                                    visualFallback: _visualFallback,
                                     onTraceChanged: (v) => setState(() => _consentTrace = v),
-                                    onVisualFallbackChanged: (v) => setState(() => _visualFallback = v),
                                   ),
                                   const SizedBox(height: SaarthiSpace.lg),
                                 ],
                               )
                             : _buildStandardStep(context, lang, step!, p, compact),
                       ),
-                    ],
-                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(SaarthiSpace.xl, SaarthiSpace.md, SaarthiSpace.xl, 0),
@@ -512,7 +505,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   )
                 else
                   const SizedBox(height: SaarthiSpace.md),
-                if (!compact) const LandscapeFooter(height: 90),
+                if (!compact) const SizedBox(height: SaarthiSpace.lg),
               ],
             ),
           ),
@@ -538,15 +531,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const Center(child: SaarthiWordmark(size: 34))
           else ...[
             const SizedBox(height: SaarthiSpace.lg),
-            const Center(child: SaarthiFlower(size: 120)),
+            const Center(child: SaarthiBloom(size: 132, assemble: false)),
             const SizedBox(height: SaarthiSpace.md),
             Text(
               'Saarthi',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: kSerifFamily,
-                fontFamilyFallback: kSerifFallback,
-                fontSize: 52,
+                fontSize: 44,
                 fontWeight: FontWeight.w700,
                 color: p.ink,
               ),

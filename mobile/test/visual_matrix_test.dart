@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saarthi/companion/companion_bridge.dart';
 import 'package:saarthi/companion/med/medicines_screen.dart';
+import 'package:saarthi/core/action_mode.dart';
 import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/core/app_theme.dart';
 import 'package:saarthi/core/saarthi_fonts.dart';
@@ -37,6 +38,7 @@ final _screens = <String, Widget Function(AppLanguage lang)>{
   'settings': (_) => PreferencesScreen(onSmartSightConsent: (_) async {}),
   'voice_listening': voiceListening,
   'voice_confirming': voiceConfirming,
+  'voice_action': voiceStartingAction,
   'voice_offline': voiceOfflineScreen,
   'onboarding': (_) => const OnboardingScreen(),
   'onboarding_consent': (_) => const OnboardingScreen(initialStep: 6),
@@ -50,6 +52,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     ConversationController.shared.reset();
     CompanionBridge.familyConnected.value = false;
+    ActionMode.reset();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('ai.saarthi/host'),
       (call) async => switch (call.method) {

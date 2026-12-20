@@ -19,6 +19,7 @@ class VoiceReply {
     this.alreadySpoken = false,
     this.launch,
     this.launchNeedsPermission = false,
+    this.failureSentence,
     this.afterClose,
   });
 
@@ -37,6 +38,9 @@ class VoiceReply {
 
   /// When [launch] fails, the reason is a missing permission.
   final bool launchNeedsPermission;
+
+  /// Read when [launch] returned false: what went wrong, or null when a permission is missing.
+  final String? Function()? failureSentence;
 
   /// Runs on the main screen once the voice screen has closed ("show medicines").
   final VoidCallback? afterClose;
@@ -322,12 +326,14 @@ class VoiceSessionDriver extends ChangeNotifier {
     if (!_isCurrent(turnId)) return;
     if (started) _afterClose = reply?.afterClose;
     final lang = _host.language;
-    final needsPermission = reply?.launchNeedsPermission ?? false;
+    final knownFailure = started ? null : reply?.failureSentence?.call();
+    final needsPermission = knownFailure == null && (reply?.launchNeedsPermission ?? false);
     _dispatch(GuideLaunchResult(
       turnId,
       started: started,
       needsPermission: needsPermission,
-      failureSentence: needsPermission ? voiceGuideNeedsPermission(lang) : voiceCouldNotOpen(lang),
+      failureSentence:
+          knownFailure ?? (needsPermission ? voiceGuideNeedsPermission(lang) : voiceCouldNotOpen(lang)),
     ));
   }
 }

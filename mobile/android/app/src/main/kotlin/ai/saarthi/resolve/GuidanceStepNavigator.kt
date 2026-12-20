@@ -407,7 +407,7 @@ object GuidanceStepNavigator {
             ?: steps.firstNotNullOfOrNull { it.expectedPackage }
         if (!expectedPkg.isNullOrBlank() &&
             snapshot.packageName.isNotBlank() &&
-            snapshot.packageName != "ai.saarthi" &&
+            !ai.saarthi.OwnPackage.isOwn(snapshot.packageName) &&
             !PostconditionEvaluator.matchesPackage(snapshot.packageName, expectedPkg)
         ) {
             return WrongScreenDiagnosis.LeftTargetApp(expectedPkg, snapshot.packageName)

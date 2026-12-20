@@ -8,6 +8,8 @@ import 'package:saarthi/core/app_language.dart';
 import 'package:saarthi/features/conversation/conversation_controller.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 
+import 'support/type_box.dart';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -41,7 +43,10 @@ void main() {
     final talkSize = tester.getSize(find.byKey(const Key('primary_action')));
     expect(talkSize.height, greaterThanOrEqualTo(48.0));
 
-    await tester.scrollUntilVisible(find.byKey(const Key('main_send_btn')), 150, scrollable: scrollable);
+    for (final key in ['primary_action', 'main_send_btn', 'main_settings_btn']) {
+      expect(tester.getSize(find.byKey(Key(key), skipOffstage: false)).shortestSide, greaterThanOrEqualTo(48.0));
+    }
+    await openMainTypeField(tester);
     final sendSize = tester.getSize(find.byKey(const Key('main_send_btn')));
     expect(sendSize.height, greaterThanOrEqualTo(48.0));
 

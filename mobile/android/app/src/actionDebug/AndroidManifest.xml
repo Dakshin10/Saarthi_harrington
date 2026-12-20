@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug build of the action flavor only: lets device tests submit a request adb cannot type. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- DUMP is held by the adb shell and the system, never by an ordinary app. -->
+        <receiver
+            android:name="ai.saarthi.action.DebugUtteranceReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="ai.saarthi.action.DEBUG_UTTERANCE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

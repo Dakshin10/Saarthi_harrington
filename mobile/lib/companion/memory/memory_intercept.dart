@@ -28,12 +28,26 @@ class MemoryIntercept {
     required this.forget,
     required this.confirm,
     required this.say,
+    this.people = _nobody,
+    this.save = _notSaved,
+    this.canSearchContacts = _no,
   });
+
+  static Future<List<(String, String?)>> _nobody() async => const [];
+  static Future<bool> _notSaved(String name, String relation) async => false;
+  static bool _no() => false;
 
   final Future<MemoryResolution?> Function(String utterance) resolve;
   final Future<bool> Function(String phone) dial;
   final Future<(int, String)?> Function() lastCreated;
   final Future<bool> Function(int id) forget;
+
+  /// Everyone remembered, as (name, relation).
+  final Future<List<(String, String?)>> Function() people;
+  final Future<bool> Function(String name, String relation) save;
+
+  /// True when Saarthi may look a person up in Contacts itself (Action mode).
+  final bool Function() canSearchContacts;
 
   /// Speaks the line for [key] with [vars] and asks yes/no; true only on an explicit yes.
   final Future<bool> Function(String key, Map<String, String> vars) confirm;
@@ -58,13 +72,37 @@ class MemoryIntercept {
     caseSensitive: false,
   );
 
+  static const _relations = {
+    'son': 'son',
+    'daughter': 'daughter',
+    'grandson': 'grandson',
+    'granddaughter': 'granddaughter',
+    'nephew': 'nephew',
+    'niece': 'niece',
+    'wife': 'spouse',
+    'husband': 'spouse',
+  };
+  static final String _relationWords = _relations.keys.join('|');
+  static final RegExp _myPerson = RegExp('\\bmy\\s+($_relationWords)\\b', caseSensitive: false);
+
+  /// "Remember my son is Nihil Mukkesh", "My son's name is Nihil".
+  static final RegExp _remember = RegExp(
+    '^\\s*(?:please\\s+)?(?:(?:remember|save)\\s+(?:that\\s+)?my\\s+($_relationWords)(?:[\'’]?s\\s+name)?\\s+(?:is|as)'
+    '|my\\s+($_relationWords)[\'’]?s\\s+name\\s+is)'
+    r"\s+(?:called\s+|named\s+)?([\p{L}\p{M}][\p{L}\p{M}.'’-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}.'’-]*){0,3}?)\s*[.!]*\s*$",
+    caseSensitive: false,
+    unicode: true,
+  );
+
   /// Cheap check on the Dart side so ordinary questions never wait on the native store.
-  static bool mightHandle(String text) => isForgetRequest(text) || _callWord.hasMatch(text);
+  static bool mightHandle(String text) => isForgetRequest(text) || _callWord.hasMatch(text) || _myPerson.hasMatch(text);
 
   Future<MemoryOutcome> handle(String utterance) async {
     if (isForgetRequest(utterance)) return _forgetThat();
+    final remembered = _remember.firstMatch(utterance);
+    if (remembered != null) return _rememberPerson(remembered);
     final r = await resolve(utterance);
-    if (r == null) return MemoryOutcome.pass;
+    if (r == null) return _withSavedName(utterance);
     if (r.kind == 'ambiguous') {
       await say('memory.ambiguous', {'a': r.name, 'b': r.other ?? ''});
       return MemoryOutcome.done;
@@ -72,6 +110,7 @@ class MemoryIntercept {
     if (r.whatsapp) return MemoryOutcome.send('Make a WhatsApp video call to ${r.name}');
     final phone = r.phone;
     if (r.kind != 'resolved' || phone == null) {
+      if (canSearchContacts()) return MemoryOutcome.send('Call ${r.name}');
       await say('memory.no_number', {'person': r.name});
       return MemoryOutcome.done;
     }
@@ -80,6 +119,28 @@ class MemoryIntercept {
       return MemoryOutcome.done;
     }
     return MemoryOutcome.pass;
+  }
+
+  Future<MemoryOutcome> _rememberPerson(RegExpMatch m) async {
+    final relation = _relations[(m.group(1) ?? m.group(2)!).toLowerCase()]!;
+    final name = m.group(3)!.replaceFirst(RegExp(r'[.\s]+$'), '');
+    if (!await save(name, relation)) return MemoryOutcome.pass;
+    await say('memory.person_saved', {'person': name});
+    return MemoryOutcome.done;
+  }
+
+  /// "Tell my son I reached" becomes "Tell Nihil I reached" when exactly one son is remembered.
+  Future<MemoryOutcome> _withSavedName(String utterance) async {
+    final said = _myPerson.firstMatch(utterance);
+    if (said == null) return MemoryOutcome.pass;
+    final relation = _relations[said.group(1)!.toLowerCase()];
+    final names = {for (final (name, r) in await people()) if (r == relation) name};
+    if (names.isEmpty) return MemoryOutcome.pass;
+    if (names.length > 1) {
+      await say('memory.ambiguous', {'a': names.first, 'b': names.elementAt(1)});
+      return MemoryOutcome.done;
+    }
+    return MemoryOutcome.send(utterance.replaceRange(said.start, said.end, names.single));
   }
 
   Future<MemoryOutcome> _forgetThat() async {

@@ -1,0 +1,158 @@
+package ai.saarthi.action.exec
+
+import ai.saarthi.action.core.ActionCommandMapper
+import ai.saarthi.action.core.ActionExecutor
+import ai.saarthi.action.core.ActionKey
+import ai.saarthi.action.core.LocalActionSafety
+import ai.saarthi.action.core.Outcome
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
+import android.view.KeyEvent
+
+/**
+ * Default executor: the accessibility service's own gesture API (no root, no Shizuku).
+ *
+ * - Every input belongs to a turn. [releaseAll] (Stop) starts a new turn, so a gesture that
+ *   completes after Stop reports REFUSED and the run ignores it.
+ * - Each gesture is one complete stroke (never `willContinue`), so the finger always lifts.
+ * - Swipes are clamped clear of the status bar, the navigation bar and the side back-gesture zones.
+ * - Typing goes through [ActionTypist] (IME connection, ACTION_SET_TEXT fallback). It refuses
+ *   password fields.
+ * - [canControl] is false on a locked phone and on denied apps (Saarthi itself, payments,
+ *   permission prompts, installers).
+ */
+class AccessibilityActionExecutor(
+    private val service: AccessibilityService,
+    private val typist: ActionTypist,
+) : ActionExecutor {
+    private val handler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var turn = 0
+
+    override val screenWidth: Int get() = service.resources.displayMetrics.widthPixels
+    override val screenHeight: Int get() = service.resources.displayMetrics.heightPixels
+
+    override fun canControl(): Boolean {
+        val keyguard = service.getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked == true) return false
+        val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return false
+        return !LocalActionSafety.isDeniedPackage(pkg)
+    }
+
+    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) = stroke(point(x, y), TAP_MS, done)
+
+    override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) = stroke(point(x, y), LONG_PRESS_MS, done)
+
+    override fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, done: (Outcome) -> Unit) {
+        val w = screenWidth.toFloat()
+        val h = screenHeight.toFloat()
+        val path = Path().apply {
+            moveTo(clampX(x1, w), clampY(y1, h))
+            lineTo(clampX(x2, w), clampY(y2, h))
+        }
+        stroke(path, SWIPE_MS, done)
+    }
+
+    override fun typeText(text: String, done: (Outcome) -> Unit) {
+        typeWhenFocused(text, turn, FOCUS_TRIES, done)
+    }
+
+    /** The field was only just tapped: some apps (Chrome) swap in a new field first. */
+    private fun typeWhenFocused(text: String, myTurn: Int, triesLeft: Int, done: (Outcome) -> Unit) {
+        when {
+            myTurn != turn -> post(done, Outcome.REFUSED)
+            typist.hasField() || triesLeft == 0 ->
+                typist.type(text) { outcome -> post(done, if (myTurn == turn) outcome else Outcome.REFUSED) }
+            else -> handler.postDelayed({ typeWhenFocused(text, myTurn, triesLeft - 1, done) }, FOCUS_POLL_MS)
+        }
+    }
+
+    override fun key(key: ActionKey, done: (Outcome) -> Unit) {
+        when (key) {
+            ActionKey.BACK -> globalBack(done)
+            ActionKey.HOME -> globalHome(done)
+            ActionKey.ENTER -> typist.sendKey(KeyEvent.KEYCODE_ENTER) { post(done, it) }
+            ActionKey.TAB -> typist.sendKey(KeyEvent.KEYCODE_TAB) { post(done, it) }
+            ActionKey.DELETE -> typist.sendKey(KeyEvent.KEYCODE_DEL) { post(done, it) }
+        }
+    }
+
+    override fun globalBack(done: (Outcome) -> Unit) = global(AccessibilityService.GLOBAL_ACTION_BACK, done)
+
+    override fun globalHome(done: (Outcome) -> Unit) = global(AccessibilityService.GLOBAL_ACTION_HOME, done)
+
+    override fun releaseAll() {
+        // Late completions of the old turn are reported as REFUSED. Strokes are at most
+        // LONG_PRESS_MS long and always lift, so nothing stays pressed.
+        turn++
+    }
+
+    private fun global(action: Int, done: (Outcome) -> Unit) {
+        val ok = runCatching { service.performGlobalAction(action) }.getOrDefault(false)
+        post(done, if (ok) Outcome.DONE else Outcome.REFUSED)
+    }
+
+    private fun stroke(path: Path?, durationMs: Long, done: (Outcome) -> Unit) {
+        if (path == null) {
+            post(done, Outcome.INVALID)
+            return
+        }
+        val myTurn = turn
+        var answered = false
+        val once: (Outcome) -> Unit = { o ->
+            if (!answered) {
+                answered = true
+                done(o)
+            }
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs))
+            .build()
+        val accepted = runCatching {
+            service.dispatchGesture(
+                gesture,
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        once(if (myTurn == turn) Outcome.DONE else Outcome.REFUSED)
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        once(Outcome.REFUSED)
+                    }
+                },
+                handler,
+            )
+        }.getOrDefault(false)
+        if (!accepted) post(once, Outcome.REFUSED)
+    }
+
+    private fun point(x: Float, y: Float): Path? {
+        val w = screenWidth.toFloat()
+        val h = screenHeight.toFloat()
+        if (x.isNaN() || y.isNaN() || x < 0f || y < 0f || x >= w || y >= h) return null
+        return Path().apply { moveTo(x, y) }
+    }
+
+    private fun clampX(x: Float, w: Float): Float =
+        x.coerceIn(w * ActionCommandMapper.EDGE_SIDE * 2, w * (1f - ActionCommandMapper.EDGE_SIDE * 2))
+
+    private fun clampY(y: Float, h: Float): Float =
+        y.coerceIn(h * ActionCommandMapper.EDGE_TOP * 2, h * (1f - ActionCommandMapper.EDGE_BOTTOM * 2))
+
+    private fun post(done: (Outcome) -> Unit, outcome: Outcome) {
+        handler.post { done(outcome) }
+    }
+
+    private companion object {
+        const val TAP_MS = 60L
+        const val LONG_PRESS_MS = 650L
+        const val SWIPE_MS = 320L
+        const val FOCUS_TRIES = 8
+        const val FOCUS_POLL_MS = 150L
+    }
+}

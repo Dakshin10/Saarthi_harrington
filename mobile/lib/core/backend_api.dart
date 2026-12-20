@@ -9,6 +9,7 @@ import 'app_language.dart';
 import 'conversation_context.dart';
 import 'conversation_language.dart';
 import 'saarthi_bridge.dart';
+import 'settings_store.dart';
 
 enum BackendStatus {
   connected,
@@ -217,7 +218,7 @@ class SaarthiBackendApi {
   int _eventSeq = 0;
   bool _sessionHasTask = false;
   bool _consentTrace = false;
-  bool _visualFallback = false;
+  bool _visualFallback = const SaarthiSettings().smartSight;
   DateTime? _unreachableUntil;
   BackendStatus _status = BackendStatus.unreachable;
   Map<String, dynamic>? _lastReadyPayload;

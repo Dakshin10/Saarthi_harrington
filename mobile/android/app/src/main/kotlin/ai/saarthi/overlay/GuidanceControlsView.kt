@@ -107,11 +107,7 @@ class GuidanceControlsView(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_HORIZONTAL
         val pad = (4 * density).toInt()
         setPadding(pad, pad, pad, pad)
-        background = GradientDrawable().apply {
-            setColor(palette.surface)
-            cornerRadius = 20f * density
-            setStroke((1 * density).toInt().coerceAtLeast(1), palette.divider)
-        }
+        background = GlassSurfaces.pane(density, 32f)
         elevation = 6f * density
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         addView(extrasRow)
@@ -173,7 +169,7 @@ class GuidanceControlsView(context: Context) : LinearLayout(context) {
         contentDescription = spec.contentDescription
         background = GradientDrawable().apply {
             setColor(palette.card)
-            cornerRadius = 14f * density
+            cornerRadius = 24f * density
         }
     }
 

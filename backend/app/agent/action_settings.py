@@ -1,0 +1,333 @@
+"""Settings rung for action mode: one switch or page of the phone's Settings, without a model.
+
+"Turn off Bluetooth" opens the Bluetooth page itself, presses its main switch once, and is done only
+when the screen shows the switch in the asked position. "How much storage is free" opens the page.
+
+A goal matches only when every word of it is understood. Anything extra ("... for Swiggy", "... and
+connect my speaker") is left to the model, so half of a request is never done in silence.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from app.agent.action_schemas import WireStep
+from app.agent.intent_fidelity import extract_direction
+from app.agent.schemas import Element, ScreenSnapshot
+
+SETTINGS_PACKAGE = "com.android.settings"
+_NUKTA = "\u093c"
+_SWITCH_WAITS = 2
+
+
+@dataclass(frozen=True)
+class SettingTopic:
+    name: str
+    action: str
+    phrases: tuple[str, ...]
+    # Texts that prove the right page is open. Empty for a page that is only shown.
+    page_labels: tuple[str, ...] = ()
+    # Two choices instead of a switch (Samsung's Light / Dark): the one to press for on and off.
+    choices: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+
+
+@dataclass(frozen=True)
+class SettingGoal:
+    topic: SettingTopic
+    direction: Literal["on", "off"] | None  # None: only show the page
+
+
+# Phrases are compared after _norm(): lower case, no hyphens, no Hindi nukta.
+_TOPICS: tuple[SettingTopic, ...] = (
+    SettingTopic(
+        "Wi-Fi", "android.settings.WIFI_SETTINGS",
+        ("wifi", "wi fi", "வைஃபை", "வைபை", "वाईफाई", "वाई फाई", "वायफाय", "ವೈಫೈ", "ವೈ ಫೈ",
+         "వైఫై", "వై ఫై", "വൈഫൈ", "വൈ ഫൈ"),
+        ("wi-fi", "wlan", "internet", "வைஃபை", "वाई-फ़ाई"),
+    ),
+    SettingTopic(
+        "Bluetooth", "android.settings.BLUETOOTH_SETTINGS",
+        ("bluetooth", "blue tooth", "ப்ளூடூத்", "புளூடூத்", "ब्लूटूथ", "ಬ್ಲೂಟೂತ್", "బ్లూటూత్",
+         "ബ്ലൂടൂത്ത്"),
+        ("bluetooth", "புளூடூத்", "ब्लूटूथ"),
+    ),
+    SettingTopic(
+        "Location", "android.settings.LOCATION_SOURCE_SETTINGS",
+        ("location", "gps", "லொகேஷன்", "இருப்பிடம்", "लोकेशन", "जीपीएस", "ಲೊಕೇಶನ್", "లొకేషన్",
+         "ലൊക്കേഷൻ"),
+        ("location", "இருப்பிடம்", "लोकेशन", "जगह"),
+    ),
+    SettingTopic(
+        "Do not disturb", "android.settings.ZEN_MODE_SETTINGS",
+        ("do not disturb", "dont disturb", "don't disturb", "dnd", "டு நாட் டிஸ்டர்ப்",
+         "डू नॉट डिस्टर्ब", "परेशान न करें"),
+        ("do not disturb", "தொந்தரவு செய்ய வேண்டாம்", "परेशान न करें"),
+    ),
+    SettingTopic(
+        "Auto rotate", "android.settings.AUTO_ROTATE_SETTINGS",
+        ("auto rotate", "autorotate", "auto rotation", "screen rotation", "ஆட்டோ ரொட்டேட்",
+         "ऑटो रोटेट"),
+        ("auto-rotate screen", "use auto-rotate", "auto-rotate"),
+    ),
+    SettingTopic(
+        "Dark mode", "android.settings.DARK_THEME_SETTINGS",
+        ("dark mode", "dark theme", "night mode", "டார்க் மோட்", "डार्क मोड", "ಡಾರ್ಕ್ ಮೋಡ್",
+         "డార్క్ మోడ్", "ഡാർക്ക് മോഡ്"),
+        ("dark theme", "use dark theme", "dark mode"),
+        choices=(("dark", "டார்க்", "डार्क"), ("light", "லைட்", "लाइट")),
+    ),
+    SettingTopic(
+        "Power saving", "android.settings.BATTERY_SAVER_SETTINGS",
+        ("battery saver", "power saving mode", "power saving", "power saver", "பேட்டரி சேவர்",
+         "बैटरी सेवर"),
+        ("power saving", "battery saver", "use battery saver"),
+    ),
+    SettingTopic("Storage", "android.settings.INTERNAL_STORAGE_SETTINGS",
+                 ("storage space", "storage", "ஸ்டோரேஜ்", "स्टोरेज")),
+    SettingTopic("Battery", "android.intent.action.POWER_USAGE_SUMMARY",
+                 ("battery", "பேட்டரி", "बैटरी")),
+)
+
+_ON = ("turn on", "switch on", "put on", "enable", "start", "on", "ஆன்", "இயக்கு", "चालू", "ऑन",
+       "chalu", "ಆನ್", "ఆన్", "ഓൺ", "ഓണാക്കൂ", "ഓണാക്കുക")
+_OFF = ("turn off", "switch off", "shut off", "put off", "disable", "stop", "off", "ஆஃப்", "ஆப்",
+        "அணை", "நிறுத்து", "बंद", "ऑफ", "band", "bandh", "ಆಫ್", "ఆఫ్", "ഓഫ്", "ഓഫാക്കൂ",
+        "ഓഫാക്കുക")
+
+# Words that add nothing to a switch request. Any other word left over means "not understood".
+_FILLER = frozenset(
+    "please kindly can could you my the a phone phones mobile mode now it to this in on of for me "
+    "saarthi pannu pannunga pannungo pannidu seiyunga karo kar do kijiye dijiye mera ko "
+    "செய் செய்யவும் செய்யுங்கள் செய்யுங்க பண்ணு பண்ணுங்க என் போன் மொபைல் "
+    "करो कर करें कीजिए कीजिये दो दीजिए को मेरा मेरे फोन का की में मोबाइल "
+    "ಮಾಡಿ ಮಾಡು ನನ್ನ ಫೋನ್ చేయి చేయండి చెయ్యి చెయ్యండి నా ఫోన్ ചെയ്യൂ ചെയ്യുക എന്റെ ഫോൺ".split()
+)
+_SHOW_FILLER = _FILLER | frozenset(
+    "open show check see settings setting page go tell is are there what whats how much many free "
+    "left remaining available full usage used on your "
+    "காட்டு காட்டுங்கள் எவ்வளவு இருக்கு இருக்கிறது खोलो दिखाओ कितना कितनी है बची खाली".split()
+)
+
+
+def _norm(text: str) -> str:
+    """Lower case, hyphens and the nukta dropped: "Wi-Fi" and "वाई-फ़ाई" equal "wifi", "वाईफाई"."""
+    t = unicodedata.normalize("NFD", text.lower()).replace(_NUKTA, "").replace("-", "")
+    t = unicodedata.normalize("NFC", t)
+    return " ".join(re.sub(r"[.,!?।]", " ", t).split())
+
+
+def _cut(text: str, phrases: tuple[str, ...]) -> str | None:
+    """[text] without the longest phrase it holds as whole words, or None when it holds none."""
+    for phrase in sorted((_norm(p) for p in phrases), key=len, reverse=True):
+        padded = f" {text} "
+        if f" {phrase} " in padded:
+            return " ".join(padded.replace(f" {phrase} ", " ", 1).split())
+    return None
+
+
+def _cut_direction(text: str) -> tuple[Literal["on", "off"] | None, str]:
+    off = _cut(text, _OFF)
+    if off is not None:
+        return "off", off
+    on = _cut(text, _ON)
+    return ("on", on) if on is not None else (None, text)
+
+
+def _split_verb(text: str) -> str:
+    """"turn wifi off" and "switch the bluetooth on": the verb stands apart from on/off."""
+    return re.sub(r"^((?:please |can you |could you )*)(?:turn|switch|put) (.+) (on|off)$",
+                  r"\1turn \3 \2", text)
+
+
+def match_setting(goal: str) -> SettingGoal | None:
+    text = _split_verb(_norm(goal))
+    for topic in _TOPICS:
+        rest = _cut(text, topic.phrases)
+        if rest is None:
+            continue
+        if topic.page_labels:
+            direction, left = _cut_direction(rest)
+            if direction is not None:
+                return SettingGoal(topic, direction) if _only(left, _FILLER) else None
+            # "Is the Bluetooth on?" is a question: looking is fine, pressing is not.
+        return SettingGoal(topic, None) if _only(rest, _SHOW_FILLER) else None
+    return None
+
+
+def _only(text: str, allowed: frozenset[str]) -> bool:
+    return all(word in allowed for word in text.split())
+
+
+def open_page_step(goal: SettingGoal) -> WireStep:
+    return WireStep(action="open_intent", label=goal.topic.name,
+                    intent={"kind": "OPEN_SETTINGS", "action": goal.topic.action})
+
+
+@dataclass(frozen=True)
+class SettingMove:
+    """What to do next: press or wait, finish, or say that it could not be seen to happen."""
+
+    kind: Literal["step", "done", "unsure"]
+    step: WireStep | None = None
+
+
+_CHOOSER_PICKS = ("settings", "just once")
+_RADIO_GAP = 0.06
+
+
+def _texts(el: Element) -> tuple[str, ...]:
+    return tuple(t.strip().lower() for t in (el.text, el.desc) if t and t.strip())
+
+
+def _pressable(el: Element, snap: ScreenSnapshot) -> Element:
+    if el.clickable:
+        return el
+    return next((e for e in snap.elements
+                 if e.id == el.clickable_ancestor_id and e.clickable), el)
+
+
+def _choice(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[Element, bool] | None:
+    """The wanted one of two radio choices, and whether it is already chosen.
+
+    The label is pressed: Samsung's radio takes no press of its own, and the phone puts its state
+    on the label. Elsewhere the radio is an element (reported as a plain button) under the label.
+    """
+    if goal.topic.choices is None:
+        return None
+    names = goal.topic.choices[0 if goal.direction == "on" else 1]
+    shown = [e for e in snap.elements if e.visible]
+    if not all(any(set(_texts(e)) & set(group) for e in shown) for group in goal.topic.choices):
+        return None
+    label = next(e for e in shown if set(_texts(e)) & set(names))
+    return label, any(e.checked is True and (e is label or _is_radio_of(label, e)) for e in shown)
+
+
+def _is_radio_of(label: Element, el: Element) -> bool:
+    left, _, right, bottom = label.bounds_norm
+    middle = (el.bounds_norm[0] + el.bounds_norm[2]) / 2
+    return (el.role.value in ("radio", "button") and left <= middle <= right
+            and abs(el.bounds_norm[1] - bottom) < _RADIO_GAP)
+
+
+def _main_switch(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[Element, bool] | None:
+    """The page's own switch (the topmost), and whether it is already as asked."""
+    labels = goal.topic.page_labels
+    if not any(set(_texts(e)) & set(labels) for e in snap.elements if e.visible):
+        return None
+    switches = [e for e in snap.elements
+                if e.visible and e.role.value == "switch" and e.checked is not None]
+    if not switches:
+        return None
+    top = min(switches, key=lambda e: e.bounds_norm[1])
+    return top, top.checked == (goal.direction == "on")
+
+
+def _chooser_step(snap: ScreenSnapshot, taps: int) -> WireStep | None:
+    """Settings on Android's app chooser, then "Just once" if the list is still there.
+
+    Never "Always": that choice is the user's.
+    """
+    if taps >= len(_CHOOSER_PICKS):
+        return None
+    pick = next((e for e in snap.elements if e.visible and _CHOOSER_PICKS[taps] in _texts(e)), None)
+    if pick is None:
+        return None
+    return WireStep(action="tap", element_id=_pressable(pick, snap).id,
+                    label=pick.text or pick.desc)
+
+
+def _page_shows(goal: SettingGoal, snap: ScreenSnapshot) -> bool:
+    name = goal.topic.name.lower()
+    return any(name in text for e in snap.elements if e.visible for text in _texts(e))
+
+
+def _between_apps(snap: ScreenSnapshot) -> bool:
+    """Still on the home screen, or on Android's own "Complete action using" list."""
+    return snap.package == "android" or "launcher" in snap.package
+
+
+def setting_next(
+    goal: SettingGoal, snap: ScreenSnapshot, executed: list[dict[str, Any]]
+) -> SettingMove | None:
+    """The next move on the opened page. None: this page is not known here, the model takes over.
+
+    The switch is pressed at most once. While the phone is still switching (Bluetooth takes a
+    second) the old position shows, and pressing again would undo what was just done.
+    """
+    waits = 0
+    for past in reversed(executed):
+        if past.get("action") != "wait":
+            break
+        waits += 1
+    wait = SettingMove("step", WireStep(action="wait"))
+    if goal.direction is None:
+        if not _between_apps(snap):
+            # Settings may show its own front page for a moment before it moves on.
+            settled = waits > 0 or _page_shows(goal, snap)
+            return SettingMove("done") if settled else wait
+        pick = _chooser_step(snap, sum(past.get("action") == "tap" for past in executed))
+        if pick is not None:
+            return SettingMove("step", pick)
+        return wait if waits < _SWITCH_WAITS else None
+    found = None
+    if snap.package == SETTINGS_PACKAGE:
+        found = _choice(goal, snap) or _main_switch(goal, snap)
+    if found is not None and found[1]:
+        return SettingMove("done")
+    pressed = any(past.get("action") == "tap" for past in executed)
+    if pressed or found is None:
+        if waits < _SWITCH_WAITS:
+            return wait
+        return SettingMove("unsure") if pressed else None
+    target = _pressable(found[0], snap)
+    return SettingMove("step", WireStep(action="tap", element_id=target.id, label=goal.topic.name))
+
+
+# --- Switches pressed by the model ------------------------------------------------------------
+
+_SWITCH_ROLES = frozenset({"switch", "checkbox"})
+_STATE_TEXTS = frozenset({"on", "off"})
+_TWO_TASKS = re.compile(r"\b(?:and|then)\b|,|और|फिर|மற்றும்|பிறகு")
+_MIN_WORD = 3
+
+
+def _switch_of(element_id: str | None, snap: ScreenSnapshot) -> Element | None:
+    """The switch a press on [element_id] changes: itself, or the only one inside that row."""
+    el = next((e for e in snap.elements if e.id == element_id), None)
+    if el is None or el.role.value in _SWITCH_ROLES:
+        return el
+    inside = [e for e in snap.elements
+              if e.clickable_ancestor_id == element_id and e.role.value in _SWITCH_ROLES]
+    return inside[0] if len(inside) == 1 else None
+
+
+def _name_of(switch: Element, snap: ScreenSnapshot) -> str | None:
+    """What the switch is called: its own text, or a text on its row that is not just On/Off."""
+    middle = (switch.bounds_norm[1] + switch.bounds_norm[3]) / 2
+    row = [e for e in snap.elements
+           if e.visible and e.bounds_norm[1] <= middle <= e.bounds_norm[3]]
+    for el in [switch, *row]:
+        for text in _texts(el):
+            if text not in _STATE_TEXTS:
+                return text
+    return None
+
+
+def switch_name(element_id: str | None, snap: ScreenSnapshot) -> str | None:
+    """Name of the switch that a press on [element_id] changes, or None when it changes none."""
+    switch = _switch_of(element_id, snap)
+    return _name_of(switch, snap) if switch is not None else None
+
+
+def switch_as_asked(goal: str, name: str, snap: ScreenSnapshot) -> bool:
+    """The one switch the goal names now shows the asked position. Unsure means False."""
+    direction = extract_direction(goal)
+    if direction not in ("on", "off") or _TWO_TASKS.search(goal.lower()):
+        return False
+    said = set(_norm(goal).split())
+    if not any(len(word) >= _MIN_WORD and word in said for word in _norm(name).split()):
+        return False
+    return any(e.visible and e.role.value in _SWITCH_ROLES and _name_of(e, snap) == name
+               and e.checked == (direction == "on") for e in snap.elements)

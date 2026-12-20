@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/action_mode.dart';
 import '../../core/app_language.dart';
 import '../../core/conversation_language.dart';
 import '../../core/saarthi_bridge.dart';
@@ -25,6 +26,10 @@ MemoryIntercept liveMemoryIntercept(BuildContext context, {void Function(String 
     dial: MemoryBridge.dial,
     lastCreated: MemoryBridge.lastCreated,
     forget: MemoryBridge.forget,
+    people: MemoryBridge.people,
+    save: (name, relation) async =>
+        await MemoryBridge.savePerson(name: name, relation: relation, source: 'senior_voice') != null,
+    canSearchContacts: () => ActionMode.active,
     say: say,
     confirm: (key, vars) async {
       final text = await line(key, vars);

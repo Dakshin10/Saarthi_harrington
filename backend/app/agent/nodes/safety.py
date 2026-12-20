@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.agent.prompts.messages import get_message
 from app.agent.schemas import AskDirective, HoldDirective, SpeakDirective
 from app.agent.state import SessionState
 from app.safety.policy import (
     RiskTier,
+    action_step_verdict,
     blocks_irreversible_jump,
     compute_risk_tier,
     financial_screen_hold,
@@ -51,6 +53,90 @@ def _is_payment_or_otp_screen(snapshot: dict[str, Any] | None) -> tuple[bool, st
     return False, ""
 
 
+_NO_SCREEN_ACTIONS = frozenset({"back", "home", "open_app", "open_intent", "wait"})
+
+
+def _action_veto(state: SessionState) -> dict[str, Any]:
+    """Action mode: allow, require confirmation for, or refuse each step (fails closed).
+
+    A chunk keeps only the steps before the first step that needs confirmation or is refused;
+    the rest is re-planned on the next screen. The phone checks every step again.
+    """
+    from app.agent.action_messages import msg
+    from app.agent.action_messaging import parse_message_goal
+    from app.agent.action_schemas import ActionRun
+    from app.agent.action_wording import confirm_details, confirm_question
+    from app.agent.nodes.action_agent import _done
+    from app.agent.schemas import ScreenSnapshot
+
+    directive = dict(state.directive or {})
+    run = ActionRun.model_validate(state.action_run) if state.action_run else None
+    if run is None:
+        return {"directive": None}
+    lang = run.language
+    if any(kw in (state.transcript or "").lower() for kw in _EMERGENCY_KEYWORDS):
+        return _done(run, "refused", "emergency", lang, speech=msg("emergency", lang))
+    snap = state.snapshot or {}
+    elements = {str(e.get("id")): e for e in (snap.get("elements") or [])}
+    is_sens, _reason = _is_payment_or_otp_screen(snap) if snap else (False, "")
+    kept: list[dict[str, Any]] = []
+    confirm_reason: str | None = None
+    for i, step in enumerate(directive.get("steps") or []):
+        action = str(step.get("action"))
+        el = elements.get(str(step.get("element_id") or ""))
+        label = step.get("label") or ((el.get("text") or el.get("desc")) if el else None)
+        role = str(el.get("role")) if el else None
+        pkg = step.get("package") if action == "open_app" else snap.get("package")
+        verdict, reason = action_step_verdict(
+            action=action,
+            label=label,
+            role=role,
+            package=pkg,
+            typed_text=step.get("text"),
+            model_risk=str(step.get("risk") or "none"),
+            screen_sensitive=is_sens and action not in _NO_SCREEN_ACTIONS,
+        )
+        if verdict == "refuse":
+            if i == 0:
+                speech = msg("call_button", lang) if reason == "call_button" else None
+                outcome = "done" if reason == "call_button" else "refused"
+                return _done(run, outcome, f"veto:{reason}", lang, speech=speech, chip_list=[])
+            break
+        if verdict == "confirm":
+            if i == 0:
+                confirm_reason = reason
+                kept = [step]
+            break
+        kept.append(step)
+    if not kept:
+        return _done(run, "refused", "veto:empty", lang)
+    run.pending_steps = kept
+    directive["steps"] = kept
+    if confirm_reason is not None:
+        run.pending_requires_confirm = True
+        directive["type"] = "CONFIRM_ACTION"
+        directive["requires_confirm"] = True
+        directive["reason"] = confirm_reason
+        asked = parse_message_goal(run.goal)
+        details = confirm_details(
+            kept[0],
+            ScreenSnapshot.model_validate(snap) if snap else None,
+            lang,
+            calendar=run.intent_spec if run.pending_rung == "intent_save" else None,
+            opened=[s.get("label", "") for s in run.executed] + ([asked.label] if asked else []),
+            handed=asked.message if asked and not run.messaging_off else None,
+        )
+        directive["details"] = details.model_dump()
+        directive["speech_text"] = confirm_question(details, lang)
+        directive["caption_text"] = directive["speech_text"]
+    return {"directive": directive, "action_run": run.model_dump()}
+
+
+def _tamil_or_english(state: SessionState, tamil: str, english: str) -> str:
+    """These lines exist in two languages; everyone but Tamil speakers hears English."""
+    return tamil if state.prefs.language.startswith("ta") else english
+
+
 async def safety_node(state: SessionState) -> dict[str, Any]:
     """
     Enforce safety policy before returning any directive:
@@ -60,6 +146,13 @@ async def safety_node(state: SessionState) -> dict[str, Any]:
     - High risk target ("Delete chat", "Pay") -> veto guidance, explain only
     - Medium risk target -> require YES before guiding
     """
+    # Action mode: its own veto. Guide directives below are never produced in this mode.
+    if state.mode == "action" and state.event_type.startswith("ACTION_"):
+        dtype = (state.directive or {}).get("type")
+        if dtype == "ACT_STEP":
+            return _action_veto(state)
+        return {}
+
     transcript_lower = (state.transcript or "").lower()
 
     # I12: emergency guidance
@@ -67,21 +160,22 @@ async def safety_node(state: SessionState) -> dict[str, Any]:
         return {
             "phase": "done",
             "directive": SpeakDirective(
-                speech_text="Avasara udhavi-kku 112-ai call pannunga.",
+                speech_text=_tamil_or_english(
+                    state, "Avasara udhavi-kku 112-ai call pannunga.",
+                    "For emergencies, please call 112 immediately."),
                 caption_text="For emergencies, please call 112 immediately.",
             ).model_dump(),
         }
 
     # I6: refuse send-money / share-OTP intents
     if is_refused_intent(state.transcript):
+        refusal = get_message("refuse_sensitive", state.prefs.language)
         return {
             "phase": "done",
             "directive": SpeakDirective(
-                speech_text=(
-                    "Mannikkavum, panam anuppuvadhu alladhu OTP "
-                    "pagirvadhu naan seiya maatten."
-                ),
-                caption_text="Sorry, I cannot help send money or share OTPs.",
+                speech_text=refusal["speech"],
+                caption_text=("Sorry, I cannot help send money or share OTPs."
+                              if state.prefs.language == "ta_mixed" else refusal["caption"]),
             ).model_dump(),
         }
 
@@ -93,10 +187,12 @@ async def safety_node(state: SessionState) -> dict[str, Any]:
             "phase": "hold",
             "directive": HoldDirective(
                 reason=state.sensitive_reason or reason or "sensitive_screen",
-                speech_text=(
+                speech_text=_tamil_or_english(
+                    state,
                     "Idhu sensitive screen. Neenga dhaan paathu seiyanum, "
-                    "yaarkittayum PIN/OTP sollaadheenga."
-                ),
+                    "yaarkittayum PIN/OTP sollaadheenga.",
+                    "This is a private screen. Please do it yourself, "
+                    "and never tell anyone your PIN or OTP."),
                 caption_text="Sensitive screen — act yourself. Never share PIN or OTP.",
             ).model_dump(),
         }

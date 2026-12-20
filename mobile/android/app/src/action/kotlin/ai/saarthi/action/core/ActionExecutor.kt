@@ -1,0 +1,51 @@
+package ai.saarthi.action.core
+
+/**
+ * Result of one input primitive.
+ *
+ * DONE: the input reached the screen. REFUSED: the executor declined (Stop pressed, protected
+ * screen, locked phone, password field, the system cancelled the gesture). INVALID: the request
+ * itself was malformed. UNKNOWN: the input may or may not have happened (the result was lost);
+ * the run must stop and ask the user to look at the screen.
+ */
+enum class Outcome { DONE, REFUSED, INVALID, UNKNOWN }
+
+/** Named keys the agent may press. Anything else is rejected before it reaches an executor. */
+enum class ActionKey { ENTER, BACK, HOME, TAB, DELETE }
+
+/**
+ * The phone's hands. Coordinates are physical screen pixels. Every call answers exactly once
+ * through [done]; implementations never throw to the caller.
+ *
+ * Implementations: AccessibilityActionExecutor (default, dispatchGesture), ShizukuActionExecutor
+ * (optional, shell-user input injection) and FakeActionExecutor (tests).
+ */
+interface ActionExecutor {
+    /** Screen size in pixels, for clamping and for mapping normalized bounds. */
+    val screenWidth: Int
+    val screenHeight: Int
+
+    /** False on a locked phone or on screens Saarthi must never touch (itself, permissions, installer). */
+    fun canControl(): Boolean
+
+    fun tap(x: Float, y: Float, done: (Outcome) -> Unit)
+
+    fun longPress(x: Float, y: Float, done: (Outcome) -> Unit)
+
+    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, done: (Outcome) -> Unit)
+
+    /** Types into the focused field. Refuses password fields. */
+    fun typeText(text: String, done: (Outcome) -> Unit)
+
+    fun key(key: ActionKey, done: (Outcome) -> Unit)
+
+    fun globalBack(done: (Outcome) -> Unit)
+
+    fun globalHome(done: (Outcome) -> Unit)
+
+    /**
+     * Stop: invalidate every queued input (late gestures are refused) and lift anything held.
+     * Safe to call at any time, from any state.
+     */
+    fun releaseAll()
+}

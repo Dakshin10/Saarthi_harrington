@@ -722,7 +722,29 @@ class SaarthiHostApiImpl(
                     context.startActivity(intent)
                     result.success(true)
                 }
-                else -> result.notImplemented()
+                // Optional flavor mode (ai.saarthi.mode.ModeHooks). The guide flavor answers only
+                // "actionModeStatus" (available = false) and handles nothing else.
+                "actionModeStatus" -> {
+                    val hooks = ai.saarthi.mode.ModeHooksProvider.instance
+                    hooks.attachAppContext(context.applicationContext)
+                    @Suppress("UNCHECKED_CAST")
+                    val handled = hooks.handleBridgeCall(call.method, call.arguments as? Map<String, Any?> ?: emptyMap())
+                    result.success(handled ?: mapOf("available" to hooks.actionModeAvailable))
+                }
+                else -> {
+                    val handled = if (call.method.startsWith("action")) {
+                        val hooks = ai.saarthi.mode.ModeHooksProvider.instance
+                        hooks.attachAppContext(context.applicationContext)
+                        @Suppress("UNCHECKED_CAST")
+                        hooks.handleBridgeCall(
+                            call.method,
+                            call.arguments as? Map<String, Any?> ?: emptyMap(),
+                        )
+                    } else {
+                        null
+                    }
+                    if (handled != null) result.success(handled) else result.notImplemented()
+                }
             }
         }
     }

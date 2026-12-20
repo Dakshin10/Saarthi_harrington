@@ -123,6 +123,10 @@
   "text": "{a} ആണോ {b} ആണോ?",
   "review": "NEEDS NATIVE REVIEW"
  },
+ "memory.person_saved": {
+  "text": "ശരി, {person} എന്ന പേര് ഓർത്തുവയ്ക്കാം.",
+  "review": "NEEDS NATIVE REVIEW"
+ },
  "memory.dialing": {
   "text": "{person}-നായി ഡയലർ തുറന്നു. വിളിക്കാൻ പച്ച ബട്ടൺ അമർത്തൂ.",
   "review": "NEEDS NATIVE REVIEW"

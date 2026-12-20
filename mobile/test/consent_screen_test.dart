@@ -29,19 +29,18 @@ void main() {
         .setMockMethodCallHandler(hostChannel, null);
   });
 
-  testWidgets('OnboardingConsentStep defaults optional toggles OFF and reads aloud', (tester) async {
+  testWidgets('OnboardingConsentStep states what vision sends, keeps tracing OFF and reads aloud', (tester) async {
     var trace = false;
-    var vision = false;
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: OnboardingConsentStep(
-            lang: AppLanguage.en,
-            consentTrace: trace,
-            visualFallback: vision,
-            onTraceChanged: (v) => trace = v,
-            onVisualFallbackChanged: (v) => vision = v,
+          body: SingleChildScrollView(
+            child: OnboardingConsentStep(
+              lang: AppLanguage.en,
+              consentTrace: trace,
+              onTraceChanged: (v) => trace = v,
+            ),
           ),
         ),
       ),
@@ -51,8 +50,10 @@ void main() {
     expect(find.textContaining('Your Privacy & Safety'), findsOneWidget);
     expect(find.textContaining('hidden on your phone'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(find.byKey(const Key('consent_trace_switch'))).value, isFalse);
-    expect(tester.widget<SwitchListTile>(find.byKey(const Key('consent_vision_switch'))).value, isFalse);
+    expect(find.byKey(const Key('consent_vision_notice')), findsOneWidget);
+    expect(find.textContaining('Gemini 4 Hydrogen'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('consent_read_aloud_btn')));
     await tester.tap(find.byKey(const Key('consent_read_aloud_btn')));
     await tester.pumpAndSettle();
     expect(capturedCall?.method, 'speak');
@@ -83,8 +84,6 @@ void main() {
     expect(find.byKey(const Key('onboarding_consent_step')), findsOneWidget);
     expect(find.byType(OnboardingScreen), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('consent_vision_switch')));
-    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('consent_agree_btn')));
     await tester.tap(find.byKey(const Key('consent_agree_btn')));
     await tester.pumpAndSettle();
@@ -92,7 +91,6 @@ void main() {
     expect(find.text('HOME_ROUTE'), findsOneWidget);
     expect(SettingsStore.current.value.smartSight, isTrue);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('settings_smart_sight'), isTrue);
     expect(prefs.getBool(kOnboardingDoneKey), isTrue);
     SettingsStore.current.value = const SaarthiSettings();
   });

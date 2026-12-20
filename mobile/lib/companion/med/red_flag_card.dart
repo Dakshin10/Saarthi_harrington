@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/conversation_language.dart';
 import '../../core/saarthi_bridge.dart';
+import '../../core/saarthi_glass.dart';
 import 'med_live.dart';
 
 /// A35: the red-flag question as a full-screen card, like the medicine reminder card.
@@ -29,13 +30,16 @@ class _RedFlagCard extends StatelessWidget {
 
   static const _red = Color(0xFFB3261E);
 
+  /// Red, never the app's orange gradient.
+  static final _ambulanceStyle =
+      FilledButton.styleFrom(backgroundColor: _red).copyWith(backgroundBuilder: plainButtonBackground);
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
-      child: Scaffold(
+      child: SaarthiScaffold(
         key: const Key('redflag_card'),
-        backgroundColor: const Color(0xFFFFF4F2),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -67,7 +71,7 @@ class _RedFlagCard extends StatelessWidget {
                             )
                           : FilledButton(
                               key: c.key,
-                              style: FilledButton.styleFrom(backgroundColor: c.value == 'ambulance' ? _red : null),
+                              style: c.value == 'ambulance' ? _ambulanceStyle : null,
                               onPressed: () => Navigator.of(context).pop(c.value),
                               child: Text(c.label, style: const TextStyle(fontSize: 24)),
                             ),

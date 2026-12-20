@@ -76,3 +76,8 @@ class SessionState(BaseModel):
         }
     )
     visual_image_bytes: bytes | None = Field(default=None, exclude=True)
+    # Action mode ("Do it for me", action flavor only). "guide" keeps every existing path.
+    mode: Literal["guide", "action"] = "guide"
+    action_run: dict[str, Any] | None = None
+    # The current action_* client message (ACTION_START / ACTION_RESULT / ACTION_CONTROL).
+    action_event: dict[str, Any] | None = Field(default=None, exclude=True)

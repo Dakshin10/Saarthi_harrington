@@ -7,6 +7,8 @@ import 'package:saarthi/core/backend_api.dart';
 import 'package:saarthi/core/settings_store.dart';
 import 'package:saarthi/features/main/main_screen.dart';
 
+import 'support/type_box.dart';
+
 GuidancePlan plan({
   String? app = 'com.whatsapp',
   bool grounded = true,
@@ -62,6 +64,7 @@ void main() {
           backendApi: _FakeApi(plan(app: null, goal: 'Open the app')),
         ),
       ));
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'open it');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
@@ -86,6 +89,7 @@ void main() {
           backendApi: _FakeApi(plan(app: null, goal: 'Open the app')),
         ),
       ));
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'open it');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
@@ -109,6 +113,7 @@ void main() {
           backendApi: _FakeApi(plan()),
         ),
       ));
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'send a whatsapp message');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
@@ -127,6 +132,7 @@ void main() {
           backendApi: _FakeApi(plan()),
         ),
       ));
+      await openMainTypeField(tester);
       await tester.enterText(find.byKey(const Key('main_type_field')), 'send a whatsapp message');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();

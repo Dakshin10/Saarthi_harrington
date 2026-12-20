@@ -34,6 +34,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true  # for l10n
+  # Android product flavors "guide" (Play candidate) and "action" (docs/ACTION_MODE_PLAN.md).
+  # A plain `flutter run` / `flutter build apk` builds action. The Play build must name its flavor:
+  # `flutter build appbundle --release --flavor guide`.
+  default-flavor: action
 
   # U3: bundled OFL-1.1 Noto fonts (licences in assets/fonts/OFL-*.txt). Also read by the Kotlin
   # overlay from flutter_assets/assets/fonts/ (overlay/SaarthiFonts.kt) so both render the same faces.

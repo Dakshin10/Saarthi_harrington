@@ -9,8 +9,10 @@ import '../../companion/med/med_intercept.dart';
 import '../../companion/med/med_live.dart';
 import '../../companion/memory/memory_intercept.dart';
 import '../../companion/memory/memory_live.dart';
+import '../../core/action_mode.dart';
 import '../../core/app_language.dart';
 import '../../core/backend_api.dart';
+import '../../core/cloud_vision_consent.dart';
 import '../../core/conversation_language.dart';
 import '../../core/saarthi_bridge.dart';
 import '../../core/settings_store.dart';
@@ -252,7 +254,45 @@ class ConversationController implements VoiceSessionHost {
     progress.onBackendStart();
     await SaarthiBridge.stopActiveGuidance();
     _lastUtterance = text;
+    // Saarthi never presses a call button, so a WhatsApp call is always shown, not done.
+    if (ActionMode.active && !_whatsAppCall.hasMatch(text)) return _actionReply(text);
     return _replyForPlan(await api.sendUtterance(text, language), text);
+  }
+
+  static final RegExp _whatsAppCall = RegExp(
+    r'\bvideo\s*call\b|\bcall\b.*\b(video|whats\s?app)\b|\bwhats\s?app\s+(voice\s+)?call\b',
+    caseSensitive: false,
+  );
+
+  /// "Do it for me" (action build, consent given, mode chosen): the phone does the task itself, so
+  /// the guide planner is not asked first. If the run cannot start, Saarthi guides instead. With no
+  /// connection it does neither: the offline guide only opens the app and then calls the task done.
+  VoiceReply _actionReply(String goal) => VoiceReply(
+        sentence: ActionModeDisclosure.starting(language),
+        launch: () async {
+          if (!_hasServer) await api.prewarmSession(language);
+          return _hasServer && (await _startAction(goal) || await _guideInstead(goal));
+        },
+        launchNeedsPermission: true,
+        failureSentence: () => _hasServer ? null : voiceNothingDoneOffline(language),
+      );
+
+  bool get _hasServer => api.activeBase != null && api.deviceJwt != null;
+
+  Future<bool> _startAction(String goal) async {
+    return ActionMode.start(
+      goal,
+      language.code,
+      api.activeBase,
+      api.deviceJwt,
+      CloudVisionConsentStore.current.value.granted && SettingsStore.current.value.smartSight,
+    );
+  }
+
+  Future<bool> _guideInstead(String text) async {
+    final plan = await api.sendUtterance(text, language);
+    if (plan.steps.isNotEmpty || plan.launchTargetOnStart) return startFloatingGuidance(plan);
+    return false;
   }
 
   /// One of the quick guides that work without internet.

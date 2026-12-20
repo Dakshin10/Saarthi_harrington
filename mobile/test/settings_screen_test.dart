@@ -68,18 +68,19 @@ void main() {
     expect(find.byKey(const Key('add_local_med_btn')), findsNothing);
   });
 
-  testWidgets('Always confirm and Smart sight default OFF inside More settings', (tester) async {
+  testWidgets('Always confirm defaults OFF and Smart sight ON inside More settings', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     await expandMore(tester);
     await scrollTo(tester, find.byKey(const Key('settings_always_confirm')));
     expect(tester.widget<SwitchListTile>(find.byKey(const Key('settings_always_confirm'))).value, isFalse);
     await scrollTo(tester, find.byKey(const Key('settings_smart_sight')));
-    expect(tester.widget<SwitchListTile>(find.byKey(const Key('settings_smart_sight'))).value, isFalse);
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('settings_smart_sight'))).value, isTrue);
     expect(find.text('Visual fallback (opt-in)'), findsNothing);
   });
 
-  testWidgets('Smart sight asks for separate consent; Not now keeps it OFF', (tester) async {
+  testWidgets('Turning Smart sight on again explains it; Not now keeps it OFF', (tester) async {
+    SharedPreferences.setMockInitialValues({'settings_smart_sight': false});
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     await expandMore(tester);
@@ -95,6 +96,7 @@ void main() {
   });
 
   testWidgets('Smart sight Allow turns it ON, saves it and tells the phone', (tester) async {
+    SharedPreferences.setMockInitialValues({'settings_smart_sight': false});
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     await expandMore(tester);

@@ -123,6 +123,10 @@
   "text": "क्या आपका मतलब {a} है या {b}?",
   "review": "NEEDS NATIVE REVIEW"
  },
+ "memory.person_saved": {
+  "text": "ठीक है, मैं {person} को याद रखूँगा।",
+  "review": "NEEDS NATIVE REVIEW"
+ },
  "memory.dialing": {
   "text": "मैंने {person} के लिए डायलर खोल दिया है। कॉल करने के लिए हरा बटन दबाएँ।",
   "review": "NEEDS NATIVE REVIEW"

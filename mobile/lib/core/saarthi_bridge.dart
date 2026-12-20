@@ -96,6 +96,52 @@ class SaarthiBridge {
     } catch (_) {}
   }
 
+  /// "Do it for me" (action flavor only). Null in the guide flavor or when native code cannot answer.
+  static Future<Map<String, dynamic>?> actionModeStatus() async {
+    try {
+      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>('actionModeStatus');
+      return r?.map((k, v) => MapEntry(k.toString(), v));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> actionSetConsent(bool granted) async {
+    try {
+      return await _channel.invokeMethod<bool>('actionSetConsent', {'granted': granted}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Starts a "Do it for me" run. False when it could not start (the caller falls back to guiding).
+  static Future<bool> actionStart({
+    required String goal,
+    required String languageCode,
+    required String? backendUrl,
+    required String? deviceJwt,
+    required bool visionConsent,
+  }) async {
+    try {
+      return await _channel.invokeMethod<bool>('actionStart', {
+            'goal': goal,
+            'language': languageCode,
+            'backendUrl': backendUrl,
+            'deviceJwt': deviceJwt,
+            'visionConsent': visionConsent,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> actionStop() async {
+    try {
+      await _channel.invokeMethod<bool>('actionStop');
+    } catch (_) {}
+  }
+
   /// Visual intelligence Phase 3: Cloud Vision consent for native code (separate from Smart sight).
   static Future<void> applyCloudVisionConsent({
     required bool granted,

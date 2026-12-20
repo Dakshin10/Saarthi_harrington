@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.agent.nodes.action_agent import ACTION_EVENTS, action_agent_node
 from app.agent.nodes.intent import answer_node, clarify_node, intent_node
 from app.agent.nodes.live_agent import live_agent_node
 from app.agent.nodes.plan import confirm_node, plan_node
@@ -27,6 +28,9 @@ def _should_use_vision(state: SessionState) -> bool:
 
 
 def _route_event(state: SessionState) -> str:
+    # Action mode only: its own event types, never produced by a guide session.
+    if state.mode == "action" and state.event_type in ACTION_EVENTS:
+        return "action_agent"
     if state.event_type == "SENSITIVE" or state.is_sensitive:
         return "safety"
     if state.event_type == "UTTERANCE":
@@ -83,6 +87,7 @@ def create_graph() -> Any:
         builder.add_node("resolve", resolve_node)
         builder.add_node("safety", safety_node)
         builder.add_node("respond", respond_node)
+        builder.add_node("action_agent", action_agent_node)
 
         builder.set_conditional_entry_point(
             _route_event,
@@ -93,8 +98,10 @@ def create_graph() -> Any:
                 "vision_fallback": "vision_fallback",
                 "resolve": "resolve",
                 "safety": "safety",
+                "action_agent": "action_agent",
             },
         )
+        builder.add_edge("action_agent", "safety")
         builder.add_conditional_edges(
             "intent",
             _route_after_intent,

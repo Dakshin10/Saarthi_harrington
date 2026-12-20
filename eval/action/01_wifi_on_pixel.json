@@ -1,0 +1,338 @@
+{
+  "id": "wifi_on_pixel",
+  "goal": "turn on wifi",
+  "language": "en",
+  "notes": "Recipe rung end to end on Pixel labels. No model call.",
+  "start": "launcher",
+  "screens": {
+    "launcher": {
+      "snapshot_id": "snap_launcher",
+      "package": "com.google.android.apps.nexuslauncher",
+      "screen_signature": "sig_launcher",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "button",
+          "text": "Phone",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "button",
+          "text": "WhatsApp",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "button",
+          "text": "Camera",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        },
+        {
+          "id": "e3",
+          "role": "button",
+          "text": "Calendar",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.33999999999999997,
+            0.75,
+            0.4
+          ]
+        },
+        {
+          "id": "e4",
+          "role": "button",
+          "text": "Clock",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.42000000000000004,
+            0.75,
+            0.48
+          ]
+        }
+      ]
+    },
+    "settings_home": {
+      "snapshot_id": "snap_settings_home",
+      "package": "com.android.settings",
+      "screen_signature": "sig_settings_home",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "edit_text",
+          "text": "Search settings",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "link_or_row",
+          "text": "Network & internet",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "link_or_row",
+          "text": "Connected devices",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        },
+        {
+          "id": "e3",
+          "role": "link_or_row",
+          "text": "Apps",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.33999999999999997,
+            0.75,
+            0.4
+          ]
+        }
+      ]
+    },
+    "network": {
+      "snapshot_id": "snap_network",
+      "package": "com.android.settings",
+      "screen_signature": "sig_network",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "link_or_row",
+          "text": "Internet",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "link_or_row",
+          "text": "SIMs",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.18,
+            0.75,
+            0.24
+          ]
+        },
+        {
+          "id": "e2",
+          "role": "link_or_row",
+          "text": "Airplane mode",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        }
+      ]
+    },
+    "internet_off": {
+      "snapshot_id": "snap_internet_off",
+      "package": "com.android.settings",
+      "screen_signature": "sig_internet_off",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "text",
+          "text": "Wi-Fi",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "switch",
+          "text": null,
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "top_right",
+          "bounds_norm": [
+            0.8,
+            0.1,
+            0.95,
+            0.16
+          ],
+          "checked": false
+        }
+      ]
+    },
+    "internet_on": {
+      "snapshot_id": "snap_internet_on",
+      "package": "com.android.settings",
+      "screen_signature": "sig_internet_on",
+      "elements": [
+        {
+          "id": "e0",
+          "role": "text",
+          "text": "Wi-Fi",
+          "desc": null,
+          "clickable": false,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.1,
+            0.75,
+            0.16
+          ]
+        },
+        {
+          "id": "e1",
+          "role": "switch",
+          "text": null,
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "top_right",
+          "bounds_norm": [
+            0.8,
+            0.1,
+            0.95,
+            0.16
+          ],
+          "checked": true
+        },
+        {
+          "id": "e2",
+          "role": "list_item",
+          "text": "HomeNet",
+          "desc": null,
+          "clickable": true,
+          "visible": true,
+          "region": "middle_center",
+          "bounds_norm": [
+            0.05,
+            0.26,
+            0.75,
+            0.32
+          ]
+        }
+      ]
+    }
+  },
+  "transitions": [
+    {
+      "from": "launcher",
+      "when": {
+        "action": "open_app",
+        "package": "com.android.settings"
+      },
+      "to": "settings_home"
+    },
+    {
+      "from": "settings_home",
+      "when": {
+        "label": "Network & internet"
+      },
+      "to": "network"
+    },
+    {
+      "from": "network",
+      "when": {
+        "label": "Internet"
+      },
+      "to": "internet_off"
+    },
+    {
+      "from": "internet_off",
+      "when": {
+        "element_id": "e1"
+      },
+      "to": "internet_on"
+    }
+  ],
+  "expect": {
+    "result": "outcome:done",
+    "reason": "recipe_complete",
+    "max_llm_calls": 0,
+    "first_rung": "recipe"
+  }
+}

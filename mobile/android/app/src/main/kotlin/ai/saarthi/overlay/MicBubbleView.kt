@@ -5,14 +5,11 @@ import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
-import android.widget.TextView
 import kotlin.math.hypot
 
 /**
@@ -41,16 +38,11 @@ class MicBubbleView(
 
     private val ringDrawable = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(SaarthiOverlayTheme.TERRACOTTA)
+        setColor(SaarthiOverlayTheme.WHITE)
         setStroke((3 * density).toInt(), SaarthiOverlayTheme.HIGHLIGHT_GOLD)
     }
 
-    private val iconText = TextView(context).apply {
-        text = "✦"
-        setTextColor(SaarthiOverlayTheme.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-        gravity = Gravity.CENTER
-    }
+    private val flower = SaarthiFlowerView(context, flowerShare = 0.8f, aura = false)
 
     private var downRawX = 0f
     private var downRawY = 0f
@@ -70,10 +62,9 @@ class MicBubbleView(
         layoutParams = LayoutParams(sizePx, sizePx)
         elevation = 12f * density
         background = ringDrawable
-        addView(iconText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(flower, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // U17b (B-13): one labelled element for TalkBack; the glyph itself is decoration.
-        iconText.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        // U17b (B-13): one labelled element for TalkBack; the flower itself is decoration.
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         isFocusable = true
         isClickable = true
@@ -161,10 +152,13 @@ class MicBubbleView(
             BubbleState.THINKING -> SaarthiOverlayTheme.BUBBLE_THINKING
             BubbleState.SPEAKING -> SaarthiOverlayTheme.STATUS_SUCCESS
         }
-        iconText.text = when (state) {
-            BubbleState.LISTENING -> "🎤"
-            else -> "✦"
-        }
+        flower.setMood(
+            when (state) {
+                BubbleState.LISTENING, BubbleState.SPEAKING -> FlowerArt.Mood.LISTENING
+                BubbleState.THINKING -> FlowerArt.Mood.THINKING
+                BubbleState.IDLE -> FlowerArt.Mood.IDLE
+            },
+        )
         ringDrawable.setStroke((3 * density).toInt(), strokeColor)
         applyStateDescription()
         if (state == BubbleState.IDLE) {
@@ -192,6 +186,7 @@ class MicBubbleView(
         if (currentState != BubbleState.LISTENING && currentState != BubbleState.SPEAKING) return
         val clamped = level.coerceIn(0f, 1f)
         val scale = 1f + clamped * 0.14f
+        flower.setLevel(clamped)
         scaleX = scale
         scaleY = scale
     }

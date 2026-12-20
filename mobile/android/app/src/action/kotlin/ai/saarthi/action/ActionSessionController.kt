@@ -1,0 +1,376 @@
+package ai.saarthi.action
+
+import ai.saarthi.action.core.ActDone
+import ai.saarthi.action.core.ActionExecutor
+import ai.saarthi.action.core.ActionKey
+import ai.saarthi.action.core.ActionRunCore
+import ai.saarthi.action.core.ActionUi
+import ai.saarthi.action.core.ChatPrivacy
+import ai.saarthi.action.core.ChosenRows
+import ai.saarthi.action.core.ConfirmAnswer
+import ai.saarthi.action.core.ConfirmPrompt
+import ai.saarthi.action.core.ConfirmPrompter
+import ai.saarthi.action.core.MessageEdit
+import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.OverlayText
+import ai.saarthi.action.core.Scheduler
+import ai.saarthi.action.core.SnapshotFreshness
+import ai.saarthi.action.core.SnapshotView
+import ai.saarthi.action.core.ViewElement
+import ai.saarthi.action.core.textOrNull
+import ai.saarthi.action.exec.AndroidIntentLauncher
+import ai.saarthi.action.exec.ChosenRowReader
+import ai.saarthi.mode.CapturedScreen
+import ai.saarthi.mode.GroundRequest
+import ai.saarthi.mode.ModeHost
+import ai.saarthi.screen.RedactedElement
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Consent for "Do it for me" (off until the user agrees; revoking stops any run and clears state). */
+object ActionConsent {
+    private const val PREFS = "saarthi_action_mode"
+    private const val KEY = "consent_v1"
+
+    fun granted(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+
+    fun set(context: Context, granted: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            if (granted) putBoolean(KEY, true) else clear()
+        }
+    }
+}
+
+/** Main-thread [Scheduler] for the run core. */
+class HandlerScheduler(private val handler: Handler) : Scheduler {
+    override fun nowMs(): Long = SystemClock.uptimeMillis()
+
+    override fun post(delayMs: Long, block: () -> Unit): () -> Unit {
+        val r = Runnable(block)
+        handler.postDelayed(r, delayMs)
+        return { handler.removeCallbacks(r) }
+    }
+}
+
+/**
+ * Keeps Saarthi's own windows out of the way: before a tap that would land under them they move to
+ * the other end of the screen, and the tap waits until they have moved.
+ */
+class AvoidOverlayExecutor(
+    private val inner: ActionExecutor,
+    private val overlay: () -> ActionOverlay?,
+    private val handler: Handler,
+) : ActionExecutor by inner {
+    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) = clear(x, y) { inner.tap(x, y, done) }
+
+    override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) = clear(x, y) { inner.longPress(x, y, done) }
+
+    override fun key(key: ActionKey, done: (Outcome) -> Unit) = inner.key(key, done)
+
+    private fun clear(x: Float, y: Float, then: () -> Unit) {
+        val o = overlay()
+        if (o == null || !o.covers(x, y)) {
+            then()
+            return
+        }
+        o.moveAside()
+        handler.postDelayed(then, MOVE_MS)
+    }
+
+    private companion object {
+        const val MOVE_MS = 120L
+    }
+}
+
+/**
+ * One "Do it for me" run on the phone: wires [ActionRunCore] to the screen, the overlay, speech,
+ * the intent launcher and the backend. Logs reason codes only.
+ */
+class ActionSessionController(private val host: ModeHost, baseExecutor: ActionExecutor) {
+    private val service = host.service
+    private val main = Handler(Looper.getMainLooper())
+    private var overlay: ActionOverlay? = null
+    private var link: ActionBackendLink? = null
+    private var core: ActionRunCore? = null
+    private var language = "en"
+    private var lastArgs: Map<String, Any?> = emptyMap()
+    private var lastSpeech = ""
+    private val chosenRows = ChosenRowReader(service)
+    private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, main)
+
+    val running: Boolean
+        get() = core?.state?.isActive == true
+
+    fun start(args: Map<String, Any?>): Boolean {
+        if (!ActionConsent.granted(service)) return false
+        val goal = (args["goal"] as? String)?.trim()?.take(400).orEmpty()
+        val backendUrl = args["backendUrl"] as? String
+        val jwt = args["deviceJwt"] as? String
+        if (goal.isEmpty() || backendUrl.isNullOrBlank() || jwt.isNullOrBlank()) return false
+        language = (args["language"] as? String)?.ifBlank { null } ?: host.language
+        val visionConsent = args["visionConsent"] == true
+        lastArgs = args
+        lastSpeech = ""
+        stop(silent = true)
+
+        val ov = ActionOverlay(service, language, Editing()) { main.post { core?.stop() } }
+        overlay = ov
+        val seq = AtomicInteger(0)
+        val l = ActionBackendLink(
+            baseUrl = backendUrl,
+            deviceJwt = jwt,
+            onMessage = { msg -> main.post { core?.onServerMessage(msg) } },
+            onFailure = { code -> main.post { core?.onLinkFailure(code) } },
+        )
+        link = l
+        val c = ActionRunCore(
+            executor = executor,
+            screen = {
+                host.captureScreen()?.let(::toView)?.also {
+                    if (it.sensitive) log("action_screen_sensitive", mapOf("reason" to (it.sensitiveReason ?: "otp_or_secret")))
+                }
+            },
+            link = { l.send(it) },
+            prompter = SpokenPrompter(ov),
+            ui = Ui(),
+            launcher = AndroidIntentLauncher(service),
+            scheduler = HandlerScheduler(main),
+            nextSeq = { seq.incrementAndGet() },
+            grounder = { description, _, result ->
+                val sid = l.sessionId
+                if (sid == null) result(null) else host.groundOnScreen(GroundRequest(description, goal, language, backendUrl, jwt, sid), result)
+            },
+            teachBack = { steps, lang -> host.startGuidedReplay(guideSteps(steps), lang, "") },
+            log = ::log,
+        )
+        core = c
+        ov.showRun("")
+        val zone = ZoneId.systemDefault()
+        val offsetMinutes = zone.rules.getOffset(java.time.Instant.now()).totalSeconds / 60
+        // The link sends in order on one thread, so the session opens while the phone leaves Saarthi.
+        l.open(uiLocale = "${if (language == "ta_mixed") "ta" else language}-IN")
+        return c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes)
+    }
+
+    /**
+     * Stop button, bridge or service teardown. An active run is stopped through the core (which
+     * speaks "Stopped" and tells the server); otherwise everything is just cleared quietly.
+     */
+    fun stop(silent: Boolean = false) {
+        val c = core
+        if (!silent && c != null && running) {
+            c.stop()
+            return
+        }
+        // The old run must not wake up again: its timers and answers belong to nobody now.
+        c?.abandon()
+        overlay?.hideAll()
+        overlay = null
+        link?.close()
+        link = null
+        core = null
+    }
+
+    private fun closeLinkLater(delayMs: Long) {
+        val l = link
+        main.postDelayed({ l?.close() }, delayMs)
+    }
+
+    /** The user answered a question: the same request runs again with the answer added. */
+    private fun answer(option: String, reasonCode: String?) {
+        val goal = lastArgs["goal"] as? String ?: return
+        // The server's own date and time questions are worded so that the plain sum parses.
+        val full = if (reasonCode == "intent_needs_detail") "$goal $option" else "$goal ($option)"
+        start(lastArgs + ("goal" to full))
+    }
+
+    /** A new request over the connection of the last run; false when there was none. */
+    fun startAgain(args: Map<String, Any?>): Boolean = lastArgs.isNotEmpty() && start(lastArgs + args)
+
+    /** The pencil on the confirm card: ends this run and asks again with the new message. */
+    private inner class Editing : MessageEditing {
+        private fun goal() = lastArgs["goal"] as? String ?: ""
+
+        override fun possible(message: String) = MessageEdit.possible(goal(), message)
+
+        override fun begin() {
+            core?.abandon()
+        }
+
+        override fun done(message: String, edited: String) {
+            val changed = MessageEdit.replace(goal(), message, edited)
+            main.post { if (changed == null) cancelled() else start(lastArgs + ("goal" to changed)) }
+        }
+
+        override fun cancelled() {
+            val line = ActionRunCore.stoppedText(language)
+            overlay?.finish(line, success = false)
+            host.speak(line, language)
+            closeLinkLater(1_000)
+        }
+    }
+
+    fun steer(text: String) = core?.steer(text)
+
+    fun teachBack() = core?.requestTeachBack()
+
+    /** The confirm card, with its question also read aloud. */
+    private inner class SpokenPrompter(private val card: ActionOverlay) : ConfirmPrompter by card {
+        override fun ask(prompt: ConfirmPrompt, answer: (ConfirmAnswer) -> Unit) {
+            card.ask(prompt, answer)
+            val line = prompt.speech.ifBlank { "${OverlayText.get(OverlayText.Key.CONFIRM_TITLE, language)} ${prompt.label}" }
+            lastSpeech = line
+            host.speak(line, language)
+        }
+    }
+
+    private inner class Ui : ActionUi {
+        override fun acting(caption: String, speech: String) {
+            overlay?.showRun(caption)
+            if (speech.isBlank() || speech == lastSpeech) return // the same line twice is noise
+            lastSpeech = speech
+            host.speak(speech, language)
+        }
+
+        override fun waiting() {
+            val line = OverlayText.get(OverlayText.Key.WAIT, language)
+            overlay?.showWaiting(line)
+            host.speak(line, language)
+        }
+
+        override fun willAsk() {
+            overlay?.willAsk()
+        }
+
+        override fun confirmed() {
+            overlay?.confirmed()
+        }
+
+        override fun ripple(x: Float, y: Float) {
+            overlay?.ripple(x, y)
+        }
+
+        override fun done(done: ActDone) {
+            if (done.speechText.isNotBlank()) host.speak(done.speechText, language)
+            if (done.chips.isEmpty()) {
+                overlay?.finish(done.captionText.ifBlank { done.speechText }, success = done.outcome == "done")
+            } else {
+                offerNext(done)
+            }
+            // Kept open for a while so "Show me how I did that" can still ask for the replay.
+            closeLinkLater(TEACH_BACK_WINDOW_MS)
+        }
+
+        /** Buttons for a question, or for any other choice the server sends. */
+        private fun offerNext(done: ActDone) {
+            val ov = overlay ?: return
+            val asks = done.outcome == "ask_user"
+            val options = if (asks) done.chips + OverlayText.get(OverlayText.Key.NO, language) else done.chips
+            ov.offer(done.captionText.ifBlank { done.speechText }, options, celebrate = done.outcome == "done") { i ->
+                when {
+                    asks && i < done.chips.size -> main.post { answer(done.chips[i], done.reasonCode) }
+                    !asks && i == 0 && done.teachBackAvailable -> teachBack()
+                }
+            }
+            main.postDelayed({ if (overlay === ov && !running) ov.dismiss() }, OFFER_MS)
+        }
+
+        override fun stopped(speech: String) {
+            overlay?.finish(speech, success = false)
+            host.speak(speech, language)
+            // Give the STOP message a moment to leave before the link closes.
+            closeLinkLater(3_000)
+        }
+
+        override fun failed(reasonCode: String) {
+            val line = FAILED[language] ?: FAILED.getValue("en")
+            overlay?.finish(line, success = false)
+            host.speak(line, language)
+            closeLinkLater(1_000)
+            log("action_failed", mapOf("reason" to reasonCode))
+        }
+    }
+
+    private fun hideOthers(label: String?, viewId: String?, pkg: String): String? =
+        ChatPrivacy.mask(label, viewId, pkg, lastArgs["goal"] as? String ?: "")
+
+    /**
+     * The tappable parent, found by place: a label inside a button carries that button's bounds. The
+     * captured id is a position in a list that is filtered later, so it can point at a neighbour.
+     */
+    private fun parentOf(e: RedactedElement, all: List<RedactedElement>): String? {
+        if (e.clickable || e.clickableAncestorId == null) return null
+        return all.firstOrNull { it.clickable && SnapshotFreshness.samePlace(it.boundsNorm, e.boundsNorm) }?.id
+    }
+
+    private fun toView(c: CapturedScreen): SnapshotView = SnapshotView(
+        snapshotId = c.snapshot.snapshotId,
+        packageName = c.snapshot.packageName,
+        elements = ChosenRows.mark(c.snapshot.elements.map { e ->
+            ViewElement(
+                id = e.id,
+                role = e.role,
+                text = hideOthers(e.text, e.viewId, c.snapshot.packageName),
+                desc = hideOthers(e.contentDesc, e.viewId, c.snapshot.packageName),
+                clickable = e.clickable,
+                visible = e.visible,
+                boundsNorm = e.boundsNorm,
+                clickableAncestorId = parentOf(e, c.snapshot.elements),
+                scrollable = e.scrollable,
+                checked = e.checked,
+            )
+        }, chosenRows.read(c.snapshot.packageName, c.screenWidth, c.screenHeight)),
+        screenWidth = c.screenWidth,
+        screenHeight = c.screenHeight,
+        capturedAtMs = SystemClock.uptimeMillis(),
+        sensitive = c.sensitive || c.snapshot.isSensitive,
+        sensitiveReason = c.sensitiveReason,
+        signature = c.snapshot.signature,
+        imeVisible = c.snapshot.imeVisible,
+    )
+
+    /** Teach-back steps in the guide's step format: the user taps each one; nothing is automated. */
+    private fun guideSteps(steps: JSONArray): String {
+        val out = JSONArray()
+        for (i in 0 until steps.length()) {
+            val s = steps.optJSONObject(i) ?: continue
+            val label = s.textOrNull("label") ?: continue
+            out.put(
+                JSONObject()
+                    .put("step_id", "tb${i + 1}")
+                    .put("caption_text", s.textOrNull("caption_text") ?: label)
+                    .put("speech_text", s.textOrNull("speech_text") ?: label)
+                    .put("labels", JSONArray().put(label)),
+            )
+        }
+        return out.toString()
+    }
+
+    private fun log(event: String, fields: Map<String, Any?>) {
+        Log.i(TAG, "$event ${fields.entries.joinToString(" ") { "${it.key}=${it.value}" }}")
+    }
+
+    private companion object {
+        const val TAG = "SaarthiAction"
+        const val TEACH_BACK_WINDOW_MS = 120_000L
+        const val OFFER_MS = 25_000L
+        val FAILED = mapOf(
+            "en" to "I could not finish this. Shall I guide you instead?",
+            "ta" to "இதை என்னால் முடிக்க முடியவில்லை. உங்களுக்கு வழிகாட்டட்டுமா?",
+            "ta_mixed" to "Idha mudikka mudiyala. Ungalukku vazhi kaattattuma?",
+            "hi" to "मैं इसे पूरा नहीं कर पाया। क्या मैं आपको रास्ता दिखाऊँ?",
+            "kn" to "ಇದನ್ನು ಮುಗಿಸಲು ಆಗಲಿಲ್ಲ. ನಿಮಗೆ ದಾರಿ ತೋರಿಸಲೇ?",
+            "te" to "ఇది పూర్తి చేయలేకపోయాను. మీకు దారి చూపించనా?",
+            "ml" to "ഇത് പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല. പകരം വഴി കാണിക്കട്ടെ?",
+        )
+    }
+}

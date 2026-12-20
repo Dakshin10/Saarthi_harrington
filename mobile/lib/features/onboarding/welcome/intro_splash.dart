@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/design_tokens.dart';
-import '../../../core/saarthi_ui.dart';
-import 'saarthi_bloom.dart';
+import '../../../core/saarthi_flower.dart';
+import '../../../core/saarthi_glass.dart';
 
 /// The product introduction shown once, after setup: the flower glides down from the top, grows
 /// with a slight 3D tilt, a warm light sweeps across its petals, the wordmark appears, and the
@@ -59,8 +59,7 @@ class _IntroSplashState extends State<IntroSplash> with SingleTickerProviderStat
     final p = SaarthiPalette.of(context);
     final size = MediaQuery.sizeOf(context);
     final flower = math.min(size.width, size.height) * 0.42;
-    return Scaffold(
-      backgroundColor: p.bg,
+    return SaarthiScaffold(
       body: Semantics(
         label: 'Saarthi',
         child: ExcludeSemantics(
@@ -113,9 +112,7 @@ class _IntroSplashState extends State<IntroSplash> with SingleTickerProviderStat
                         child: Text(
                           'Saarthi',
                           style: TextStyle(
-                            fontFamily: kSerifFamily,
-                            fontFamilyFallback: kSerifFallback,
-                            fontSize: 52,
+                            fontSize: 46,
                             fontWeight: FontWeight.w700,
                             color: p.ink,
                             letterSpacing: 0.5,

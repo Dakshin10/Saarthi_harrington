@@ -1,0 +1,840 @@
+"""Action mode agent ("Do it for me"): one decision per screen, cheapest rung first.
+
+Ladder (docs/ACTION_MODE_PLAN.md 1.3b):
+1. Intent rung: an Android intent prefills the task (calendar entry, timer). No model call.
+2. Recipe rung: a known local recipe's targets are matched on the live screen. No model call.
+3. Tree rung: one structured model call names element ids (never coordinates); up to 3 steps.
+4. Vision rung: only when the tree is sparse and vision consent is on; the phone grounds the
+   described target with /vision/ground and validates the point itself.
+
+Loop discipline: one pending command id at a time, results for other ids are ignored, a step
+budget, loop detection on screen signatures, a wall-clock cap, and an UNKNOWN outcome stops the
+run. Safety is applied after this node (safety_node) and again on the phone.
+
+Logs carry reason codes, counts and timings only: never screen text, goal text or typed text.
+"""
+from __future__ import annotations
+
+import inspect
+import time
+import uuid
+from typing import Any
+
+from app.agent.action_apps import named_app_for, only_opens
+from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
+from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
+from app.agent.action_intents import FINISHED_KINDS, match_intent
+from app.agent.action_known import local_day, recipe_plan_for, rung_knows
+from app.agent.action_messages import msg
+from app.agent.action_messaging import (
+    MessagingMove,
+    messaging_next,
+    open_picker_step,
+    parse_message_goal,
+)
+from app.agent.action_prompt import SYSTEM_PREFIX, build_prompt, vision_may_help
+from app.agent.action_schemas import (
+    MAX_CHUNK_STEPS,
+    ActionChunkStep,
+    ActionDecision,
+    ActionRun,
+    WireStep,
+)
+from app.agent.action_settings import (
+    match_setting,
+    open_page_step,
+    setting_next,
+    switch_as_asked,
+    switch_name,
+)
+from app.agent.action_text_size import match_text_size, open_text_size_step, text_size_next
+from app.agent.action_understanding import understand
+from app.agent.action_wording import (
+    app_name,
+    messaging_sentence,
+    setting_sentence,
+    step_sentence,
+)
+from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
+from app.agent.nodes.respond import lint_speech_text
+from app.agent.person_names import fits_name
+from app.agent.prompts.messages import get_message
+from app.agent.schemas import Element, ScreenSnapshot
+from app.agent.state import SessionState
+from app.core.config import get_settings
+from app.core.logging import get_logger
+from app.nav.fingerprint import compute_fuzzy_fingerprint
+from app.safety.policy import is_refused_intent
+
+log = get_logger(__name__)
+
+_SEARCH_RETRIES = 3
+
+ACTION_EVENTS = frozenset({"ACTION_START", "ACTION_RESULT", "ACTION_CONTROL"})
+
+_SAVE_LABELS = ("save", "done", "சேமி", "சேமிக்கவும்", "सहेजें", "सेव करें", "ಉಳಿಸಿ", "సేవ్", "സേവ്")
+
+
+def _label(el: Element | None) -> str:
+    if el is None:
+        return ""
+    return (el.text or el.desc or "").strip()
+
+
+def _signature(snap: ScreenSnapshot) -> str:
+    return snap.screen_signature or compute_fuzzy_fingerprint(snap.elements)
+
+
+def _shows_how(step: dict[str, str]) -> bool:
+    return step.get("action") in ("tap", "long_press", "type_text") and bool(step.get("label"))
+
+
+def _refuse(run: ActionRun) -> dict[str, Any]:
+    """Payments and secret codes: say what Saarthi never does, not only that it stops."""
+    return _done(run, "refused", "refused_intent", run.language,
+                 speech=get_message("refuse_sensitive", run.language)["speech"])
+
+
+def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
+          speech: str | None = None, chip_list: list[str] | None = None) -> dict[str, Any]:
+    run.status = "done" if outcome in ("done", "ask_user") else (
+        "stopped" if outcome == "stopped" else "failed"
+    )
+    run.outcome = outcome
+    run.reason_code = reason
+    run.pending_command_id = None
+    run.pending_steps = []
+    text = speech or msg(outcome if outcome in ("done", "stopped", "refused") else "failed",
+                         language)
+    log.info(
+        "action_run_end",
+        outcome=outcome,
+        reason=reason,
+        steps=run.step_count,
+        llm_calls=run.llm_calls,
+        rungs=dict(run.rungs),
+        ms=round((time.time() - run.started_at) * 1000.0, 1) if run.started_at else None,
+    )
+    return {
+        "action_run": run.model_dump(),
+        "phase": "done",
+        "directive": {
+            "type": "ACTION_DONE",
+            "run_id": run.run_id,
+            "outcome": outcome,
+            "reason_code": reason,
+            "speech_text": text,
+            "caption_text": text,
+            "teach_back_available": False,  # never offered: the user asked for it to be done
+            "chips": chip_list or [],
+        },
+    }
+
+
+def _command(run: ActionRun, snap: ScreenSnapshot, rung: str, steps: list[WireStep],
+             speech: str | None = None) -> dict[str, Any]:
+    """[speech] is the model's own sentence; other rungs get a sentence made for the step."""
+    if speech is None:
+        speech = step_sentence(steps[0].model_dump(), run.language) or msg("acting", run.language)
+    run.command_seq += 1
+    run.pending_command_id = f"{run.run_id}.c{run.command_seq}"
+    run.pending_snapshot_id = snap.snapshot_id
+    run.pending_steps = [s.model_dump() for s in steps]
+    run.pending_rung = rung
+    run.pending_requires_confirm = False
+    run.status = "awaiting_result"
+    run.rungs[rung] = run.rungs.get(rung, 0) + 1
+    text = lint_speech_text(speech) if speech else ""
+    return {
+        "action_run": run.model_dump(),
+        "phase": "guiding",
+        "directive": {
+            "type": "ACT_STEP",
+            "run_id": run.run_id,
+            "command_id": run.pending_command_id,
+            "snapshot_id": snap.snapshot_id,
+            "rung": rung,
+            "steps": [s.model_dump() for s in steps],
+            "requires_confirm": False,
+            "reason": None,
+            "speech_text": text,
+            "caption_text": text,
+        },
+    }
+
+
+def _intent_label(kind: str, spec: dict[str, Any]) -> str:
+    """Never the user's search words: a label is checked by the safety rules as a button name."""
+    return str(spec.get("title") or app_name(spec.get("package")) or kind)
+
+
+# --- Rung 1: intent ---------------------------------------------------------------------------
+
+
+_EDITOR_WAITS = 2
+
+
+def _find_save_button(snap: ScreenSnapshot) -> Element | None:
+    """The element that says "Save". Samsung's Calendar puts that label inside an unlabelled button:
+    the phone presses the button around it, and can still check the label on the live screen."""
+    return next((e for e in snap.elements if e.visible and _label(e).lower() in _SAVE_LABELS
+                 and (e.clickable or e.clickable_ancestor_id)), None)
+
+
+# --- Rung 2: recipe ---------------------------------------------------------------------------
+
+
+def _matches(el: Element, labels: list[str]) -> bool:
+    # Recipe roles are hints written for one OEM; labels decide (exact, case-insensitive).
+    lbl = _label(el).lower()
+    if not lbl:
+        return False
+    return any(lbl == str(x).strip().lower() for x in labels if x)
+
+
+def _switch_in_row(label_el: Element, switches: list[Element]) -> Element | None:
+    """The switch on the same row as a label (vertical centre inside the label's row)."""
+    top, bottom = label_el.bounds_norm[1], label_el.bounds_norm[3]
+    slack = max(0.01, (bottom - top) * 0.5)
+    best: tuple[float, Element] | None = None
+    label_mid = (top + bottom) / 2
+    for sw in switches:
+        mid = (sw.bounds_norm[1] + sw.bounds_norm[3]) / 2
+        if top - slack <= mid <= bottom + slack:
+            dist = abs(mid - label_mid)
+            if best is None or dist < best[0]:
+                best = (dist, sw)
+    return best[1] if best else None
+
+
+def recipe_next(run: ActionRun, snap: ScreenSnapshot) -> tuple[str, Any] | None:
+    """Next recipe step on this screen: ("done", None), ("step", WireStep) or None (miss)."""
+    plan = run.recipe_plan or {}
+    steps: list[dict[str, Any]] = list(plan.get("steps") or [])
+    direction = plan.get("_direction")
+    if not steps:
+        return None
+    # Furthest-forward step whose target is on screen (the screen may skip ahead).
+    for idx in range(len(steps) - 1, run.recipe_step - 1, -1):
+        spec = steps[idx].get("target_spec") or {}
+        labels = [str(x) for x in (spec.get("labels") or [])]
+        is_toggle = str(steps[idx].get("action", "")).upper() == "TOGGLE"
+        candidates = [el for el in snap.elements if el.visible and _matches(el, labels)]
+        candidates.sort(key=lambda e: not e.clickable)
+        if is_toggle:
+            switches = [el for el in snap.elements if el.visible and el.role.value == "switch"]
+            labelled = [el for el in candidates if el.role.value == "switch"]
+            if not labelled and candidates:
+                paired = _switch_in_row(candidates[0], switches)
+                labelled = [paired] if paired is not None else (
+                    switches if len(switches) == 1 else []
+                )
+            if not labelled:
+                continue
+            sw = labelled[0]
+            want = direction == "on"
+            if sw.checked is not None and sw.checked == want:
+                return ("done", None)
+            target = sw if sw.clickable else next(
+                (e for e in snap.elements if e.id == sw.clickable_ancestor_id and e.clickable), sw
+            )
+            run.recipe_step = idx
+            return ("step", WireStep(action="tap", element_id=target.id, label=_label(sw)))
+        if not candidates:
+            continue
+        el = candidates[0]
+        if not el.clickable:
+            anc = next((e for e in snap.elements if e.id == el.clickable_ancestor_id), None)
+            if anc is None or not anc.clickable:
+                continue
+            el_id = anc.id
+        else:
+            el_id = el.id
+        run.recipe_step = idx + 1
+        return ("step", WireStep(action="tap", element_id=el_id, label=_label(el)))
+    return None
+
+
+def _in_recipe_app(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    return snap.package == (run.recipe_plan or {}).get("app_package")
+
+
+def recipe_open_step(run: ActionRun) -> WireStep | None:
+    plan = run.recipe_plan or {}
+    steps = plan.get("steps") or []
+    if not steps:
+        return None
+    assist = steps[0].get("assist") or {}
+    if assist.get("type") == "OPEN_SETTINGS" and assist.get("action"):
+        return WireStep(action="open_intent", intent={"kind": "OPEN_SETTINGS",
+                                                      "action": assist["action"]})
+    pkg = assist.get("package") or plan.get("app_package")
+    if pkg:
+        return WireStep(action="open_app", package=str(pkg))
+    return None
+
+
+# --- Rung 3/4: tree and vision ----------------------------------------------------------------
+
+
+def _gemini_client_for(model: str) -> Any:
+    from app.llm.gemini import GeminiLLMClient
+
+    settings = get_settings()
+    cached = _CLIENTS.get(model)
+    if cached is None:
+        cached = GeminiLLMClient(settings=settings.model_copy(update={"gemini_model": model}))
+        _CLIENTS[model] = cached
+    return cached
+
+
+_CLIENTS: dict[str, Any] = {}
+
+
+async def call_action_model(prompt: str, *, timeout_seconds: float | None = None
+                            ) -> dict[str, Any] | None:
+    """One structured action decision from the configured provider (no provider substitution)."""
+    from app.llm.factory import get_llm_client, llm_provider
+
+    settings = get_settings()
+    timeout = timeout_seconds or settings.action_step_timeout_seconds
+    client: Any
+    if llm_provider(settings) == "gemini":
+        client = _gemini_client_for(settings.action_step_model or settings.gemini_model)
+    else:
+        client = get_llm_client()
+    try:
+        result = await client.structured(
+            prompt,
+            ActionDecision.model_json_schema(),
+            tier="fast",
+            timeout_seconds=timeout,
+            reasoning_effort="low",
+            system_prefix=SYSTEM_PREFIX,
+            schema_name="action_decision",
+        )
+    except Exception as exc:  # reason code only
+        log.info("action_model_error", error_type=type(exc).__name__)
+        return None
+    return result if isinstance(result, dict) else None
+
+
+async def _invoke_model(prompt: str) -> dict[str, Any] | None:
+    # Looked up at call time so tests can swap in a stub (sync or async).
+    result: Any = call_action_model(prompt)
+    if inspect.isawaitable(result):
+        result = await result
+    return result if isinstance(result, dict) else None
+
+
+# A target with no text cannot be checked by the label rules, and the model may have guessed it.
+# A switch and a text field are known by their role.
+_UNLABELLED_OK = frozenset({"switch", "checkbox", "radio", "edit_text"})
+_NO_LABEL = ("element_id '{}' has no label. Use an element whose text names the target, or "
+             "open_app to open an app")
+
+
+def _resolve_target(
+    el_id: str | None, by_id: dict[str, Element]
+) -> tuple[Element | None, str | None]:
+    if not el_id or el_id not in by_id:
+        return None, f"element_id '{el_id}' does not exist on this screen"
+    el = by_id[el_id]
+    return el, None
+
+
+def validate_action_decision(
+    raw: dict[str, Any] | None, snap: ScreenSnapshot, *, vision_ok: bool
+) -> tuple[ActionDecision | None, list[WireStep], str | None]:
+    """Strict validation. Returns (decision, wire steps, error). Never trusts coordinates."""
+    if raw is None:
+        return None, [], "empty or invalid JSON response"
+    keys = {k.lower() for k in raw}
+    bad = _COORDINATE_FORBIDDEN_KEYS.intersection(keys)
+    if bad:
+        return None, [], f"coordinates are forbidden: {sorted(bad)}"
+    for item in raw.get("then") or []:
+        if isinstance(item, dict) and _COORDINATE_FORBIDDEN_KEYS.intersection(
+            {k.lower() for k in item}
+        ):
+            return None, [], "coordinates are forbidden in then"
+    try:
+        decision = ActionDecision.model_validate(raw)
+    except Exception as exc:
+        return None, [], f"schema validation error: {type(exc).__name__}"
+
+    by_id = {el.id: el for el in snap.elements}
+    if decision.action in ("ask_user", "done"):
+        return decision, [], None
+
+    def to_wire(action: str, el_id: str | None, text: str | None, risk: str,
+                package: str | None = None) -> tuple[WireStep | None, str | None]:
+        if action in ("tap", "long_press"):
+            el, err = _resolve_target(el_id, by_id)
+            if el is None:
+                return None, err
+            if not el.clickable:
+                anc = by_id.get(el.clickable_ancestor_id or "")
+                if anc is None or not anc.clickable:
+                    return None, f"element_id '{el_id}' is not clickable"
+                if not (_label(el) or _label(anc)):
+                    return None, _NO_LABEL.format(el_id)
+                return WireStep(action=action, element_id=anc.id, risk=risk,  # type: ignore[arg-type]
+                                label=_label(el) or _label(anc)), None
+            if not _label(el) and el.role.value not in _UNLABELLED_OK:
+                return None, _NO_LABEL.format(el_id)
+            return WireStep(action=action, element_id=el.id, risk=risk,  # type: ignore[arg-type]
+                            label=_label(el)), None
+        if action == "type_text":
+            el, err = _resolve_target(el_id, by_id)
+            if el is None:
+                return None, err
+            if el.role.value != "edit_text":
+                return None, f"element_id '{el_id}' is not a text field"
+            if not text:
+                return None, "type_text needs text"
+            return WireStep(action="type_text", element_id=el.id, text=text, risk=risk,  # type: ignore[arg-type]
+                            label=_label(el)), None
+        if action in ("scroll_up", "scroll_down", "back", "home", "wait"):
+            return WireStep(action=action, risk=risk), None  # type: ignore[arg-type]
+        if action == "open_app":
+            if not package:
+                return None, "open_app needs package"
+            return WireStep(action="open_app", package=package, risk=risk), None  # type: ignore[arg-type]
+        return None, f"unsupported action {action}"
+
+    steps: list[WireStep] = []
+    if decision.action in ("tap", "long_press") and not decision.element_id:
+        if decision.target_description and vision_ok:
+            steps.append(WireStep(action="vision_tap", risk=decision.risk,
+                                  target_description=decision.target_description,
+                                  label=decision.target_description))
+            return decision, steps, None
+        return None, [], "tap needs an element_id from the Elements list"
+    first, err = to_wire(decision.action, decision.element_id, decision.text, decision.risk,
+                         decision.package)
+    if first is None:
+        return None, [], err
+    steps.append(first)
+    for extra in decision.then[: MAX_CHUNK_STEPS - 1]:
+        chunk = ActionChunkStep.model_validate(extra)
+        wire, err = to_wire(chunk.action, chunk.element_id, chunk.text, chunk.risk)
+        if wire is None:
+            break  # keep the valid prefix; the rest is re-planned on the next screen
+        steps.append(wire)
+    return decision, steps, None
+
+
+_SECOND_PRESS = ("the switch '{}' was already pressed once. Answer done if it shows what the goal "
+                 "asks, otherwise wait")
+_NEEDLESS_QUESTION = ("do not ask which app or which way to use. Start the task yourself, for "
+                      "example with open_app")
+
+
+def _asks_before_starting(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    """A question on the home screen, before anything was tried."""
+    return not run.executed and "launcher" in snap.package
+
+
+def _stop_at_switch(
+    run: ActionRun, steps: list[WireStep], snap: ScreenSnapshot
+) -> tuple[list[WireStep], str | None, str | None]:
+    """The steps up to the first switch, its name, and an error when it was pressed before.
+
+    A switch needs a moment to change: nothing is planned after it, and a second press would undo
+    the first.
+    """
+    for i, step in enumerate(steps):
+        name = switch_name(step.element_id, snap) if step.action == "tap" else None
+        if name is None:
+            continue
+        if name not in run.pressed_switches:
+            return steps[: i + 1], name, None
+        return steps[:i], None, None if i else _SECOND_PRESS.format(name)
+    return steps, None, None
+
+
+async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
+    if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
+        return _done(run, "done", "switch_set", run.language)
+    settings = get_settings()
+    vision_ok = vision_may_help(run, snap)
+    err: str | None = None
+    for attempt in range(2):
+        prompt = build_prompt(run, snap, err)
+        started = time.perf_counter()
+        raw = await _invoke_model(prompt)
+        run.llm_calls += 1
+        log.info("action_model_call", ok=raw is not None,
+                 ms=round((time.perf_counter() - started) * 1000.0, 1),
+                 model=settings.action_step_model or "default")
+        decision, steps, err = validate_action_decision(raw, snap, vision_ok=vision_ok)
+        if decision is None:
+            continue
+        if decision.action == "done":
+            return _done(run, "done", "model_done", run.language)
+        if decision.action == "ask_user":
+            if attempt == 0 and _asks_before_starting(run, snap):
+                err = _NEEDLESS_QUESTION
+                continue
+            q = lint_speech_text(decision.say or msg("failed", run.language))
+            return _done(run, "ask_user", "model_ask_user", run.language, speech=q,
+                         chip_list=[o for o in decision.options if o.strip()][:3])
+        steps, run.pending_switch, err = _stop_at_switch(run, steps, snap)
+        if err is not None:
+            continue
+        rung = "vision" if steps and steps[0].action == "vision_tap" else "tree"
+        return _command(run, snap, rung, steps, decision.say or msg("acting", run.language))
+    return _done(run, "failed", "model_invalid", run.language)
+
+
+# --- The node ---------------------------------------------------------------------------------
+
+
+def _start_run(state: SessionState, event: dict[str, Any]) -> ActionRun:
+    goal = str(event.get("goal") or state.transcript or "").strip()
+    language = str(event.get("language") or state.prefs.language or "en")
+    return ActionRun(
+        run_id=f"run_{uuid.uuid4().hex[:10]}",
+        goal=goal,
+        language=language,
+        # The phone's current choice; /vision/ground checks the stored consent again.
+        vision_consent=bool(event.get("vision_consent")),
+        started_at=time.time(),
+    )
+
+
+def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """Rungs 1 and 2 for "send <message> to <person> on WhatsApp"; None hands over to the model."""
+    goal = None if run.messaging_off else parse_message_goal(run.goal)
+    if goal is None:
+        return None
+    if first:
+        return _command(run, snap, "intent", [open_picker_step(goal)])
+    if run.executed and run.executed[-1].get("label") == "Send":
+        again = messaging_next(goal, snap)
+        if again is not None and again.step is not None and again.step.label == "Send":
+            return _done(run, "failed", "send_not_confirmed", run.language,
+                         speech=msg("unknown", run.language))
+        return _done(run, "done", "message_sent", run.language,
+                     speech=messaging_sentence("sent", run.language, goal.who, to_self=False))
+    waits = sum(1 for s in run.executed if s["action"] == "wait")
+    chosen = next((str(s.get("label")) for s in reversed(run.executed)
+                   if s["action"] == "tap" and goal.is_person(str(s.get("label") or ""))), None)
+    move = messaging_next(goal, snap, waits=waits, chosen=chosen)
+    if move is None and snap.package != goal.package and waits < _EDITOR_WAITS:
+        move = MessagingMove(WireStep(action="wait"), say="finding")  # WhatsApp is still opening
+    if move is None:
+        run.messaging_off = True
+        log.info("action_messaging_miss", step=run.step_count)
+        return None
+
+    def say(code: str) -> str:
+        return messaging_sentence(code, run.language, goal.who, to_self=goal.to_self)
+
+    if move.ask is not None:
+        return _done(run, "ask_user", move.ask, run.language, speech=say(move.ask), chip_list=[])
+    assert move.step is not None
+    return _command(run, snap, "recipe", [move.step], say(move.say) if move.say else None)
+
+
+def _calling_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """"Call Nihil": finds the person in Contacts and leaves the call button to the user."""
+    who = None if run.calling_off else parse_call_goal(run.goal)
+    if who is None:
+        return None
+    if first:
+        return _command(run, snap, "recipe", [open_contacts_step()])
+    opened = next((str(s.get("label")) for s in reversed(run.executed)
+                   if s["action"] == "tap" and fits_name(str(s.get("label") or ""), who)), None)
+    waits = sum(1 for s in run.executed if s["action"] == "wait")
+    move = calling_next(who, snap, opened=opened, waits=waits)
+    tapped = any(s["action"] == "tap" for s in run.executed)
+    if move is None and not tapped and waits < _EDITOR_WAITS:
+        return _command(run, snap, "recipe", [WireStep(action="wait")])  # still opening
+    if move is None:
+        run.calling_off = True
+        log.info("action_calling_miss", step=run.step_count)
+        return None
+    if move.found is not None:
+        return _done(run, "done", "ready_to_call", run.language,
+                     speech=messaging_sentence("ready_to_call", run.language, move.found,
+                                               to_self=False))
+    if move.ask is not None:
+        return _done(run, "ask_user", move.ask, run.language, chip_list=[],
+                     speech=messaging_sentence(move.ask, run.language, who, to_self=False))
+    assert move.step is not None
+    return _command(run, snap, "recipe", [move.step],
+                    messaging_sentence("finding", run.language, who, to_self=False))
+
+
+def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """One switch or page of the phone's Settings; None hands over to the next rung."""
+    goal = None if run.setting_off or run.recipe_plan is not None else match_setting(run.goal)
+    size = None if run.setting_off or goal is not None else match_text_size(run.goal)
+    if goal is None and size is None:
+        return None
+    if first:
+        opening = open_text_size_step() if goal is None else open_page_step(goal)
+        return _command(run, snap, "recipe", [opening])
+    move = (setting_next(goal, snap, run.executed) if goal is not None
+            else text_size_next(size, snap, run.executed))
+    if move is None:
+        run.setting_off = True
+        log.info("action_setting_miss", step=run.step_count)
+        return None
+    if move.kind == "done":
+        return _done(run, "done", "setting_done", run.language)
+    if move.kind == "unsure" or move.step is None:
+        return _done(run, "failed", "switch_not_confirmed", run.language,
+                     speech=msg("unknown", run.language))
+    say = (setting_sentence(goal.topic.name, goal.direction, run.language)
+           if goal is not None and goal.direction else None)
+    return _command(run, snap, "recipe", [move.step], say)
+
+
+def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """A sum pressed on the phone's calculator; None hands over to the next rung."""
+    keys = None if run.sum_off else match_sum(run.goal)
+    if keys is None:
+        return None
+    if first:
+        return _command(run, snap, "recipe", [WireStep(action="open_app", package=CALCULATOR)])
+    pressed = sum(1 for s in run.executed if s["action"] == "tap")
+    if pressed >= len(keys):
+        return _done(run, "done", "sum_done", run.language)
+    steps = next_keys(keys, pressed, snap)
+    if steps is not None:
+        return _command(run, snap, "recipe", steps)
+    if sum(1 for s in run.executed if s["action"] == "wait") < _EDITOR_WAITS:
+        return _command(run, snap, "recipe", [WireStep(action="wait")])
+    run.sum_off = True
+    return None
+
+
+def _open_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """"Open my photos": finished as soon as an app is on the screen."""
+    package = only_opens(run.goal)
+    if package is None:
+        return None
+    if first:
+        return _command(run, snap, "intent", [WireStep(action="open_app", package=package)])
+    if [s["action"] for s in run.executed] != ["open_app"] or "launcher" in snap.package:
+        return None
+    return _done(run, "done", "app_opened", run.language)
+
+
+def _bounds_itself(run: ActionRun) -> bool:
+    """Rungs that stay on one screen on purpose and count their own steps."""
+    return (not run.sum_off and match_sum(run.goal) is not None) or (
+        not run.setting_off and run.recipe_plan is None
+        and (match_setting(run.goal) is not None or match_text_size(run.goal) is not None))
+
+
+async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
+                         first: bool) -> dict[str, Any]:
+    settings = get_settings()
+    # Rung 1: intent (only as the first move of a run).
+    if first:
+        match = match_intent(run.goal, local_day(event), run.language)
+        if match is not None:
+            if match.question:
+                return _done(run, "ask_user", "intent_needs_detail", run.language,
+                             speech=match.question, chip_list=match.options)
+            run.intent_used = True
+            run.intent_kind = match.kind
+            run.intent_spec = match.spec
+            return _command(run, snap, "intent",
+                            [WireStep(action="open_intent", intent=match.spec,
+                                      label=_intent_label(match.kind, match.spec))])
+        plan = recipe_plan_for(run.goal)
+        if plan is None and (opening := _setting_rung(run, snap, first=True)
+                             or _sum_rung(run, snap, first=True)) is not None:
+            return opening
+        if plan is None and (sending := _messaging_rung(run, snap, first=True)) is not None:
+            return sending
+        if plan is None and (calling := _calling_rung(run, snap, first=True)) is not None:
+            return calling
+        if plan is None and (opened := _open_rung(run, snap, first=True)) is not None:
+            return opened
+        app = named_app_for(run.goal) if plan is None else None
+        if app is not None and app != snap.package:
+            return _command(run, snap, "intent", [WireStep(action="open_app", package=app)])
+        if plan is not None:
+            run.recipe_plan = plan
+            open_step = recipe_open_step(run)
+            # Outside the recipe's own app, its labels may match something unrelated (a launcher
+            # lists every icon, hidden pages included), so the app is opened first.
+            if open_step is not None and not _in_recipe_app(run, snap):
+                return _command(run, snap, "recipe", [open_step])
+            nxt = recipe_next(run, snap)
+            if nxt is not None and nxt[0] == "done":
+                return _done(run, "done", "already_satisfied", run.language)
+            if nxt is not None and isinstance(nxt[1], WireStep):
+                return _command(run, snap, "recipe", [nxt[1]])
+            if open_step is not None:
+                return _command(run, snap, "recipe", [open_step])
+    if not first and (own := _setting_rung(run, snap, first=False)
+                      or _sum_rung(run, snap, first=False)) is not None:
+        return own
+    if not first and (move := _messaging_rung(run, snap, first=False)) is not None:
+        return move
+    if not first and (calling := _calling_rung(run, snap, first=False)) is not None:
+        return calling
+    if not first and (opened := _open_rung(run, snap, first=False)) is not None:
+        return opened
+    # After an intent opened a prefilled editor: the only step left is Save (confirmed).
+    if run.intent_used and not first:
+        last = run.executed[-1]["action"] if run.executed else ""
+        if last == "tap" and run.executed[-1].get("rung") == "intent_save":
+            # "Save" is still there: the editor, or its "save or discard?" question, did not close.
+            if _find_save_button(snap) is not None:
+                return _done(run, "failed", "save_not_confirmed", run.language,
+                             speech=msg("unknown", run.language))
+            return _done(run, "done", "intent_saved", run.language)
+        save = _find_save_button(snap)
+        if save is not None:
+            cmd = _command(run, snap, "intent",
+                           [WireStep(action="tap", element_id=save.id, label=_label(save),
+                                     risk="medium")],
+                           msg("confirm", run.language))
+            run.pending_rung = "intent_save"
+            cmd["action_run"] = run.model_dump()
+            return cmd
+        # The editor opens with an animation: look again before paying for a model call.
+        waits = sum(1 for s in run.executed if s["action"] == "wait")
+        if waits < _EDITOR_WAITS and len(run.executed) == waits + 1:
+            return _command(run, snap, "intent", [WireStep(action="wait")],
+                            step_sentence({"action": "open_intent", "intent": run.intent_spec},
+                                          run.language))
+    # Rung 2: recipe, while it keeps matching the live screen.
+    if run.recipe_plan is not None and not first:
+        open_step = recipe_open_step(run)
+        if open_step is not None and not run.executed and not _in_recipe_app(run, snap):
+            return _command(run, snap, "recipe", [open_step])
+        nxt = recipe_next(run, snap)
+        if nxt is not None and nxt[0] == "done":
+            return _done(run, "done", "recipe_complete", run.language)
+        if nxt is not None and isinstance(nxt[1], WireStep):
+            return _command(run, snap, "recipe", [nxt[1]])
+        log.info("action_recipe_miss", step=run.recipe_step)
+        run.recipe_plan = None  # fall through to the tree rung for the rest
+    if not settings.action_mode_enabled:
+        return _done(run, "failed", "action_mode_disabled", run.language)
+    return await _tree_rung(run, snap)
+
+
+async def action_agent_node(state: SessionState) -> dict[str, Any]:
+    """Entry for ACTION_START / ACTION_RESULT / ACTION_CONTROL events in action mode."""
+    settings = get_settings()
+    event = dict(state.action_event or {})
+    run = ActionRun.model_validate(state.action_run) if state.action_run else None
+    snap = ScreenSnapshot.model_validate(state.snapshot) if state.snapshot else None
+
+    if state.event_type == "ACTION_START":
+        run = _start_run(state, event)
+        log.info("action_run_start", run_id=run.run_id, has_screen=snap is not None)
+        if not run.goal:
+            return _done(run, "ask_user", "empty_goal", run.language,
+                         speech=msg("failed", run.language))
+        if is_refused_intent(run.goal):
+            return _refuse(run)
+        if snap is None:
+            return _done(run, "failed", "no_screen", run.language)
+        run.signatures.append(_signature(snap))
+        if not rung_knows(run.goal, local_day(event), run.language):
+            goal = await understand(run.goal, run.language)
+            if is_refused_intent(goal):
+                return _refuse(run)
+            if goal != run.goal:
+                run = run.model_copy(update={"goal": goal, "spoken": run.goal})
+        return await _next_decision(run, snap, event, first=True)
+
+    if run is None:
+        return {}
+    lang = run.language
+
+    if state.event_type == "ACTION_CONTROL":
+        if event.get("run_id") != run.run_id:
+            return {}
+        command = event.get("command")
+        if command == "STOP":
+            return _done(run, "stopped", "user_stop", lang)
+        if command == "STEER":
+            text = str(event.get("text") or "").strip()
+            if text:
+                run.steering = [*run.steering, text][-3:]
+            return {"action_run": run.model_dump()}
+        if command == "TEACH_BACK":
+            steps = [
+                {
+                    "label": s.get("label") or s.get("action", ""),
+                    "action": s.get("action", "tap"),
+                    "speech_text": lint_speech_text(f"Tap {s.get('label')}")
+                    if s.get("label") else "",
+                    "caption_text": f"Tap {s.get('label')}" if s.get("label") else "",
+                }
+                for s in run.executed
+                if _shows_how(s)
+            ]
+            return {"directive": {"type": "TEACH_BACK", "run_id": run.run_id, "steps": steps}}
+        return {}
+
+    # ACTION_RESULT
+    if run.status not in ("awaiting_result", "running"):
+        return {}
+    if event.get("run_id") != run.run_id or event.get("command_id") != run.pending_command_id:
+        log.info("action_result_ignored", reason="stale_command_id")
+        return {}
+    outcome = event.get("outcome")
+    executed = int(event.get("executed") or 0)
+    if outcome == "UNKNOWN":
+        return _done(run, "failed", "unknown_outcome", lang, speech=msg("unknown", lang))
+    if outcome == "REFUSED":
+        confirm = event.get("confirm")
+        if confirm in ("denied", "timeout"):
+            return _done(run, "stopped", f"user_{confirm}", lang, speech=msg("denied", lang))
+        why = str(event.get("reason_code") or "unknown")
+        # Only the phone's own safety check is a refusal; an app that will not open is a failure.
+        ended = "refused" if why.startswith("local_veto") else "failed"
+        return _done(run, ended, f"phone_veto:{why}", lang)
+    # DONE (possibly a partial chunk) or INVALID (stale / unknown target): record what ran.
+    for step in run.pending_steps[:executed]:
+        run.executed.append({
+            "action": str(step.get("action")),
+            "label": str(step.get("label") or "")[:60],
+            "rung": str(run.pending_rung or ""),
+        })
+    run.step_count += executed
+    if run.pending_switch and executed and executed == len(run.pending_steps):
+        run.pressed_switches = [*run.pressed_switches, run.pending_switch]
+    run.pending_switch = None
+    run.pending_command_id = None
+    run.status = "running"
+    if outcome == "INVALID":
+        run.invalid_streak += 1
+        if str(event.get("reason_code") or "") == "vision_not_grounded":
+            run.vision_consent = False  # vision cannot help in this run: choose a named element
+        if run.invalid_streak >= 3:
+            return _done(run, "failed", "invalid_repeated", lang)
+    else:
+        run.invalid_streak = 0
+    if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed:
+        # The app is open and nothing is left to press, whether or not its screen can be read.
+        speech = msg("call_button", lang) if run.intent_kind == "DIAL" else None
+        return _done(run, "done", "intent_done", lang, speech=speech)
+    if snap is None:
+        return _done(run, "failed", "no_screen", lang)
+    if run.step_count >= settings.action_step_budget and not _bounds_itself(run):
+        return _done(run, "failed", "step_budget", lang, speech=msg("budget", lang))
+    if run.started_at and time.time() - run.started_at > settings.action_run_wall_clock_seconds:
+        return _done(run, "failed", "wall_clock", lang, speech=msg("budget", lang))
+    sig = _signature(snap)
+    run.signatures = [*run.signatures, sig][-10:]
+    limit = settings.action_loop_repeat_limit
+    if parse_call_goal(run.goal) or parse_message_goal(run.goal):
+        limit += _SEARCH_RETRIES  # searching again for another spelling stays on one screen
+    last = run.signatures[-limit:]
+    if len(last) == limit and len(set(last)) == 1 and not _bounds_itself(run):
+        return _done(run, "failed", "loop_detected", lang, speech=msg("loop", lang))
+    return await _next_decision(run, snap, event, first=False)
