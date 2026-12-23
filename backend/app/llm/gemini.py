@@ -21,6 +21,7 @@ from typing import Any
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
+from app.llm.gemini_retry import GeminiCallError, call_gemini
 from app.llm.groq import _bump_turn_usage, strip_json_fences
 from app.llm.types import LlmHealthState, LlmTier, ReasoningEffort
 
@@ -114,8 +115,12 @@ class GeminiLLMClient:
         temperature: float | None = None,
         schema: dict[str, Any] | None = None,
         schema_in_prompt: bool = False,
+        deadline: float | None = None,
     ) -> str | None:
-        """Raw text of one call, or None (not configured, timeout, API error). Never raises."""
+        """Raw text of one call, or None (not configured, timeout, API error). Never raises.
+
+        Retries, the model switch and the schema-in-words retry share one time limit.
+        """
         if not self._configured():
             log.info("llm_call", provider=PROVIDER, tier=tier, ok=False, reason="missing_key")
             return None
@@ -140,22 +145,23 @@ class GeminiLLMClient:
             else:
                 cfg["response_json_schema"] = schema
         started = time.perf_counter()
+        if deadline is None:
+            deadline = started + self._timeout(timeout_seconds)
         self.calls += 1
         reason = "ok"
         try:
             client = self._sdk()
-            resp = await asyncio.wait_for(
-                client.aio.models.generate_content(
-                    model=s.gemini_model,
-                    contents=contents,
-                    config=types.GenerateContentConfig(**cfg),
+            resp, model = await call_gemini(
+                lambda model: client.aio.models.generate_content(
+                    model=model, contents=contents, config=types.GenerateContentConfig(**cfg)
                 ),
-                timeout=self._timeout(timeout_seconds),
+                s,
+                limit_seconds=deadline - started,
             )
         except Exception as exc:  # mapped to a reason code; the message may echo input
             from app.vision.gemini.client import map_sdk_error
 
-            reason = map_sdk_error(exc)
+            reason = exc.reason if isinstance(exc, GeminiCallError) else map_sdk_error(exc)
             self.failures += 1
             log.info(
                 "llm_call",
@@ -177,6 +183,7 @@ class GeminiLLMClient:
                     temperature=temperature,
                     schema=schema,
                     schema_in_prompt=True,
+                    deadline=deadline,
                 )
             return None
         tin, tout = _usage(resp)
@@ -187,7 +194,7 @@ class GeminiLLMClient:
         log.info(
             "llm_call",
             provider=PROVIDER,
-            model=s.gemini_model,
+            model=model,
             tier=tier,
             ok=True,
             reason=reason,

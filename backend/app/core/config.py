@@ -99,9 +99,9 @@ class Settings(BaseSettings):
     groq_vision_model: str = "qwen/qwen3.8-27b"
     groq_temperature: float = 0.1
     # Which provider answers every text reasoning call (intent, plan, resolve, live agent,
-    # answers): "groq" (default) or "gemini" (GEMINI_MODEL, same key as grounding). With
+    # answers): "gemini" (default; GEMINI_MODEL, same key as grounding) or "groq". With
     # "gemini" there is no silent Groq substitution: a failed call returns no answer.
-    llm_provider: str = "groq"
+    llm_provider: str = "gemini"
     # Gemini text calls: lower bound on the caller's timeout (Gemini latency is higher than
     # Groq's), and the thinking level for the "fast" and "reasoning" tiers.
     gemini_text_min_timeout_seconds: float = 8.0
@@ -206,8 +206,15 @@ class Settings(BaseSettings):
     gemini_media_resolution: str = "MEDIA_RESOLUTION_HIGH"
     gemini_timeout_seconds: float = 12.0
     gemini_max_output_tokens: int = 2048
-    # One extra attempt for transient provider errors (5xx / network), never for 4xx or bad output.
-    gemini_transient_retries: int = 1
+    # Extra attempts per model for transient provider errors (5xx / network), text and vision.
+    # Never for 4xx or bad output. Waits double from the base, with jitter (app/llm/gemini_retry.py).
+    gemini_transient_retries: int = 2
+    gemini_retry_base_seconds: float = 0.4
+    gemini_retry_max_wait_seconds: float = 2.0
+    # The other Gemini model, tried when the main one keeps failing or is slow. Empty = no switch.
+    gemini_fallback_model: str = ""
+    # Share of the time limit the main model may use before the switch.
+    gemini_main_model_share: float = 0.55
     # Google Search grounding (visual_research): text-only, opt-in, billed per query.
     gemini_search_enabled: bool = False
     # Below this model confidence a found target is reported as not found.

@@ -1,6 +1,6 @@
 """Process-wide factory for the active LLMClient.
 
-`LLM_PROVIDER` picks the provider for every text reasoning call: "groq" (default) or "gemini".
+`LLM_PROVIDER` picks the provider for every text reasoning call: "gemini" (default) or "groq".
 There is no automatic substitution between them: with "gemini", Groq is never called.
 """
 from __future__ import annotations

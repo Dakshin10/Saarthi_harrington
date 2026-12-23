@@ -2,16 +2,14 @@
 
 A provider returns raw model text plus usage, or raises `GroundingProviderError(reason)`.
 The API key is read from settings on the server only and is never logged or returned.
-Transient failures (5xx, network) get at most `gemini_transient_retries` extra attempts inside
-one overall deadline; timeouts, 4xx and bad model output are never retried.
+Retries, waits and the switch to the other Gemini model live in app/llm/gemini_retry.py, inside one
+overall deadline; 4xx and bad model output are never retried.
 """
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
-import time
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
@@ -19,12 +17,8 @@ from typing import Any, Protocol
 import httpx
 
 from app.core.config import Settings, get_settings
-from app.core.logging import get_logger
+from app.llm.gemini_retry import GeminiCallError, call_gemini
 from app.vision.gemini.schemas import ModelGrounding
-
-log = get_logger(__name__)
-
-TRANSIENT_REASONS = frozenset({"provider_http_error", "network_error"})
 
 # The SDK sends its HTTP timeout to Google as the request deadline, and the Gemini API rejects
 # any deadline under 10 s with 400 INVALID_ARGUMENT ("Minimum allowed deadline is 10s", seen
@@ -174,25 +168,13 @@ class GeminiHydrogenProvider:
             level = "LOW"  # MINIMAL and thinking_budget are rejected by Hydrogen
         return types.ThinkingConfig(thinking_level=level)
 
-    async def _call(self, build: Any) -> Any:
+    async def _call(self, build: Any) -> tuple[Any, str]:
+        """(response, model that answered); every failure is a `GroundingProviderError`."""
         s = self._settings
-        deadline = time.monotonic() + s.gemini_timeout_seconds
-        attempts = 1 + max(0, s.gemini_transient_retries)
-        last = "provider_unavailable"
-        for attempt in range(attempts):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0.2:
-                raise GroundingProviderError("timeout" if attempt else last)
-            try:
-                return await asyncio.wait_for(build(), timeout=remaining)
-            except GroundingProviderError:
-                raise
-            except Exception as exc:  # mapped to a reason code; message never logged
-                last = map_sdk_error(exc)
-                log.info("gemini_call_failed", reason=last, attempt=attempt + 1)
-                if last not in TRANSIENT_REASONS:
-                    raise GroundingProviderError(last) from exc
-        raise GroundingProviderError(last)
+        try:
+            return await call_gemini(build, s, limit_seconds=s.gemini_timeout_seconds)
+        except GeminiCallError as exc:
+            raise GroundingProviderError(exc.reason) from exc
 
     async def ground(self, prompt: str, image_jpeg: bytes) -> GroundingReply:
         # Visual grounding without the screenshot is not grounding: never fall back to text-only.
@@ -209,14 +191,14 @@ class GeminiHydrogenProvider:
             max_output_tokens=s.gemini_max_output_tokens,
         )
         contents = [types.Part.from_bytes(data=image_jpeg, mime_type=JPEG_MIME), prompt]
-        resp = await self._call(
-            lambda: client.aio.models.generate_content(
-                model=s.gemini_model, contents=contents, config=config
+        resp, model = await self._call(
+            lambda model: client.aio.models.generate_content(
+                model=model, contents=contents, config=config
             )
         )
         text = getattr(resp, "text", None) or ""
         tin, tout = _usage(resp)
-        return GroundingReply(text, s.gemini_model, tin, tout)
+        return GroundingReply(text, model, tin, tout)
 
     async def research(self, prompt: str) -> ResearchReply:
         """Search grounding in its own text-only request; never mixed with the image or schema."""
@@ -229,15 +211,15 @@ class GeminiHydrogenProvider:
             thinking_config=self._thinking(types),
             max_output_tokens=min(1024, s.gemini_max_output_tokens),
         )
-        resp = await self._call(
-            lambda: client.aio.models.generate_content(
-                model=s.gemini_model, contents=prompt, config=config
+        resp, model = await self._call(
+            lambda model: client.aio.models.generate_content(
+                model=model, contents=prompt, config=config
             )
         )
         sources, queries = _grounding_sources(resp)
         tin, tout = _usage(resp)
         text = getattr(resp, "text", None) or ""
-        return ResearchReply(text, s.gemini_model, sources, queries, tin, tout)
+        return ResearchReply(text, model, sources, queries, tin, tout)
 
 
 class MockGroundMode(StrEnum):

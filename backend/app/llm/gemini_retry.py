@@ -1,0 +1,79 @@
+"""One bounded retry policy for every Gemini call, text and vision.
+
+Order inside ONE overall time limit:
+1. the main model, with a growing, jittered wait after each transient failure (5xx, network);
+2. the other Gemini model, when the main one keeps failing or used up its share of the time.
+
+A 4xx, a bad key or a quota error (429) fails at once. No other provider is ever called.
+Logs carry the model, the attempt number and a reason code only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import random
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from app.core.config import Settings
+from app.core.logging import get_logger
+
+log = get_logger(__name__)
+
+TRANSIENT_REASONS = frozenset({"provider_http_error", "network_error"})
+# Too little time left for a useful answer: stop instead of starting another call.
+_MIN_ATTEMPT_SECONDS = 1.0
+
+
+class GeminiCallError(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def backoff_seconds(retry: int, settings: Settings) -> float:
+    """Wait before retry number [retry] (0-based): doubles each time, +/- 50 % jitter."""
+    base = settings.gemini_retry_base_seconds * float(2**retry)
+    wait = base * random.uniform(0.5, 1.5)  # noqa: S311 - load spreading, not security
+    return min(wait, settings.gemini_retry_max_wait_seconds)
+
+
+def _models(settings: Settings) -> list[str]:
+    main, other = settings.gemini_model, settings.gemini_fallback_model.strip()
+    return [main, other] if other and other != main else [main]
+
+
+async def call_gemini(
+    build: Callable[[str], Awaitable[Any]],
+    settings: Settings,
+    *,
+    limit_seconds: float,
+) -> tuple[Any, str]:
+    """(response, model that answered), or `GeminiCallError(reason)` within [limit_seconds]."""
+    from app.vision.gemini.client import map_sdk_error
+
+    start = time.monotonic()
+    end = start + limit_seconds
+    models = _models(settings)
+    reason = "timeout"
+    for index, model in enumerate(models):
+        is_last = index == len(models) - 1
+        model_end = end if is_last else start + limit_seconds * settings.gemini_main_model_share
+        for attempt in range(1 + max(0, settings.gemini_transient_retries)):
+            wait = backoff_seconds(attempt - 1, settings) if attempt else 0.0
+            if model_end - time.monotonic() - wait < _MIN_ATTEMPT_SECONDS:
+                break
+            if wait:
+                await asyncio.sleep(wait)
+            try:
+                left = model_end - time.monotonic()
+                return await asyncio.wait_for(build(model), timeout=left), model
+            except Exception as exc:  # mapped to a reason code; message never logged
+                reason = map_sdk_error(exc)
+            log.info("gemini_call_failed", model=model, reason=reason, attempt=attempt + 1)
+            if reason == "timeout":
+                break  # this model is slow now: use the time left on the other one
+            if reason not in TRANSIENT_REASONS:
+                raise GeminiCallError(reason)
+    raise GeminiCallError(reason)

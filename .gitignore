@@ -45,3 +45,6 @@ backend/data/hf/
 
 # Action-mode phone runs: screenshots, recordings, logs (personal data, local only)
 eval/device_runs/
+
+# Real-device debugging evidence: real screenshots, trees and traces (personal data, local only)
+debug_runs/
