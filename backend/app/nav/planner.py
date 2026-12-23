@@ -43,6 +43,7 @@ from app.nav.search import (
 )
 from app.safety.policy import compute_risk_tier
 
+_CHOSEN_DEPTH = 200  # deep enough to find a destination that was chosen by id
 _WARM_STEPS = 2  # step clips synthesized as soon as a plan is built
 
 _VALID_TARGET_ROLES: frozenset[str] = frozenset({
@@ -460,6 +461,7 @@ async def _solve_kb_candidate(
     oem: str | None,
     system_lang: str | None,
     min_score: float,
+    destination_ids: frozenset[str] | None = None,
     require_locale_independent: bool = False,
 ) -> tuple[Plan, NavDestination] | None:
     matches = await search_destinations(
@@ -469,9 +471,11 @@ async def _solve_kb_candidate(
         language=search_lang,
         oem=oem,
         system_lang=system_lang,
-        top_k=5,
+        top_k=5 if destination_ids is None else _CHOSEN_DEPTH,
         fallback_on_rate_limit=True,
     )
+    if destination_ids is not None:
+        matches = [m for m in matches if m.destination.id in destination_ids]
     if not matches or matches[0].score < min_score:
         return None
 
@@ -529,8 +533,11 @@ async def plan_from_nav_kb(
     oem: str | None = None,
     system_lang: str | None = None,
     min_score: float = 0.45,
+    destination_ids: frozenset[str] | None = None,
 ) -> tuple[Plan, NavDestination] | None:
     """
+    [destination_ids] limits the search to destinations that were already chosen.
+
     Search NavDestinations and solve shortest path from current screen signature
     (or app entry screen) using Dijkstra. Filters by `(package, oem, system_lang)` and
     only falls back across locales on the same OEM when every edge is locale-independent.
@@ -558,6 +565,7 @@ async def plan_from_nav_kb(
             oem=cand_oem,
             system_lang=target_sys_lang,
             min_score=min_score,
+            destination_ids=destination_ids,
             require_locale_independent=False,
         )
         if result is not None:
@@ -577,6 +585,7 @@ async def plan_from_nav_kb(
                 oem=cand_oem,
                 system_lang=None,
                 min_score=min_score,
+                destination_ids=destination_ids,
                 require_locale_independent=True,
             )
             if result is not None:

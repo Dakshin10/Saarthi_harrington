@@ -13,8 +13,8 @@ from app.db.database import get_session_factory
 from app.db.models import NavDestinationRow, NavEdgeRow
 from app.nav.fallbacks import (
     get_quick_settings_tile_hints,
-    get_seed_hints_for_live_agent,
     get_settings_search_fallback_hints,
+    seed_route_hints,
 )
 from app.nav.planner import plan_from_nav_kb
 from app.nav.search import search_destinations
@@ -86,12 +86,7 @@ async def test_seed_never_returned_as_plan_ahead_only_live_hints() -> None:
         assert kb_res is None
 
         # include_seed=True returns seed route hints only
-        hints = await get_seed_hints_for_live_agent(
-            db,
-            query="send a photo on WhatsApp",
-            app_package="com.whatsapp",
-            language="en",
-        )
+        hints = await seed_route_hints(db, "seed.wa.send_photo.generic")
         assert hints
 
     # plan_node keeps seed routes out of plan-ahead

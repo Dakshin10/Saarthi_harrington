@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import re
 import uuid
-from typing import Any
+from typing import Any, cast
 
 from app.agent.contact_guides import contact_guide_plan, guide_goal, match_contact_guide
 from app.agent.intent_fidelity import (
@@ -20,6 +20,13 @@ from app.agent.nodes.grounded_plan import (
     fetch_grounded_high_level_plan,
 )
 from app.agent.nodes.intent_plan import IntentPlanOutcome, plan_intent_with_llm
+from app.agent.nodes.plan_candidates import (
+    PlanRequest,
+    plan_request,
+    rank_known_plans,
+    seed_id,
+)
+from app.agent.plan_choice import PlanCandidate, PlanSource, choose_plan
 from app.agent.prompts.system_v1 import SYSTEM_PROMPT_V1
 from app.agent.prompts.teaching import synthesize_why_text
 from app.agent.schemas import (
@@ -38,23 +45,26 @@ from app.agent.schemas import (
 from app.agent.state import SessionState
 from app.agent.understanding_policy import is_risky_action_text
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.db.database import get_session_factory
 from app.integrations.groq_client import GroqRateLimitedError, call_groq_structured
 from app.nav.app_map import has_app_map, is_nav_chrome_label, plan_from_app_map
 from app.nav.fallbacks import (
     get_quick_settings_tile_hints,
-    get_seed_hints_for_live_agent,
     get_settings_search_fallback_hints,
+    seed_route_hints,
 )
 from app.nav.memory import (
     SubtaskPlanOutcome,
     build_compact_graph_summary,
     plan_from_subtask_graph,
-    search_task_memory,
     task_memory_to_plan,
 )
 from app.nav.planner import plan_from_nav_kb
-from app.recipes.loader import find_recipe, upgrade_legacy_recipe
+from app.nav.search import _lexical_score
+from app.recipes.loader import upgrade_legacy_recipe
+
+log = get_logger(__name__)
 
 _SYSTEM_SETTING_KEYWORDS: tuple[str, ...] = (
     "bluetooth",
@@ -398,6 +408,123 @@ def _resolve_device_shortcut(
     return None
 
 
+def _shortcut_candidate(req: PlanRequest, goal_text: str) -> PlanCandidate | None:
+    plan = _resolve_device_shortcut(list(req.queries), req.app_package, goal_text)
+    if plan is None or _plan_ends_with_nav_chrome(plan):
+        return None
+    title = plan.steps[0].caption_text
+    label = title.removeprefix("Open ")
+    keywords = next(kws for kws, name in _DEVICE_SHORTCUT_RULES if name == label)
+    # "Open Bluetooth settings" and "Bluetooth" both ask for the page itself.
+    phrases = [title, label, *(p for kw in keywords for p in (kw, f"open {kw}"))]
+    return PlanCandidate(
+        plan_id=f"shortcut.{label}",
+        title=title,
+        score=max(_lexical_score(q, phrases, label) for q in req.queries),
+        exact=req.exact(phrases),
+        sources=(PlanSource("device_shortcut", plan),),
+    )
+
+
+def _ready(
+    state: SessionState,
+    plan: Plan,
+    *,
+    layer: str,
+    confidence: float = 1.0,
+    destination_id: str | None = None,
+) -> dict[str, Any]:
+    """The node's answer when a complete plan is known before the first step."""
+    plan = _enrich_plan_why_text(plan, state.prefs.language)
+    out: dict[str, Any] = {
+        "plan": plan.model_dump(),
+        "plan_version": plan.plan_version,
+        "plan_ahead": True,
+        "plan_confidence": confidence,
+        "plan_layer": layer,
+        "live_agent_active": False,
+        "high_level_plan": [],
+        "current_step": 0,
+        "gemini_calls": state.gemini_calls,
+    }
+    return out if destination_id is None else {**out, "nav_destination_id": destination_id}
+
+
+async def _plan_from_source(
+    state: SessionState, req: PlanRequest, source: PlanSource, goal_text: str
+) -> Plan | None:
+    current_package = (state.snapshot or {}).get("package")
+    if source.kind == "device_shortcut":
+        return cast(Plan, source.ref)
+    if source.kind == "recipe":
+        return _plan_from_recipe(source.ref, goal_text)
+    if source.kind == "task_memory":
+        return task_memory_to_plan(source.ref, current_package=current_package)
+    if source.kind == "seed":
+        return None  # unverified: only ever a hint for the planner
+    async with get_session_factory()() as db:
+        found = await plan_from_nav_kb(
+            db,
+            query=source.query,
+            app_package=req.app_package,
+            from_signature=(state.snapshot or {}).get("screen_signature"),
+            current_package=current_package,
+            language=state.prefs.language,
+            oem=state.oem,
+            system_lang=state.ui_locale,
+            min_score=0.0,
+            destination_ids=source.ref,
+        )
+    return found[0] if found is not None else None
+
+
+async def _use_chosen_plan(
+    state: SessionState, req: PlanRequest, chosen: PlanCandidate, goal_text: str
+) -> dict[str, Any] | None:
+    """Build the chosen plan from its first source that works; None when none does."""
+    for source in chosen.sources:
+        try:
+            plan = await _plan_from_source(state, req, source, goal_text)
+        except Exception as exc:
+            log.warning("chosen_plan_failed", kind=source.kind, error=type(exc).__name__)
+            continue
+        if plan is None or _plan_ends_with_nav_chrome(plan):
+            continue
+        if source.kind == "nav_kb":
+            auto = chosen.exact or chosen.score >= get_settings().auto_plan_threshold
+            return _ready(
+                state,
+                plan,
+                layer="nav_kb_auto" if auto else "nav_kb_confirm",
+                confidence=1.0 if chosen.exact else chosen.score,
+                destination_id=plan.recipe_id,
+            )
+        if source.kind == "task_memory":
+            return _ready(
+                state,
+                plan,
+                layer="task_memory",
+                confidence=chosen.score,
+                destination_id=chosen.plan_id,
+            )
+        destination = None if source.kind == "device_shortcut" else chosen.plan_id
+        return _ready(state, plan, layer=source.kind, destination_id=destination)
+    return None
+
+
+async def _route_hints(chosen: PlanCandidate) -> list[str]:
+    """Steps of a chosen unverified route, as a hint for the planner."""
+    for source in chosen.sources:
+        if source.kind != "seed":
+            continue
+        try:
+            async with get_session_factory()() as db:
+                return await seed_route_hints(db, seed_id(source))
+        except Exception as exc:
+            log.warning("route_hints_failed", error=type(exc).__name__)
+    return []
+
+
 def _enrich_plan_why_text(plan: Plan, language: str) -> Plan:
     """Attach concise 0-LLM T1 teaching rationale to steps lacking why_text."""
     new_steps = []
@@ -449,7 +576,6 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
     snap = state.snapshot or {}
     raw_transcript = strip_leading_correction((state.transcript or "").strip())
     raw_goal = state.goal.replace("_", " ").strip() if state.goal else ""
-    query_candidates = [q for q in dict.fromkeys([raw_goal, raw_transcript]) if q]
     goal_text = (raw_goal or raw_transcript or "Task").strip()
 
     # A WhatsApp call, photo or block for one person: always the same steps (zero LLM calls).
@@ -469,67 +595,23 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
             "gemini_calls": state.gemini_calls,
         }
 
-    # Layer 1a: a state change ("turn on Wi-Fi") with a matching local recipe uses that recipe
-    # (zero LLM calls). Its stored steps stay hints: the phone grounds each one on the live screen.
-    # Same scope as the Layer 1 shortcut it replaces: phone Settings only.
-    if app_pkg == "com.android.settings" and extract_direction(" ".join(query_candidates)) in (
-        "on",
-        "off",
-    ):
-        local_recipe = find_recipe(query_candidates, app_package=app_pkg)
-        if local_recipe is not None and is_candidate_compatible(
-            transcript=raw_transcript,
-            goal=raw_goal,
-            candidate_goal=str(local_recipe.get("goal") or local_recipe.get("recipe_id") or ""),
-            candidate_package=str(local_recipe.get("app_package") or ""),
-            recipe_id=str(local_recipe.get("recipe_id") or ""),
-        ):
-            recipe_plan = _plan_from_recipe(local_recipe, goal_text)
-            if recipe_plan is not None and not _plan_ends_with_nav_chrome(recipe_plan):
-                recipe_plan = _enrich_plan_why_text(recipe_plan, state.prefs.language)
-                return {
-                    "plan": recipe_plan.model_dump(),
-                    "plan_version": recipe_plan.plan_version,
-                    "plan_ahead": True,
-                    "plan_confidence": 1.0,
-                    "plan_layer": "recipe",
-                    "live_agent_active": False,
-                    "high_level_plan": [],
-                    "current_step": 0,
-                    "gemini_calls": state.gemini_calls,
-                }
-
-    # Layer 1: Device shortcuts (zero LLM calls)
-    shortcut_plan = _resolve_device_shortcut(query_candidates, app_pkg, goal_text)
-    if shortcut_plan is not None and not _plan_ends_with_nav_chrome(shortcut_plan):
-        shortcut_plan = _enrich_plan_why_text(shortcut_plan, state.prefs.language)
-        return {
-            "plan": shortcut_plan.model_dump(),
-            "plan_version": shortcut_plan.plan_version,
-            "plan_ahead": True,
-            "plan_confidence": 1.0,
-            "plan_layer": "device_shortcut",
-            "live_agent_active": False,
-            "high_level_plan": [],
-            "current_step": 0,
-            "gemini_calls": state.gemini_calls,
-        }
-
-    # A curated local recipe outranks the crawled app map, but the verified Nav KB and task
-    # memory (Layer 2) still go first: they know the OEM, app version and current screen.
-    keywords = query_candidates + (state.transcript or "").split() + ([state.goal] if state.goal else [])
-    recipe = find_recipe(keywords, app_package=app_pkg) if app_pkg is not None else None
-    if recipe is not None and not is_candidate_compatible(
-        transcript=raw_transcript,
-        goal=raw_goal,
-        candidate_goal=str(recipe.get("goal") or recipe.get("recipe_id") or ""),
-        candidate_package=str(recipe.get("app_package") or ""),
-        recipe_id=str(recipe.get("recipe_id") or ""),
-    ):
-        recipe = None
+    # Layers 1 and 2: a known plan (shortcut, recipe, task memory, Nav KB). It is used only when
+    # the request matches it exactly or the model picks it by title. A high score alone is not
+    # enough, and a match that was not picked is not used again further down.
+    settings = get_settings()
+    request = plan_request(state, raw_transcript, raw_goal, app_pkg)
+    known = await rank_known_plans(state, request, _shortcut_candidate(request, goal_text))
+    chosen, choice_calls = await choose_plan(raw_transcript or raw_goal, known)
+    state = state.model_copy(update={"gemini_calls": state.gemini_calls + choice_calls})
+    route_hints: list[str] = []
+    if chosen is not None:
+        ready = await _use_chosen_plan(state, request, chosen, goal_text)
+        if ready is not None:
+            return ready
+        route_hints = await _route_hints(chosen)
 
     # Layer 1.5: Crawled app map (real controls of the real app; route computed, not guessed)
-    if recipe is None and app_pkg is not None and goal_text and has_app_map(app_pkg):
+    if app_pkg is not None and goal_text and has_app_map(app_pkg):
         map_result = await plan_from_app_map(
             package=app_pkg,
             goal=goal_text,
@@ -552,181 +634,25 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
                     "gemini_calls": state.gemini_calls + 1,
                 }
 
-    # Layer 2: Task Memory + Nav KB (calibrated thresholds)
-    kb_result = None
-    kb_score = 0.0
-    mem_hit = None
-    settings = get_settings()
-    if query_candidates:
-        try:
-            from app.nav.search import normalize_search_lang, search_destinations
-
-            async with get_session_factory()() as db:
-                for q_text in query_candidates:
-                    mem_hits = await search_task_memory(
-                        db,
-                        query=q_text,
-                        app_package=app_pkg,
-                        language=state.prefs.language,
-                        oem=state.oem,
-                        app_version=state.app_version,
-                        top_k=1,
-                        fallback_on_rate_limit=True,
-                        install_id=state.install_id or None,
-                    )
-                    if (
-                        mem_hits
-                        and mem_hits[0].score >= settings.confirm_threshold
-                        and (mem_hit is None or mem_hits[0].score > mem_hit.score)
-                    ):
-                        mem_hit = mem_hits[0]
-
-                    kb_result = await plan_from_nav_kb(
-                        db,
-                        query=q_text,
-                        app_package=app_pkg,
-                        from_signature=snap.get("screen_signature"),
-                        current_package=snap.get("package"),
-                        language=state.prefs.language,
-                        oem=state.oem,
-                        system_lang=state.ui_locale,
-                        min_score=settings.confirm_threshold,
-                    )
-                    if kb_result is not None:
-                        hits = await search_destinations(
-                            db,
-                            q_text,
-                            app_package=app_pkg,
-                            language=normalize_search_lang(state.prefs.language, q_text),
-                            oem=state.oem,
-                            top_k=1,
-                            fallback_on_rate_limit=True,
-                        )
-                        if hits:
-                            kb_score = hits[0].score
-                        break
-        except GroqRateLimitedError:
-            raise
-        except Exception:
-            kb_result = None
-            mem_hit = None
-
-    if mem_hit is not None and not is_candidate_compatible(
-        transcript=raw_transcript,
-        goal=raw_goal,
-        candidate_goal=mem_hit.task.goal,
-        candidate_package=mem_hit.task.package,
-        recipe_id=mem_hit.task.task_id,
-    ):
-        mem_hit = None
-
-    if kb_result is not None and not is_candidate_compatible(
-        transcript=raw_transcript,
-        goal=raw_goal,
-        candidate_goal=kb_result[0].goal,
-        candidate_package=kb_result[0].app_package,
-        recipe_id=kb_result[0].recipe_id,
-    ):
-        kb_result = None
-
-    if mem_hit is not None and (kb_result is None or mem_hit.score >= kb_score):
-        candidate_mem_plan = task_memory_to_plan(mem_hit, current_package=snap.get("package"))
-        if not _plan_ends_with_nav_chrome(candidate_mem_plan):
-            mem_plan = _enrich_plan_why_text(candidate_mem_plan, state.prefs.language)
-            return {
-                "plan": mem_plan.model_dump(),
-                "plan_version": mem_plan.plan_version,
-                "plan_ahead": True,
-                "plan_confidence": mem_hit.score,
-                "plan_layer": "task_memory",
-                "live_agent_active": False,
-                "high_level_plan": [],
-                "current_step": 0,
-                "nav_destination_id": mem_hit.task.task_id,
-                "gemini_calls": state.gemini_calls,
-            }
-
-    if kb_result is not None:
-        kb_plan, kb_dest = kb_result
-        if not _plan_ends_with_nav_chrome(kb_plan):
-            kb_plan = _enrich_plan_why_text(kb_plan, state.prefs.language)
-            return {
-                "plan": kb_plan.model_dump(),
-                "plan_version": kb_plan.plan_version,
-                "plan_ahead": True,
-                "plan_confidence": kb_score,
-                "plan_layer": "nav_kb_auto"
-                if kb_score >= settings.auto_plan_threshold
-                else "nav_kb_confirm",
-                "live_agent_active": False,
-                "high_level_plan": [],
-                "current_step": 0,
-                "nav_destination_id": kb_dest.id,
-                "gemini_calls": state.gemini_calls,
-            }
-
-    # Layer 2b: the curated recipe itself, so the same goal always gives the same plan.
-    if recipe is not None:
-        recipe_plan = _plan_from_recipe(recipe, goal_text)
-        if recipe_plan is not None and not _plan_ends_with_nav_chrome(recipe_plan):
-            recipe_plan = _enrich_plan_why_text(recipe_plan, state.prefs.language)
-            return {
-                "plan": recipe_plan.model_dump(),
-                "plan_version": recipe_plan.plan_version,
-                "plan_ahead": True,
-                "plan_confidence": 1.0,
-                "plan_layer": "recipe",
-                "live_agent_active": False,
-                "high_level_plan": [],
-                "current_step": 0,
-                "gemini_calls": state.gemini_calls,
-            }
-
-    if app_pkg is None:
-        keywords = (state.transcript or "").split() + ([state.goal] if state.goal else [])
-        recipe = find_recipe(keywords, app_package=app_pkg)
-        if recipe is not None and not is_candidate_compatible(
-            transcript=raw_transcript,
-            goal=raw_goal,
-            candidate_goal=str(recipe.get("goal") or recipe.get("recipe_id") or ""),
-            candidate_package=str(recipe.get("app_package") or ""),
-            recipe_id=str(recipe.get("recipe_id") or ""),
-        ):
-            recipe = None
-
     # Layer 3 + Intent Planner:
-    # Read the compact app graph summary and non-binding seed route once, then run
-    # Layer 3 (grounded graph planner) and the Gemini intent planner in parallel when
-    # no verified local recipe matched. Seed hints serve as a non-binding prior and
-    # never replace the intent planner.
+    # Read the compact app graph summary once, then run Layer 3 (grounded graph planner) and the
+    # Gemini intent planner in parallel. The chosen unverified route, if any, is a non-binding
+    # prior and never replaces the intent planner.
     subtask_hints: list[str] = []
     if app_pkg is not None and goal_text:
         graph_summary = ""
-        seed_hints: list[str] = []
         try:
             async with get_session_factory()() as db:
                 graph_summary = await build_compact_graph_summary(db, package=app_pkg)
-                seed_hints = await get_seed_hints_for_live_agent(
-                    db,
-                    query=goal_text,
-                    app_package=app_pkg,
-                    language=state.prefs.language,
-                    oem=state.oem,
-                )
         except GroqRateLimitedError:
             raise
         except Exception:
             graph_summary = ""
-            seed_hints = []
 
         run_subtask = bool(graph_summary)
-        run_intent = recipe is None
 
         async def _empty_subtask() -> SubtaskPlanOutcome:
             return SubtaskPlanOutcome(plan=None)
-
-        async def _empty_intent() -> IntentPlanOutcome | None:
-            return None
 
         sg_coro = (
             plan_from_subtask_graph(
@@ -740,19 +666,15 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
             if run_subtask
             else _empty_subtask()
         )
-        intent_coro = (
-            plan_intent_with_llm(
-                transcript=raw_transcript or goal_text,
-                goal=raw_goal or goal_text,
-                app_package=app_pkg,
-                app_name=state.app,
-                language=state.prefs.language,
-                current_package=snap.get("package"),
-                graph_summary=graph_summary,
-                seed_hints=seed_hints,
-            )
-            if run_intent
-            else _empty_intent()
+        intent_coro = plan_intent_with_llm(
+            transcript=raw_transcript or goal_text,
+            goal=raw_goal or goal_text,
+            app_package=app_pkg,
+            app_name=state.app,
+            language=state.prefs.language,
+            current_package=snap.get("package"),
+            graph_summary=graph_summary,
+            seed_hints=route_hints,
         )
 
         sg_res, intent_res = await asyncio.gather(
@@ -813,8 +735,8 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
 
         if sg_outcome.high_level_hints:
             subtask_hints = sg_outcome.high_level_hints
-        elif seed_hints:
-            subtask_hints = seed_hints
+        elif route_hints:
+            subtask_hints = route_hints
 
     if not subtask_hints:
         tile_hints = get_quick_settings_tile_hints(goal_text, oem=state.oem)
@@ -831,83 +753,81 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
         elif app_pkg == "com.android.settings":
             subtask_hints = get_settings_search_fallback_hints(goal_text)
 
-    if recipe is None:
-        combined_hints = list(state.high_level_plan) or subtask_hints
-        if state.snapshot is not None:
-            return {
-                "live_agent_active": True,
-                "plan": None,
-                "plan_layer": "live_agent",
-                "high_level_plan": combined_hints,
-                "grounding_source_urls": list(state.grounding_source_urls),
-                "gemini_calls": state.gemini_calls,
-            }
+    combined_hints = list(state.high_level_plan) or subtask_hints
+    if state.snapshot is not None:
+        return {
+            "live_agent_active": True,
+            "plan": None,
+            "plan_layer": "live_agent",
+            "high_level_plan": combined_hints,
+            "grounding_source_urls": list(state.grounding_source_urls),
+            "gemini_calls": state.gemini_calls,
+        }
 
-        grounded_steps = combined_hints
-        grounded_urls = list(state.grounding_source_urls)
-        gemini_calls = state.gemini_calls
-        if not grounded_steps:
-            grounded_steps, grounded_urls = await fetch_grounded_high_level_plan(
-                goal_text,
-                state.app,
-                state.prefs.language,
-                transcript=raw_transcript,
-            )
-            if grounded_steps or grounded_urls:
-                gemini_calls += 1
+    grounded_steps = combined_hints
+    grounded_urls = list(state.grounding_source_urls)
+    gemini_calls = state.gemini_calls
+    if not grounded_steps:
+        grounded_steps, grounded_urls = await fetch_grounded_high_level_plan(
+            goal_text,
+            state.app,
+            state.prefs.language,
+            transcript=raw_transcript,
+        )
+        if grounded_steps or grounded_urls:
+            gemini_calls += 1
 
-        if grounded_steps:
-            speech_txt, cap_txt = build_grounded_confirm_speech(
-                goal_text, len(grounded_steps), state.prefs.language
-            )
-            return {
-                "phase": "confirming",
-                "live_agent_active": True,
-                "plan": None,
-                "plan_layer": "live_agent",
-                "high_level_plan": grounded_steps,
-                "grounding_source_urls": grounded_urls,
-                "gemini_calls": gemini_calls,
-                "directive": ConfirmIntentDirective(
-                    speech_text=speech_txt,
-                    caption_text=cap_txt,
-                    chips=build_grounded_confirm_chips(state.prefs.language),
-                ).model_dump(),
-            }
+    if grounded_steps:
+        speech_txt, cap_txt = build_grounded_confirm_speech(
+            goal_text, len(grounded_steps), state.prefs.language
+        )
+        return {
+            "phase": "confirming",
+            "live_agent_active": True,
+            "plan": None,
+            "plan_layer": "live_agent",
+            "high_level_plan": grounded_steps,
+            "grounding_source_urls": grounded_urls,
+            "gemini_calls": gemini_calls,
+            "directive": ConfirmIntentDirective(
+                speech_text=speech_txt,
+                caption_text=cap_txt,
+                chips=build_grounded_confirm_chips(state.prefs.language),
+            ).model_dump(),
+        }
 
-        # When the target app/Settings package is known and no recipe/LLM plan came back,
-        # start live screen mode right away instead of burning a second timeout call.
-        goal_text = (state.goal or state.transcript or "").strip()
-        if state.current_step == 0 and app_pkg is not None and goal_text:
-            target_label = state.app or (
-                "Settings" if app_pkg == "com.android.settings" else "the app"
-            )
-            dynamic_steps = [
-                f"Open {target_label}",
-                f"Look for {goal_text}",
-            ]
-            speech_txt, cap_txt = build_grounded_confirm_speech(
-                goal_text, len(dynamic_steps), state.prefs.language
-            )
-            return {
-                "phase": "confirming",
-                "live_agent_active": True,
-                "plan": None,
-                "high_level_plan": dynamic_steps,
-                "gemini_calls": gemini_calls,
-                "directive": ConfirmIntentDirective(
-                    speech_text=speech_txt,
-                    caption_text=cap_txt,
-                    chips=build_grounded_confirm_chips(state.prefs.language),
-                ).model_dump(),
-            }
+    # When the target app/Settings package is known and no recipe/LLM plan came back,
+    # start live screen mode right away instead of burning a second timeout call.
+    goal_text = (state.goal or state.transcript or "").strip()
+    if state.current_step == 0 and app_pkg is not None and goal_text:
+        target_label = state.app or (
+            "Settings" if app_pkg == "com.android.settings" else "the app"
+        )
+        dynamic_steps = [
+            f"Open {target_label}",
+            f"Look for {goal_text}",
+        ]
+        speech_txt, cap_txt = build_grounded_confirm_speech(
+            goal_text, len(dynamic_steps), state.prefs.language
+        )
+        return {
+            "phase": "confirming",
+            "live_agent_active": True,
+            "plan": None,
+            "high_level_plan": dynamic_steps,
+            "gemini_calls": gemini_calls,
+            "directive": ConfirmIntentDirective(
+                speech_text=speech_txt,
+                caption_text=cap_txt,
+                chips=build_grounded_confirm_chips(state.prefs.language),
+            ).model_dump(),
+        }
 
     prompt = (
         f"Create a step-by-step Plan JSON for the user's task.\n"
         f"Goal: {state.goal or state.transcript}\n"
         f"App package: {app_pkg or 'unknown'}\n"
         f"Current screen snapshot: {state.snapshot}\n"
-        f"Recipe prior (if any, live screen wins): {recipe}\n"
         f"Return valid Plan JSON."
     )
 
@@ -923,19 +843,6 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
     gemini_calls = state.gemini_calls + 1
 
     if raw is None:
-        if recipe is not None:
-            fallback_plan = _plan_from_recipe(recipe, goal_text)
-            if fallback_plan is not None:
-                return {
-                    "plan": fallback_plan.model_dump(),
-                    "plan_version": fallback_plan.plan_version,
-                    "plan_ahead": True,
-                    "plan_layer": "recipe_fallback",
-                    "live_agent_active": False,
-                    "high_level_plan": [],
-                    "current_step": 0,
-                    "gemini_calls": gemini_calls,
-                }
         # If target app/Settings is known before opening, enter live screen mode immediately
         # so the live agent reads the actual UI once opened instead of failing blind.
         goal_text = (state.goal or state.transcript or "").strip()
@@ -987,19 +894,6 @@ async def plan_node(state: SessionState) -> dict[str, Any]:
         if _plan_ends_with_nav_chrome(plan):
             raise ValueError("plan_ends_with_nav_chrome")
     except Exception:
-        if recipe is not None:
-            fallback_plan = _plan_from_recipe(recipe, goal_text)
-            if fallback_plan is not None:
-                return {
-                    "plan": fallback_plan.model_dump(),
-                    "plan_version": fallback_plan.plan_version,
-                    "plan_ahead": True,
-                    "plan_layer": "recipe_fallback",
-                    "live_agent_active": False,
-                    "high_level_plan": [],
-                    "current_step": 0,
-                    "gemini_calls": gemini_calls,
-                }
         return {
             "gemini_calls": gemini_calls,
             "directive": AskDirective(

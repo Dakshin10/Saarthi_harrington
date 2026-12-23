@@ -13,6 +13,7 @@ from app.agent.nodes.intent_plan import (
     plan_intent_with_llm,
 )
 from app.agent.nodes.plan import plan_node
+from app.agent.plan_choice import PlanCandidate
 from app.agent.state import SessionState
 from app.db.database import get_session_factory
 from app.nav.memory import explore_page_now
@@ -109,7 +110,13 @@ async def test_intent_planner_youtube_specific_query_replaces_generic_seed_route
         patch("app.nav.memory.get_llm_client", return_value=fake_subtask_client),
         patch("app.agent.nodes.intent_plan.get_llm_client", return_value=fake_intent_client),
         patch(
-            "app.agent.nodes.plan.get_seed_hints_for_live_agent",
+            "app.agent.nodes.plan.choose_plan",
+            new=AsyncMock(
+                return_value=(PlanCandidate("seed.yt.search", "Search", 0.5, False, ()), 1)
+            ),
+        ),
+        patch(
+            "app.agent.nodes.plan._route_hints",
             new=AsyncMock(return_value=seed_hints),
         ),
     ):
@@ -191,7 +198,7 @@ async def test_intent_planner_youtube_generic_search_without_phrase() -> None:
     with (
         patch("app.agent.nodes.intent_plan.get_llm_client", return_value=fake_intent_client),
         patch("app.agent.nodes.plan.plan_from_nav_kb", new=AsyncMock(return_value=None)),
-        patch("app.agent.nodes.plan.search_task_memory", new=AsyncMock(return_value=[])),
+        patch("app.agent.nodes.plan_candidates.search_task_memory", new=AsyncMock(return_value=[])),
     ):
         out = await plan_node(
             SessionState(
@@ -274,9 +281,9 @@ async def test_intent_planner_messaging_request_carries_contact_and_message() ->
     with (
         patch("app.agent.nodes.intent_plan.get_llm_client", return_value=fake_intent_client),
         patch("app.agent.nodes.plan.plan_from_nav_kb", new=AsyncMock(return_value=None)),
-        patch("app.agent.nodes.plan.search_task_memory", new=AsyncMock(return_value=[])),
+        patch("app.agent.nodes.plan_candidates.search_task_memory", new=AsyncMock(return_value=[])),
         patch("app.agent.nodes.plan.has_app_map", return_value=False),
-        patch("app.agent.nodes.plan.find_recipe", return_value=None),
+        patch("app.agent.nodes.plan.rank_known_plans", return_value=[]),
     ):
         out = await plan_node(
             SessionState(
