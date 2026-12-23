@@ -56,7 +56,7 @@ interface ModeHost {
     fun groundOnScreen(request: GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) = onPoint(null)
 
     /** Starts ordinary guide mode with the given steps JSON (the user taps every step). */
-    fun startGuidedReplay(stepsJson: String, language: String, completionText: String)
+    fun startGuidedReplay(stepsJson: String, language: String, userRequest: String)
 }
 
 /** What to look for, and the backend session that asks Gemini. */

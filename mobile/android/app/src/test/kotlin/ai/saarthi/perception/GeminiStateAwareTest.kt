@@ -113,7 +113,7 @@ class GeminiStateAwareTest {
         assertEquals("Your flashlight is already switched on.", d.text)
         assertFalse(d.verifiedAfterAction)
         assertEquals(listOf("Tile is lit"), d.evidence)
-        assertEquals(CompletionGate.Outcome.VERIFIED, CompletionGate.decide(CompletionGate.Source.VISUAL_STATE, null))
+        assertTrue("the tile itself is checked", d.deviceAgrees)
     }
 
     @Test fun alreadySatisfiedIsRefusedWhenAccessibilitySaysOtherwise() {
@@ -147,6 +147,16 @@ class GeminiStateAwareTest {
         assertTrue((decisions.single() as VisualStateGate.Decision.Satisfied).verifiedAfterAction)
     }
 
+    // ---- the task Gemini is given ---------------------------------------------------------------------------
+
+    @Test fun theTaskIsWhatTheUserAskedFor() {
+        val captions = listOf("Open Settings", "Tap Screen timeout")
+        assertEquals("change the screen timeout", CloudGroundingSelector.TaskContext.taskFrom(" change the screen timeout ", captions))
+        // Without the user's words (a replayed lesson) the plan's last step says where it leads.
+        assertEquals("Tap Screen timeout", CloudGroundingSelector.TaskContext.taskFrom("", captions))
+        assertEquals("", CloudGroundingSelector.TaskContext.taskFrom("", emptyList()))
+    }
+
     // ---- never reverse a setting ---------------------------------------------------------------------------
 
     @Test fun tapIsNeverSuggestedWhenTheDeviceSaysTheToggleIsAlreadyOn() {
@@ -159,13 +169,13 @@ class GeminiStateAwareTest {
         assertTrue("stategate_tap_would_reverse_state" in out)
     }
 
-    @Test fun offRequestWhenAlreadyOffIsSatisfied() {
+    @Test fun offRequestWhenAlreadyOffIsSatisfiedOnlyIfThePhoneAgrees() {
         val r = VisionGroundReply(
             "target_not_found", "already_satisfied", "k", null, "It is already off.", null, true, false,
             desiredState = "OFF", nextAction = "NONE", stateAssessment = state("OFF"), outcome = "ALREADY_SATISFIED",
         )
         assertTrue(VisualStateGate.decide(r, deviceChecked = false) is VisualStateGate.Decision.Satisfied)
-        assertTrue(VisualStateGate.decide(r, deviceChecked = null) is VisualStateGate.Decision.Satisfied)
+        assertEquals(VisualStateGate.Decision.Suppress("state_unverified"), VisualStateGate.decide(r, deviceChecked = null))
     }
 
     @Test fun conflictingStateEvidenceIsUnknownAndShowsNothing() {
@@ -190,14 +200,14 @@ class GeminiStateAwareTest {
         assertNotNull(selector(t, checked = null).select(spec, notFound, o))
     }
 
-    @Test fun pageOrSizeGoalsAreSpokenButNotAutoCompleted() {
+    @Test fun pageOrSizeGoalsAreNotCalledDoneOnTheModelsWord() {
         val r = VisionGroundReply(
             "target_not_found", "already_satisfied", "k", null, "Your text is already the largest size.", null, true, false,
             desiredState = "NONE", stateAssessment = VisionStateAssessment("Font size", false, "UNKNOWN", 0.9f, listOf("Slider at the end")),
             outcome = "ALREADY_SATISFIED",
         )
-        val d = VisualStateGate.decide(r, null) as VisualStateGate.Decision.Inform
-        assertEquals("satisfied_unconfirmed", d.reason)
+        // Its sentence says the task is done, so it is not spoken either.
+        assertEquals(VisualStateGate.Decision.Suppress("satisfied_unconfirmed"), VisualStateGate.decide(r, null))
     }
 
     // ---- Scenarios C/D: gestures and replanning ---------------------------------------------------------

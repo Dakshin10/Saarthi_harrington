@@ -18,9 +18,8 @@ object CompletionGate {
         /** The backend live agent said the task is complete. */
         SERVER_DIRECTIVE,
         /**
-         * Gemini saw the wanted ON/OFF state on this phone's own screenshot, with named evidence, and the
-         * accessibility tree did not contradict it ([ai.saarthi.perception.VisualStateGate]). Refused when a
-         * local check says the goal does not hold.
+         * Gemini saw the goal met on this phone's own screenshot ([ai.saarthi.perception.VisualStateGate]).
+         * The phone's own state has to agree: a model's word alone never ends a task.
          */
         VISUAL_STATE,
     }
@@ -32,8 +31,8 @@ object CompletionGate {
 
     fun decide(source: Source, localGoalHolds: Boolean?): Outcome = when (source) {
         Source.ENGINE_GOAL_POST, Source.PHONE_POSTCONDITION -> Outcome.VERIFIED
-        Source.SERVER_DIRECTIVE -> if (localGoalHolds == true) Outcome.VERIFIED else Outcome.UNVERIFIED
-        Source.VISUAL_STATE -> if (localGoalHolds == false) Outcome.UNVERIFIED else Outcome.VERIFIED
+        Source.SERVER_DIRECTIVE, Source.VISUAL_STATE ->
+            if (localGoalHolds == true) Outcome.VERIFIED else Outcome.UNVERIFIED
     }
 
     fun unverifiedText(lang: String): String = when (GuidedStrings.normalizeLang(lang)) {

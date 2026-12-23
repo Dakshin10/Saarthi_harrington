@@ -46,9 +46,9 @@ class GeminiProgressTest {
         val d = VisualStateGate.decide(reply(), deviceChecked = null) as VisualStateGate.Decision.Satisfied
         assertTrue("the user just acted: a DONE celebration, not 'already done'", d.verifiedAfterAction)
         assertEquals(2, d.evidence.size)
-        // A local goal check that says "not done" still refuses it.
+        // No switch to read here, so the phone's goal check has to confirm it.
+        assertFalse(d.deviceAgrees)
         assertEquals(CompletionGate.Outcome.UNVERIFIED, CompletionGate.decide(CompletionGate.Source.VISUAL_STATE, false))
-        assertEquals(CompletionGate.Outcome.VERIFIED, CompletionGate.decide(CompletionGate.Source.VISUAL_STATE, null))
     }
 
     @Test fun oneSignOrRepeatedSignsAreNotEnough() {
@@ -60,7 +60,7 @@ class GeminiProgressTest {
 
     @Test fun completionWithoutTheGoalLabelIsNotAccepted() {
         val d = VisualStateGate.decide(reply(progress = "EXPECTED_PROGRESS"), null)
-        assertTrue(d is VisualStateGate.Decision.Inform && d.reason == "satisfied_unconfirmed")
+        assertEquals(VisualStateGate.Decision.Suppress("satisfied_unconfirmed"), d)
     }
 
     @Test fun typingInProgressIsQuiet() {

@@ -58,6 +58,12 @@ class ConversationController implements VoiceSessionHost {
   ({String? id, String? title})? _activeTask;
   String? _lastUtterance;
 
+  /// The request being worked on, in the user's own words, with any answers they added.
+  String? _userRequest;
+
+  /// The last reply was a question about [_userRequest], so the next utterance answers it.
+  bool _askedBack = false;
+
   /// The medicine answer asked a question ("which one?"): the next utterance goes to the phone.
   bool _medFollowUp = false;
 
@@ -85,6 +91,8 @@ class ConversationController implements VoiceSessionHost {
     _nextTask = null;
     _activeTask = null;
     _lastUtterance = null;
+    _userRequest = null;
+    _askedBack = false;
     _medFollowUp = false;
   }
 
@@ -254,9 +262,13 @@ class ConversationController implements VoiceSessionHost {
     progress.onBackendStart();
     await SaarthiBridge.stopActiveGuidance();
     _lastUtterance = text;
+    _userRequest = _askedBack && _userRequest != null ? '$_userRequest ($text)' : text;
+    _askedBack = false;
     // Saarthi never presses a call button, so a WhatsApp call is always shown, not done.
     if (ActionMode.active && !_whatsAppCall.hasMatch(text)) return _actionReply(text);
-    return _replyForPlan(await api.sendUtterance(text, language), text);
+    final plan = await api.sendUtterance(text, language);
+    _askedBack = plan.steps.isEmpty && plan.chips.isNotEmpty;
+    return _replyForPlan(plan, text);
   }
 
   static final RegExp _whatsAppCall = RegExp(
@@ -299,6 +311,8 @@ class ConversationController implements VoiceSessionHost {
   VoiceReply offlineReply(String prompt) {
     _activeTask = null;
     _lastUtterance = prompt;
+    _userRequest = prompt;
+    _askedBack = false;
     return _replyForPlan(api.offlinePlanFor(prompt, language), prompt);
   }
 
@@ -338,6 +352,7 @@ class ConversationController implements VoiceSessionHost {
     final started = await SaarthiBridge.startGuidance(
       steps: plan.steps.map((s) => s.toMap()).toList(),
       language: conversationLanguage.value,
+      userRequest: _userRequest ?? '',
       completionText: plan.completionText,
       packageName: plan.appPackage,
       settingsAction: plan.settingsAction,

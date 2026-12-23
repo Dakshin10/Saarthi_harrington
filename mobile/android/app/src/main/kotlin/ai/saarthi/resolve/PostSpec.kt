@@ -29,6 +29,20 @@ sealed class PostSpec {
             else -> false
         }
 
+    /** False when merely being in the right app meets it: that shows nothing about the goal. */
+    val provesGoal: Boolean
+        get() = when (this) {
+            is Legacy -> condition !is PostconditionEvaluator.Postcondition.PackageOnly
+            is Screen -> spec.provesScreen
+            is Dialog -> spec.provesScreen
+            is InPlace -> nodeState != null
+            is TextEntered -> true
+            is AnyOf -> options.all { it.provesGoal }
+        }
+
+    private val ScreenSpecDto.provesScreen: Boolean
+        get() = titleAny.isNotEmpty() || mustHave.isNotEmpty() || fingerprint.isNotEmpty()
+
     companion object {
         fun fromJsonString(raw: String?): PostSpec? =
             raw?.takeIf { it.isNotBlank() }?.let { runCatching { fromJson(JSONObject(it)) }.getOrNull() }

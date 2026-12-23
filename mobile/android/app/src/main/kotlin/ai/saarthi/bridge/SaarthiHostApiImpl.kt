@@ -69,6 +69,7 @@ class SaarthiHostApiImpl(
                     val rawSteps = call.argument<List<Map<String, Any?>>>("steps") ?: emptyList()
                     val stepsJson = JSONArray(rawSteps.map { mapToJson(it) }).toString()
                     val language = call.argument<String>("language") ?: "en"
+                    val userRequest = call.argument<String>("userRequest") ?: ""
                     val completionText = call.argument<String>("completionText") ?: ""
                     val targetPkg = call.argument<String>("package")
                     val settingsAction = call.argument<String>("settingsAction")
@@ -104,6 +105,7 @@ class SaarthiHostApiImpl(
                         a11y.startGuidance(
                             stepsJson = stepsJson,
                             language = language,
+                            userRequest = userRequest,
                             completionText = completionText,
                             backendUrl = backendUrl,
                             sessionId = sessionId,
@@ -121,6 +123,7 @@ class SaarthiHostApiImpl(
                             context = context,
                             stepsJson = stepsJson,
                             language = language,
+                            userRequest = userRequest,
                             completionText = completionText,
                             backendUrl = backendUrl,
                             sessionId = sessionId,

@@ -65,7 +65,13 @@ class CloudGroundingSelector(
         val lastTarget: String? = null,
         /** The screen changed since that instruction: the user did something. */
         val userActed: Boolean = false,
-    )
+    ) {
+        companion object {
+            /** The task in the user's own words; without them, where the plan's last step leads. */
+            fun taskFrom(userRequest: String, stepCaptions: List<String>): String =
+                userRequest.trim().ifEmpty { stepCaptions.lastOrNull().orEmpty() }
+        }
+    }
 
     override fun select(spec: TargetSpecDto, local: PerceptionResolution, observation: ObservationId): PerceptionResolution? {
         val goal = (spec.labels + spec.textAny + spec.descAny).firstOrNull { it.isNotBlank() }?.trim()?.take(200)

@@ -244,6 +244,9 @@ class SaarthiAccessibilityService : AccessibilityService() {
     private var verifiedAdvancesThisSession = 0
     private var celebrationVariant = 0
     private var language = "en"
+    /** What the user asked for, in their own words. Memory only; empty after a resume or in a lesson. */
+    private var userRequest = ""
+    /** The line shown when the task is finished. Never a description of the task. */
     private var completionText = ""
     private var lastMatchedBounds: RectF? = null
     private var recentMatchedBounds: RectF? = null
@@ -445,8 +448,8 @@ class SaarthiAccessibilityService : AccessibilityService() {
         override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
         override fun groundOnScreen(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) =
             groundForMode(request, onPoint)
-        override fun startGuidedReplay(stepsJson: String, language: String, completionText: String) {
-            startGuidance(stepsJson = stepsJson, language = language, completionText = completionText)
+        override fun startGuidedReplay(stepsJson: String, language: String, userRequest: String) {
+            startGuidance(stepsJson = stepsJson, language = language, userRequest = userRequest)
         }
     }
 
@@ -705,6 +708,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
     fun startGuidance(
         stepsJson: String,
         language: String = "en",
+        userRequest: String,
         completionText: String = "",
         backendUrl: String? = null,
         sessionId: String? = null,
@@ -736,6 +740,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         primaryLastPxBounds = emptyList()
 
         this.language = GuidedStrings.normalizeLang(language)
+        this.userRequest = userRequest
         this.completionText = completionText.ifBlank { GuidedStrings.defaultDone(this.language) }
         this.rawStepsJson = stepsJson
         this.shadowPracticeMode = false
@@ -743,7 +748,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         steps = RecipeAdapter.parseNavigatorSteps(stepsJson, this.language, targetPackage?.takeIf { it.isNotBlank() })
         this.teachingTaskKey = CompletionCounterStore.taskKey(
             targetPackage ?: steps.firstNotNullOfOrNull { it.expectedPackage },
-            this.completionText.ifBlank { steps.firstOrNull()?.caption },
+            steps.lastOrNull()?.caption ?: userRequest,
         )
         this.teachingHintState = TeachingHintPolicy.SessionHintState(
             CompletionCounterStore.getCount(this, this.teachingTaskKey)
@@ -1019,6 +1024,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         startGuidance(
             stepsJson = saved.stepsJson,
             language = saved.language,
+            userRequest = "", // not stored: it may hold names, and a resumed guide has no server session
             completionText = saved.completionText,
             targetPackage = saved.targetPackage,
             launchTargetOnStart = false,
@@ -1978,7 +1984,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             return
         }
         val summary = GuidedStrings.recapDoneSummary(language, completionText)
-        val allowPractice = TeachingHintPolicy.isSafeForTryYourself(expectedTaskPackage, completionText)
+        val allowPractice = TeachingHintPolicy.isSafeForTryYourself(expectedTaskPackage, "$userRequest $completionText")
         overlayManager.showStep(
             stepIndex = steps.size,
             stepTotal = steps.size,
@@ -3009,7 +3015,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 // U13: the server's "complete" counts only if the goal also holds on the phone.
                 val goal = PostSpec.fromJsonString(goalPostJson)
                 val snap = latestSettledSnap
-                val localGoalHolds = if (goal != null && snap != null) {
+                val localGoalHolds = if (goal != null && goal.provesGoal && snap != null) {
                     ai.saarthi.resolve.PostSpecEvaluator.holds(goal, snap)
                 } else {
                     null
@@ -4162,7 +4168,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             },
             context = CloudGroundingSelector.TaskContext(
                 taskKey = taskKey,
-                task = completionText.ifBlank { steps.lastOrNull()?.caption.orEmpty() },
+                task = CloudGroundingSelector.TaskContext.taskFrom(userRequest, steps.map { it.caption }),
                 language = language,
                 appPackage = fused.observation.packageName,
                 completedSteps = steps.take(step).map { it.caption },
@@ -4311,8 +4317,8 @@ class SaarthiAccessibilityService : AccessibilityService() {
     /**
      * State-aware Gemini decision ([VisualStateGate]) for observation [seen], applied only while that same screen
      * is still showing (any change means a new observation and a new analysis).
-     * - Satisfied: the ON/OFF goal already holds (or now holds after the user acted). Completion goes through
-     *   [ai.saarthi.session.CompletionGate] with the recipe's goal post as a local cross-check; no tap is suggested.
+     * - Satisfied: Gemini saw the goal met. It ends the task only when the phone's own state agrees
+     *   ([ai.saarthi.session.CompletionGate]); no tap is suggested.
      * - Inform: a gesture or a question in Gemini's words, spoken once, only when nothing local is highlighted.
      * - Suppress: counted; local guidance carries on.
      */
@@ -4336,7 +4342,14 @@ class SaarthiAccessibilityService : AccessibilityService() {
         when (d) {
             is VisualStateGate.Decision.Satisfied -> {
                 val goal = PostSpec.fromJsonString(goalPostJson)
-                val localGoalHolds = goal?.let { ai.saarthi.resolve.PostSpecEvaluator.holds(it, fresh) }
+                val goalHolds = goal?.let { ai.saarthi.resolve.PostSpecEvaluator.holds(it, fresh) }
+                // The switch itself, or a goal check that says more than "the right app is open".
+                val localGoalHolds = when {
+                    goalHolds == false -> false
+                    d.deviceAgrees -> true
+                    goal?.provesGoal == true -> goalHolds
+                    else -> null
+                }
                 val outcome = ai.saarthi.session.CompletionGate.decide(
                     ai.saarthi.session.CompletionGate.Source.VISUAL_STATE,
                     localGoalHolds,

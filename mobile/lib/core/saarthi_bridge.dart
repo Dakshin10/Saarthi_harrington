@@ -34,6 +34,7 @@ class SaarthiBridge {
   static Future<bool> startGuidance({
     required List<Map<String, dynamic>> steps,
     required AppLanguage language,
+    String userRequest = '',
     String completionText = '',
     String? packageName,
     String? settingsAction,
@@ -52,6 +53,8 @@ class SaarthiBridge {
       final ok = await _channel.invokeMethod<bool>('startGuidance', {
         'steps': steps,
         'language': language.code,
+        // What the user asked for, in their own words. Kept in memory only, for this guide.
+        'userRequest': userRequest,
         'completionText': completionText,
         'package': packageName,
         if (settingsAction != null) 'settingsAction': settingsAction,

@@ -35,6 +35,7 @@ class FloatingOverlayService : Service() {
         const val ACTION_STOP_GUIDANCE = "ai.saarthi.ACTION_STOP_GUIDANCE"
         const val EXTRA_STEPS_JSON = "steps_json"
         const val EXTRA_LANGUAGE = "language"
+        const val EXTRA_USER_REQUEST = "user_request"
         const val EXTRA_COMPLETION_TEXT = "completion_text"
         const val EXTRA_BACKEND_URL = "backend_url"
         const val EXTRA_SESSION_ID = "session_id"
@@ -61,6 +62,7 @@ class FloatingOverlayService : Service() {
             context: Context,
             stepsJson: String,
             language: String = "en",
+            userRequest: String,
             completionText: String = "",
             backendUrl: String? = null,
             sessionId: String? = null,
@@ -76,6 +78,7 @@ class FloatingOverlayService : Service() {
                 action = ACTION_START_GUIDANCE
                 putExtra(EXTRA_STEPS_JSON, stepsJson)
                 putExtra(EXTRA_LANGUAGE, language)
+                putExtra(EXTRA_USER_REQUEST, userRequest)
                 putExtra(EXTRA_COMPLETION_TEXT, completionText)
                 putExtra(EXTRA_BACKEND_URL, backendUrl)
                 putExtra(EXTRA_SESSION_ID, sessionId)
@@ -182,6 +185,7 @@ class FloatingOverlayService : Service() {
                     a11y.startGuidance(
                         stepsJson = stepsJson,
                         language = activeLanguage,
+                        userRequest = intent.getStringExtra(EXTRA_USER_REQUEST).orEmpty(),
                         completionText = completionText,
                         backendUrl = backendUrl,
                         sessionId = sessionId,

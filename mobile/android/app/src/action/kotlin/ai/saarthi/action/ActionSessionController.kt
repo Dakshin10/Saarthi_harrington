@@ -149,7 +149,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
                 val sid = l.sessionId
                 if (sid == null) result(null) else host.groundOnScreen(GroundRequest(description, goal, language, backendUrl, jwt, sid), result)
             },
-            teachBack = { steps, lang -> host.startGuidedReplay(guideSteps(steps), lang, "") },
+            teachBack = { steps, lang -> host.startGuidedReplay(guideSteps(steps), lang, goal) },
             log = ::log,
         )
         core = c
