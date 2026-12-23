@@ -68,6 +68,10 @@ object PanelDrag {
         return options.minByOrNull { dist(it, panel) } ?: panel
     }
 
+    /** True when a slide from [from] to [to] starts on, ends on or passes over [target]. */
+    fun crossesTarget(from: RectF, to: RectF, target: RectF?): Boolean =
+        target != null && overlaps(union(from, to), target)
+
     fun overlaps(a: RectF, b: RectF): Boolean = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
     fun union(a: RectF, b: RectF?): RectF =

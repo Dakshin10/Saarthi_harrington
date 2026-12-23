@@ -42,6 +42,9 @@ object TargetGeometryValidator {
             return Result.Invalid(Reason.OFF_SCREEN)
         }
 
+        // Measured against the navigation bar, not the taller swipe area above it: rows there can be seen and tapped.
+        @Suppress("NAME_SHADOWING")
+        val insets = insets.copy(gestureBottom = insets.navigationBottom)
         val area = w * h
         val noKeyboard = CardPlacement.computeSafeBounds(screenWidth, screenHeight, 0f, 0f, insets)
         if (visibleFraction(target, noKeyboard, area) < 1f - MAX_CLIPPED_FRACTION) return Result.Invalid(Reason.CLIPPED)
@@ -62,6 +65,14 @@ object TargetGeometryValidator {
                 minOf(target.bottom, safe.bottom),
             ),
         )
+    }
+
+    /** The part of [target] on the display. Saarthi's panel stays off it, even when no ring may be drawn there. */
+    fun areaToKeepClear(target: CardPlacement.RectF, screenWidth: Float, screenHeight: Float): CardPlacement.RectF? {
+        val seen = CardPlacement.RectF(
+            maxOf(target.left, 0f), maxOf(target.top, 0f), minOf(target.right, screenWidth), minOf(target.bottom, screenHeight),
+        )
+        return seen.takeIf { it.right > it.left && it.bottom > it.top }
     }
 
     private fun visibleFraction(r: CardPlacement.RectF, bounds: CardPlacement.RectF, area: Float): Float {

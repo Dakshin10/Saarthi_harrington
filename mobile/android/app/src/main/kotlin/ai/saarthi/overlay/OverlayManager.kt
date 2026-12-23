@@ -531,6 +531,7 @@ class OverlayManager(private val context: Context) {
 
             // U9: validate geometry before any ring. A rejected box means no ring, and the callout
             // asks the user to look for the item (the caption still names it).
+            val requestedBoundsPx = targetBoundsPx
             val validation = targetBoundsPx?.let { t ->
                 TargetGeometryValidator.validate(
                     CardPlacement.RectF(t.left, t.top, t.right, t.bottom),
@@ -554,6 +555,10 @@ class OverlayManager(private val context: Context) {
                 GuidedStrings.cantPointExactly(language)
             } else {
                 noticeText
+            }
+            // Where the target is, ring or no ring: the panel must never sit on what the user is told to find.
+            val keepClear = requestedBoundsPx?.takeIf { !isHold && !isCompletion }?.let { t ->
+                TargetGeometryValidator.areaToKeepClear(CardPlacement.RectF(t.left, t.top, t.right, t.bottom), screenW, screenH)
             }
             val density = context.resources.displayMetrics.density
             val margin16 = (16f * density)
@@ -595,7 +600,7 @@ class OverlayManager(private val context: Context) {
                         stepIndex = stepIndex,
                         stepTotal = stepTotal,
                         captionText = captionText,
-                        targetBoundsPx = targetBoundsPx,
+                        targetBoundsPx = requestedBoundsPx,
                         targetCalloutText = targetCalloutText,
                         language = language,
                         noticeText = noticeText,
@@ -620,6 +625,7 @@ class OverlayManager(private val context: Context) {
                         onShowAgain = onShowAgain,
                         onSlower = onSlower,
                         onTryYourself = onTryYourself,
+                        targetIsFresh = targetIsFresh,
                     )
             }
             val flipCard: () -> Unit = {
@@ -681,9 +687,7 @@ class OverlayManager(private val context: Context) {
                 hasCompletionActions = (onShowAgain != null || onSlower != null || onTryYourself != null),
                 screenWidth = screenW,
                 screenHeight = screenH,
-                targetRect = targetBoundsPx?.let {
-                    CardPlacement.RectF(it.left, it.top, it.right, it.bottom)
-                },
+                targetRect = keepClear,
             )
             val cachedBannerRect = lastBannerRect
             val cachedPosition = lastBannerPosition
@@ -730,14 +734,9 @@ class OverlayManager(private val context: Context) {
                 val controlsGap = 6f * density
                 val reservedControlsH = if (!interactiveCard) measureControlsHeight(language) + controlsGap else 0f
                 val isTopHint = CardPlacement.inferTopRegionTarget(targetRegionHint, captionText)
-                val hasRealTarget = targetBoundsPx != null && !isHold && !isCompletion
-                val effectiveTarget = if (targetBoundsPx != null && !isHold && !isCompletion) {
-                    CardPlacement.RectF(
-                        targetBoundsPx.left,
-                        targetBoundsPx.top,
-                        targetBoundsPx.right,
-                        targetBoundsPx.bottom,
-                    )
+                val hasRealTarget = keepClear != null
+                val effectiveTarget = if (keepClear != null) {
+                    keepClear
                 } else if (isTopHint && !isHold && !isCompletion) {
                     // Keep top app-bar targets uncovered even before target bounds resolve or during recovery.
                     CardPlacement.RectF(0f, insets.statusBarTop, screenW.toFloat(), insets.statusBarTop + 120f * density)
@@ -795,7 +794,12 @@ class OverlayManager(private val context: Context) {
                 stepCardParams?.let { params ->
                     params.width = bannerWidthPx
                     params.x = targetBannerX
+                    val from = CardPlacement.RectF(
+                        targetBannerX.toFloat(), params.y.toFloat(), placement.cardRect.right, params.y + measuredBannerH + reservedControlsH,
+                    )
+                    // A panel on the target is moved off at once, so the ring below is drawn on a clear target.
                     val shouldAnimateMove = animEnabled &&
+                        !PanelDrag.crossesTarget(from, placement.cardRect, keepClear) &&
                         lastBannerPosition != null &&
                         lastBannerPosition != placement.position &&
                         params.y != targetBannerY
@@ -838,7 +842,7 @@ class OverlayManager(private val context: Context) {
                 showControlsNow(
                     language = language,
                     cardRect = finalBannerRect,
-                    target = targetBoundsPx,
+                    target = keepClear?.let { RectF(it.left, it.top, it.right, it.bottom) },
                     screenW = screenW,
                     screenH = screenH,
                     insets = insets,
@@ -1346,6 +1350,7 @@ class OverlayManager(private val context: Context) {
                     cutoutLeft = (cutout?.safeInsetLeft ?: 0).toFloat(),
                     cutoutRight = (cutout?.safeInsetRight ?: 0).toFloat(),
                     gestureBottom = maxOf(sys.bottom, gesture.bottom).toFloat(),
+                    navigationBottom = sys.bottom.toFloat(),
                 ),
             )
         }
