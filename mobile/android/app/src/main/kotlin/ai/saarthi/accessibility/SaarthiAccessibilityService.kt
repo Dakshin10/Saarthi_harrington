@@ -1349,6 +1349,19 @@ class SaarthiAccessibilityService : AccessibilityService() {
         return RectF(b[0] * screenW, b[1] * screenH, b[2] * screenW, b[3] * screenH) to label
     }
 
+    /** Which way to scroll when one of the app's own controls lies over the target (F7). */
+    private fun coveredTargetScroll(boundsPx: RectF?, screenW: Float, screenH: Float): OverlayManager.OffScreenDirection? {
+        val target = lastResolvedNodeId ?: return null
+        val snap = latestSettledSnap ?: return null
+        if (boundsPx == null) return null
+        val norm = listOf(boundsPx.left / screenW, boundsPx.top / screenH, boundsPx.right / screenW, boundsPx.bottom / screenH)
+        return when (ai.saarthi.resolve.CoveringControl.scrollToClear(target, norm, snap)) {
+            ai.saarthi.resolve.CoveringControl.Scroll.DOWN -> OverlayManager.OffScreenDirection.DOWN
+            ai.saarthi.resolve.CoveringControl.Scroll.UP -> OverlayManager.OffScreenDirection.UP
+            null -> null
+        }
+    }
+
     /** Recovery highlight recomputed from the current settled snapshot (never cached px). */
     private fun v2RecoveryBounds(screenW: Float, screenH: Float): RectF? {
         val snap = latestSettledSnap ?: return null
@@ -2755,6 +2768,13 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 matchedBounds = null
             }
         }
+        if (!legacy && !sensitiveHold) {
+            coveredTargetScroll(matchedBounds, screenW, screenH)?.let { direction ->
+                if (offScreenDirection == OverlayManager.OffScreenDirection.NONE) count("target_covered_by_app")
+                offScreenDirection = direction
+                matchedBounds = null
+            }
+        }
 
         val prevMatchedBoundsForLive = lastMatchedBounds
         lastMatchedBounds = if (sensitiveHold) null else matchedBounds
@@ -2857,6 +2877,13 @@ class SaarthiAccessibilityService : AccessibilityService() {
             }
         }
 
+        // The target exists but is out of view or under another control: say which way to scroll.
+        val scrollNotice = when (offScreenDirection) {
+            OverlayManager.OffScreenDirection.DOWN -> GuidedStrings.scrollDown(language)
+            OverlayManager.OffScreenDirection.UP -> GuidedStrings.scrollUp(language)
+            else -> null
+        }
+
         // Gemini-primary (D15): analyse each new step screen, whether or not accessibility found the target.
         if (!legacy) v2Snap?.let(::maybeRunPrimaryVisualAnalysis)
 
@@ -2876,6 +2903,8 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 v2LastVerdict !is PathVerifier.Verdict.Hold
             ) {
                 v2TargetMissing()
+            } else if (scrollNotice != null && v2RecoveryTarget == null) {
+                recoveryNotice = scrollNotice
             }
         } else if (matchedBounds != null) {
             coordinator.onTargetFound()
@@ -2893,11 +2922,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             recoveryCallout = null
             recoveryActionChips = emptyList()
             recoveryChipHandler = null
-            val scrollMsg = if (offScreenDirection == OverlayManager.OffScreenDirection.UP) {
-                GuidedStrings.scrollUp(language)
-            } else {
-                GuidedStrings.scrollDown(language)
-            }
+            val scrollMsg = scrollNotice ?: GuidedStrings.scrollDown(language)
             recoveryNotice = scrollMsg
             if (lastScrollNoticeDir != offScreenDirection) {
                 lastScrollNoticeDir = offScreenDirection
@@ -2924,7 +2949,12 @@ class SaarthiAccessibilityService : AccessibilityService() {
         if (lastSpokenStepIndex != idx) {
             lastSpokenStepIndex = idx
             val slow = guidance?.slowMode == true
-            speakInLanguage(if (slow) currentStepSpec.caption else currentStepSpec.speechText)
+            val instruction = if (slow) currentStepSpec.caption else currentStepSpec.speechText
+            speakInLanguage(if (!legacy && scrollNotice != null) "$instruction $scrollNotice" else instruction)
+            if (!legacy) lastScrollNoticeDir = offScreenDirection
+        } else if (!legacy && v2RecoveryTarget == null && lastScrollNoticeDir != offScreenDirection) {
+            lastScrollNoticeDir = offScreenDirection
+            scrollNotice?.let(::speakInLanguage)
         }
 
         if (!legacy && matchedBounds == null) {
