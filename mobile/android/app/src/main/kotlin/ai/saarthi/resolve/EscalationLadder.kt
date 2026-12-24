@@ -68,12 +68,25 @@ class ScrollHintState {
     private var lastPostScrollHash: String? = null
     private var scrollLoopStopped = false
 
+    /** The user was asked to scroll and has not yet. A still screen must not count as a finished list. */
+    var waitingForScroll: Boolean = false
+        private set
+
+    fun onHintShown() {
+        waitingForScroll = true
+    }
+
+    fun onUserScrolled() {
+        waitingForScroll = false
+    }
+
     fun start(hint: ai.saarthi.net.model.ScrollHint) {
         direction = if (hint == ai.saarthi.net.model.ScrollHint.UP) Dir.UP else Dir.DOWN
         reversed = false
         targetSeenWhileScrolling = false
         lastPostScrollHash = null
         scrollLoopStopped = false
+        waitingForScroll = false
     }
 
     /** Records a post-scroll content hash and returns true when unchanged screen repeats -> loop stopped. */

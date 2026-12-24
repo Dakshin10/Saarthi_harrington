@@ -1,7 +1,14 @@
 package ai.saarthi.replay
 
+import ai.saarthi.net.model.NavGraphNodeDto
+import ai.saarthi.net.model.NavGraphSubsetDto
+import ai.saarthi.net.model.NodeMatcherDto
+import ai.saarthi.net.model.ScreenSpecDto
+import ai.saarthi.net.model.ScrollHint
 import ai.saarthi.net.model.WindowKind
+import ai.saarthi.resolve.EscalationLadder
 import ai.saarthi.resolve.GuidanceStepNavigator.StepSpec
+import ai.saarthi.resolve.LocalNavGraph
 import ai.saarthi.resolve.PostSpec
 import ai.saarthi.resolve.PostconditionEvaluator.Postcondition
 import ai.saarthi.resolve.ScrollHintState
@@ -60,6 +67,60 @@ class TappedPageTest {
         r.tapTarget().settleOn(display)
         assertEquals(1, r.index)
         assertEquals(0, r.wrongVerdictsShown)
+    }
+
+    // The phone holds a stored map of Settings, and it knows the Display page (2026-12-24, 5 of 5 runs).
+    private fun mapNode(sig: String, title: String, row: String) = NavGraphNodeDto(
+        sig, ScreenSpecDto(pkg, titleAny = listOf(title), mustHave = listOf(NodeMatcherDto(textAny = listOf(row)))),
+    )
+    private val map = LocalNavGraph(NavGraphSubsetDto(pkg, nodes = listOf(mapNode("home", "Settings", "Connections"),
+        mapNode("display", "Display", "Brightness"), mapNode("sounds", "Sounds", "Ringtone")), edges = emptyList()))
+    private fun mapped() = ReplayRunner(Recipes.Loaded(steps, null, pkg), navGraph = map).also { it.settleOn(home) }
+    private val canScroll = EscalationLadder.Context(hasScrollableContainer = true, scrollExhausted = false, hasOverflowMenu = false,
+        replanAvailable = true, visionEnabled = false, sensitiveScreen = false)
+
+    @Test
+    fun `the opened page is not wrong on later checks either, so the scroll hint gets its turn`() {
+        val r = mapped()
+        r.tapTarget().settleOn(display)
+        assertEquals(1, r.index)
+        r.controller.onTargetMissing(canScroll)
+        repeat(3) { r.settleOn(display) }
+        assertEquals("no 'go back'", 0, r.wrongVerdictsShown)
+        assertTrue(r.controller.onTargetMissing(canScroll).contains(Effect.ScrollHint(down = true)))
+        r.settleOn(display)
+        assertEquals("still none while scrolling", 0, r.wrongVerdictsShown)
+    }
+
+    @Test
+    fun `once scrolling has run out the page can be called wrong`() {
+        val r = mapped()
+        r.tapTarget().settleOn(display)
+        repeat(2) { r.controller.onTargetMissing(canScroll) }
+        r.controller.onTargetMissing(canScroll.copy(scrollExhausted = true))
+        repeat(3) { r.settleOn(display) }
+        assertTrue(r.wrongVerdictsShown > 0)
+    }
+
+    @Test
+    fun `another button pressed on the opened page is still a wrong turn`() {
+        val r = mapped()
+        r.tapTarget().settleOn(display)
+        r.tapOther("Brightness").settleOn(Fx.screen(pkg, Fx.title("Sounds"), *rows("Ringtone", "Volume"), activity = "SubSettings"))
+        repeat(2) { r.settleOn(Fx.screen(pkg, Fx.title("Sounds"), *rows("Ringtone", "Volume"), activity = "SubSettings")) }
+        assertTrue(r.wrongVerdictsShown > 0)
+    }
+
+    @Test
+    fun `the scroll hint waits for the user to scroll`() {
+        val s = ScrollHintState().apply { start(ScrollHint.DOWN) }
+        s.onHintShown()
+        assertTrue("a still screen is not a finished list", s.waitingForScroll)
+        s.onUserScrolled()
+        assertFalse(s.waitingForScroll)
+        s.onHintShown()
+        s.start(ScrollHint.DOWN)
+        assertFalse("a new step starts fresh", s.waitingForScroll)
     }
 
     @Test

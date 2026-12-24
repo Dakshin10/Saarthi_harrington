@@ -1192,6 +1192,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 val dy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) event.scrollDeltaY else 0
                 scrollTracker.onScrolled(dy)
+                scrollHintState.onUserScrolled()
                 SettleDetector.EventKind.SCROLL
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
@@ -1384,6 +1385,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
     private fun v2TargetMissing() {
         val ctrl = guidance ?: return
         val snap = latestSettledSnap ?: return
+        if (ctrl.ladder.current == EscalationLadder.Rung.SCROLL_HINT && scrollHintState.waitingForScroll) return
         val nowMs = now()
         val wait = LADDER_STEP_MIN_INTERVAL_MS - (nowMs - v2LastLadderMs)
         if (wait > 0) {
@@ -1443,6 +1445,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                     sayV2(GuidedStrings.forMsg(language, e.msg))
                 }
                 is GuidanceSessionController.Effect.ScrollHint -> {
+                    scrollHintState.onHintShown()
                     v2ForcedDirection = if (e.down) OverlayManager.OffScreenDirection.DOWN else OverlayManager.OffScreenDirection.UP
                 }
                 GuidanceSessionController.Effect.RePulse -> v2RePulseUntilMs = now() + REPULSE_MS

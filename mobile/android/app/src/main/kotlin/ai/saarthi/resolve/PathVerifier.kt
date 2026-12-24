@@ -56,6 +56,8 @@ object PathVerifier {
         val userPinnedStep: Boolean = false,
         /** Short memory: interactive fingerprint of the screen each visited step started on. */
         val stepScreens: Map<Int, Set<String>> = emptyMap(),
+        /** The right tap opened this page and its target may still be further down (F8). */
+        val onOpenedPage: Boolean = false,
     )
 
     data class Presence(val stepIndex: Int, val score: Float, val band: SignatureScorer.Band, val breakdown: Map<String, Float>)
@@ -250,6 +252,8 @@ object PathVerifier {
             }
             return Result(verdict, presences)
         }
+
+        if (input.onOpenedPage) return Result(Verdict.StillHere(input.click), presences)
 
         val graph = input.navGraph
         val here = graph?.locate(snap)

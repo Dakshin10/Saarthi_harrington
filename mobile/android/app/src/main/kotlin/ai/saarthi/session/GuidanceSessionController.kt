@@ -113,6 +113,9 @@ class GuidanceSessionController(
     private class TargetTap(val stepIndex: Int, val from: ScreenSnapshot?, val atMs: Long)
     private var targetTap: TargetTap? = null
 
+    /** The page the last right tap opened, while the step that starts there is current. */
+    private var openedPage: ScreenSnapshot? = null
+
     /** Short memory: screen each step started on, and which steps the user completed by tapping. */
     private val stepScreens = mutableMapOf<Int, Set<String>>()
 
@@ -197,7 +200,10 @@ class GuidanceSessionController(
         }
         when {
             attribution == Attribution.TapTarget -> targetTap = TargetTap(index, prevSnap, nowMs)
-            attribution is Attribution.TapOther -> targetTap = null
+            attribution is Attribution.TapOther -> {
+                targetTap = null
+                openedPage = null
+            }
         }
         // A check can land in the middle of the page animation. The tap still explains the page
         // that settles after it, so it is compared with the screen the tap was made on.
@@ -219,6 +225,7 @@ class GuidanceSessionController(
                 prevActivity = before?.activityClass,
                 userPinnedStep = userPinnedStepOnCurrentScreen,
                 stepScreens = stepScreens.toMap(),
+                onOpenedPage = isOnOpenedPage(snap),
             ),
         )
         // The tap on the last step is reported once; the wait for the goal goes on without a new tap.
@@ -257,7 +264,20 @@ class GuidanceSessionController(
         lastStepDoneSinceMs = null
 
         val effects = resumed + effectsFor(verdict, snap, attribution, scores, clickKind) + keyboardHint(snap)
+        if (verdict is Verdict.Advance && tap != null && opensNewPage(tap.from, snap)) openedPage = snap
         return Decision(verdict, effects, presences = result.presences)
+    }
+
+    private fun opensNewPage(from: ScreenSnapshot?, snap: ScreenSnapshot): Boolean = from != null &&
+        (from.packageName != snap.packageName || from.activityClass != snap.activityClass ||
+            ai.saarthi.screen.SignatureScorer.jaccard(from.interactiveFingerprint(), snap.interactiveFingerprint()) < 0.85f)
+
+    /** Until scrolling has run out, a page the right tap opened is not called wrong. */
+    private fun isOnOpenedPage(snap: ScreenSnapshot): Boolean {
+        val page = openedPage ?: return false
+        val rung = ladder.current
+        return page.packageName == snap.packageName && page.activityClass == snap.activityClass &&
+            (rung == null || rung <= EscalationLadder.Rung.SCROLL_HINT)
     }
 
     /**
@@ -542,6 +562,7 @@ class GuidanceSessionController(
     private fun moveTo(to: Int, reason: String, scores: List<Pair<Int, Float>> = emptyList(), clickKind: String = "NONE") {
         if (to != index) saidOncePerStep.clear()
         targetTap = null
+        openedPage = null
         index = to.coerceIn(0, (steps.size - 1).coerceAtLeast(0))
         backAttempts = 0
         ladder.reset()
