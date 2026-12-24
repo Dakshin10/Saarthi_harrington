@@ -117,11 +117,12 @@ class EdgeCaseReplayTest {
     }
 
     @Test
-    fun `row 3 divergent screen without next target asks for a re-plan`() {
+    fun `row 3 the right control opened a page without the next target - move on and look for it there`() {
         val r = runner(Recipes.WHATSAPP_FONT, start = 3)
         r.settleOn(Screens.forStep(r.loaded, 3))
         r.tapTarget().settleOn(Fx.screen("com.whatsapp", Fx.title("New feature"), Fx.row("x", "Try it")))
-        assertTrue(r.effects.any { it is Effect.RequestReplan })
+        assertEquals(4, r.index)
+        assertEquals(0, r.wrongVerdictsShown)
     }
 
     // Row 4 + 22: non-interactive tap / idle.

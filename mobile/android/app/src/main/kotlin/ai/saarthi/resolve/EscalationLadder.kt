@@ -89,6 +89,24 @@ class ScrollHintState {
     }
 
     companion object {
+        /** A scrolling area smaller than this is a carousel or a chip row, not the page's list. */
+        private const val MIN_LIST_AREA = 0.4f
+
+        /**
+         * Whether the page can still scroll down and up; null when nothing on it scrolls. Samsung
+         * puts the list inside a second scrolling container that reaches its end first, so any
+         * large container that can still move counts.
+         */
+        fun reach(nodes: List<ai.saarthi.screen.SnapNode>): Pair<Boolean, Boolean>? {
+            val scrolling = nodes.filter { it.scrollable }
+            val lists = scrolling.filter { n ->
+                val b = n.boundsNorm
+                b.size == 4 && (b[2] - b[0]) * (b[3] - b[1]) >= MIN_LIST_AREA
+            }.ifEmpty { scrolling }
+            if (lists.isEmpty()) return null
+            return lists.any { it.canScrollForward } to lists.any { it.canScrollBackward }
+        }
+
         fun computeScrollHash(nodes: List<ai.saarthi.screen.SnapNode>): String =
             nodes.filter { it.visible }
                 .take(40)

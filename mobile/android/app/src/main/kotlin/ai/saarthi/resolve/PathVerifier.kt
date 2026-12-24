@@ -72,21 +72,24 @@ object PathVerifier {
         return !curStill && changed
     }
 
-    /** Screen changed since the tap and the tapped control is no longer on screen. */
-    private fun tappedAndLeft(input: Input, cur: GuidanceStepNavigator.StepSpec, snap: ScreenSnapshot): Boolean {
+    private fun similarityToBefore(input: Input, snap: ScreenSnapshot): Float {
         val prevFp = input.prevScreenFingerprint
-        val similarity = if (prevFp != null && prevFp.isNotEmpty()) {
-            SignatureScorer.jaccard(prevFp, snap.interactiveFingerprint())
-        } else {
-            1f
-        }
-        // A new activity/package or a mostly different layout is a new screen: done, even if a
-        // similar word shows up there ("Call" -> "New call link").
-        val newScreen = (input.prevPackage != null && input.prevPackage != snap.packageName) ||
+        if (prevFp.isNullOrEmpty()) return 1f
+        return SignatureScorer.jaccard(prevFp, snap.interactiveFingerprint())
+    }
+
+    /** A new activity/package or a mostly different layout. */
+    private fun isNewScreen(input: Input, snap: ScreenSnapshot): Boolean =
+        (input.prevPackage != null && input.prevPackage != snap.packageName) ||
             (!input.prevActivity.isNullOrBlank() && !snap.activityClass.isNullOrBlank() &&
                 input.prevActivity != snap.activityClass) ||
-            similarity < SCREEN_REPLACED_JACCARD
-        if (newScreen) return true
+            similarityToBefore(input, snap) < SCREEN_REPLACED_JACCARD
+
+    /** Screen changed since the tap and the tapped control is no longer on screen. */
+    private fun tappedAndLeft(input: Input, cur: GuidanceStepNavigator.StepSpec, snap: ScreenSnapshot): Boolean {
+        // On a new screen the step is done even if a similar word shows up there ("Call" -> "New call link").
+        if (isNewScreen(input, snap)) return true
+        val similarity = similarityToBefore(input, snap)
         if (similarity >= SCREEN_CHANGED_JACCARD) return false
         if (targetOf(cur).labels.none { it.isNotBlank() }) return true // pick-a-row steps
         return !StepResolver.resolveOnSnapshot(targetOf(cur), snap, input.oem).isFound
@@ -175,12 +178,7 @@ object PathVerifier {
         if (curPost != null) {
             val proved = input.click == Attribution.TapTarget || curPost.isInPlace
             if (proved && PostSpecEvaluator.holds(curPost, snap, input.postContext)) {
-                val verdict = when {
-                    i < steps.lastIndex -> Verdict.Advance(i + 1)
-                    goal == null -> Verdict.Completed
-                    else -> Verdict.LastStepDone // waiting briefly for the goal to verify
-                }
-                return Result(verdict, presences)
+                return Result(afterStep(i, steps.lastIndex, goal), presences)
             }
             // The click event may be missing or mis-attributed (custom views, Compose): if the
             // screen moved on, the current control is gone and the next one is visible, the
@@ -211,6 +209,10 @@ object PathVerifier {
             }
         }
 
+        // The right control opened a page (F8). The next control may only be further down, so go on
+        // and look for it there instead of calling the page wrong.
+        val openedPage = input.click == Attribution.TapTarget && curPost?.isInPlace != true && isNewScreen(input, snap)
+
         val best = presences.maxWithOrNull(
             compareBy<Presence> { it.score }
                 .thenBy { if (it.stepIndex == i) 1 else 0 }
@@ -225,6 +227,8 @@ object PathVerifier {
             val verdict = when {
                 j > i -> Verdict.SkipAhead(j)
                 j < i && wasReallyBackOn(input, j, snap) -> Verdict.Reanchor(j)
+                // "Tap Display" also matches the page it opened, by that page's title.
+                openedPage -> afterStep(i, steps.lastIndex, goal)
                 j < i -> Verdict.StillHere(input.click) // looks like an earlier step, but we never left it here
                 else -> Verdict.StillHere(input.click)
             }
@@ -241,6 +245,7 @@ object PathVerifier {
             val verdict = when {
                 nextResolves -> Verdict.Advance(i + 1, divergent = true)
                 plainFinalStep -> Verdict.Completed
+                openedPage -> afterStep(i, steps.lastIndex, goal)
                 else -> Verdict.Replanning
             }
             return Result(verdict, presences)
@@ -263,6 +268,12 @@ object PathVerifier {
 
         if (best != null && best.band == SignatureScorer.Band.AMBIGUOUS) return Result(Verdict.Hold, presences)
         return Result(Verdict.UnknownScreen, presences)
+    }
+
+    private fun afterStep(i: Int, last: Int, goal: PostSpec?): Verdict = when {
+        i < last -> Verdict.Advance(i + 1)
+        goal == null -> Verdict.Completed
+        else -> Verdict.LastStepDone // waiting briefly for the goal to verify
     }
 
     /** How strongly the snapshot looks like step [j]'s pre-screen. */

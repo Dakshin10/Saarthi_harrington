@@ -335,6 +335,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
     private val settleRunnable = Runnable { onSettleDeadline() }
     private val v2IdleRunnable = Runnable { onV2IdleCheck() }
     private val v2RecheckRunnable = Runnable { requestV2Evaluation() }
+    private val ladderRetryRunnable = Runnable { if (isV2Active) requestV2Evaluation() }
     private val useV2ForSession: Boolean
         get() = GuidanceConfig.useV2Verification && !(liveAgentMode && steps.size <= 1)
     private val isV2Active: Boolean get() = guidance != null && useV2ForSession && sessionActive
@@ -1168,6 +1169,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacks(settleRunnable)
         mainHandler.removeCallbacks(v2IdleRunnable)
         mainHandler.removeCallbacks(v2RecheckRunnable)
+        mainHandler.removeCallbacks(ladderRetryRunnable)
     }
 
     private fun handleV2Event(event: AccessibilityEvent) {
@@ -1370,19 +1372,25 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val ctrl = guidance ?: return
         val snap = latestSettledSnap ?: return
         val nowMs = now()
-        if (nowMs - v2LastLadderMs < LADDER_STEP_MIN_INTERVAL_MS) return
+        val wait = LADDER_STEP_MIN_INTERVAL_MS - (nowMs - v2LastLadderMs)
+        if (wait > 0) {
+            // A still screen sends no more events, so the next hint has to be asked for.
+            mainHandler.removeCallbacks(ladderRetryRunnable)
+            mainHandler.postDelayed(ladderRetryRunnable, wait)
+            return
+        }
         v2LastLadderMs = nowMs
-        val scrollables = snap.appNodes().filter { it.scrollable }
-        scrollables.firstOrNull()?.let { scrollHintState.onContainer(it.canScrollForward, it.canScrollBackward) }
+        val reach = ScrollHintState.reach(snap.appNodes())
+        reach?.let { (down, up) -> scrollHintState.onContainer(down, up) }
         val scrollRepeated = if (ctrl.ladder.current == EscalationLadder.Rung.SCROLL_HINT) {
             scrollHintState.onScreenAfterScroll(ScrollHintState.computeScrollHash(snap.appNodes()))
         } else {
             false
         }
         val exhausted = scrollHintState.exhausted || scrollRepeated ||
-            (scrollables.isNotEmpty() && scrollables.none { it.canScrollForward || it.canScrollBackward })
+            (reach != null && !reach.first && !reach.second)
         val ctx = EscalationLadder.Context(
-            hasScrollableContainer = scrollables.isNotEmpty(),
+            hasScrollableContainer = reach != null,
             scrollExhausted = exhausted,
             hasOverflowMenu = GuidanceStepNavigator.resolveTopRightOverflowFallback(snap.toResolverSnapshot()) != null,
             replanAvailable = backendClient != null && backendSessionId != null,
