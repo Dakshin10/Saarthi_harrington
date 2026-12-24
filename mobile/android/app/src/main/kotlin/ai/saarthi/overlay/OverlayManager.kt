@@ -185,11 +185,9 @@ class OverlayManager(private val context: Context) {
     private var lastBannerRect: CardPlacement.RectF? = null
     private var userManualFlip: CardPlacement.Position? = null
     /** Phase 1b A6: the Move control flips the card to the other side for the current step. */
-    private var moveCardAction: (() -> Unit)? = null
     /** §23.6: where the user dragged the guidance panel (null = automatic placement). Kept for the session. */
     private var userPanelRel: PanelDrag.Rel? = null
     /** Lays out the current step again with the same content (after a drag ends). */
-    private var relayoutCurrentStep: (() -> Unit)? = null
     /** Keyboard top of the current step (null = no keyboard), so a drag never goes under it. */
     private var panelKeyboardTopPx: Float? = null
 
@@ -251,7 +249,7 @@ class OverlayManager(private val context: Context) {
             panelSafeBounds(),
         )
         lastBannerKey = null
-        relayoutCurrentStep?.invoke()
+        redraws.layout?.invoke()
     }
     private var lastFlipStepIndex: Int = -1
     private var currentUiState: AssistantUiState = AssistantUiState.COLLAPSED
@@ -498,7 +496,7 @@ class OverlayManager(private val context: Context) {
     ) {
         if (!canDrawOverlays()) return
         // Phase 1b A5: re-render the same step when the card expands, minimises or is moved.
-        lastShowStepReplay = {
+        redraws.step = {
             showStep(
                 stepIndex, stepTotal, captionText, targetBoundsPx, targetCalloutText, language, noticeText, isHold,
                 isCompletion, offScreenDirection, strongPulse, showTick, keyboardVisible, keyboardTopPx, onRepeat,
@@ -639,8 +637,8 @@ class OverlayManager(private val context: Context) {
                 }
                 reshow()
             }
-            relayoutCurrentStep = reshow
-            moveCardAction = flipCard
+            redraws.layout = reshow
+            redraws.move = flipCard
             card.updateCallbacks(
                 onRepeat = onRepeat,
                 onBack = onBack,
@@ -961,11 +959,10 @@ class OverlayManager(private val context: Context) {
     private var cardExpanded = false
     private var cardMinimized = false
     private var lastPresentationStep = -1
-    private var lastShowStepReplay: (() -> Unit)? = null
 
     private fun replayStep() {
         lastBannerKey = null
-        lastShowStepReplay?.invoke()
+        redraws.step?.invoke()
     }
 
     /** Repeat / Help: show the reason line and the full hint on the card. */
@@ -976,7 +973,7 @@ class OverlayManager(private val context: Context) {
         replayStep()
     }
     private var controlsStep: Pair<Int, Int>? = null
-    private var lastControlsRebind: (() -> Unit)? = null
+    private val redraws = PanelRedraws()
     private var talkListening = false
 
     /** Shows "Listening" on the Talk control while the mic is open after a Talk tap. */
@@ -984,7 +981,7 @@ class OverlayManager(private val context: Context) {
         mainHandler.post {
             if (talkListening == listening) return@post
             talkListening = listening
-            lastControlsRebind?.invoke()
+            redraws.controls?.invoke()
         }
     }
 
@@ -1026,7 +1023,7 @@ class OverlayManager(private val context: Context) {
         onRepeat: () -> Unit,
         onStop: () -> Unit,
     ) {
-        lastControlsRebind = {
+        redraws.controls = {
             showControlsNow(language, cardRect, target, screenW, screenH, insets, keyboardTopPx, onRepeat, onStop)
         }
         val view = controlsView ?: GuidanceControlsView(context).also { v ->
@@ -1053,13 +1050,13 @@ class OverlayManager(private val context: Context) {
         view.bind(language, controlsLayout(language), stepText, stepDesc) { id ->
             if (id == GuidanceControls.Id.MORE) {
                 controlsExpanded = !controlsExpanded
-                lastControlsRebind?.invoke()
+                redraws.controls?.invoke()
                 return@bind
             }
             // A choice from the extra row closes it again.
             if (controlsExpanded) {
                 controlsExpanded = false
-                lastControlsRebind?.invoke()
+                redraws.controls?.invoke()
             }
             when (id) {
                 GuidanceControls.Id.PAUSE, GuidanceControls.Id.RESUME -> onPauseToggle?.invoke()
@@ -1074,7 +1071,7 @@ class OverlayManager(private val context: Context) {
                 }
                 GuidanceControls.Id.TALK -> onTalkRequested?.invoke()
                 GuidanceControls.Id.STOP -> onStop()
-                GuidanceControls.Id.MOVE -> moveCardAction?.invoke()
+                GuidanceControls.Id.MOVE -> redraws.move?.invoke()
                 GuidanceControls.Id.MORE -> Unit
             }
         }
@@ -1157,8 +1154,7 @@ class OverlayManager(private val context: Context) {
         lastBannerKey = null
         lastBannerRect = null
         userManualFlip = null
-        moveCardAction = null
-        relayoutCurrentStep = null
+        redraws.onPanelRemoved()
         lastFlipStepIndex = -1
         stepCardView?.let { v ->
             runCatching { windowManager.removeView(v) }

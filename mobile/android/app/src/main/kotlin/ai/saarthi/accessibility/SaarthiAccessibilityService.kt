@@ -2428,6 +2428,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
 
     private fun renderOverlay(allowSkipAhead: Boolean = true) {
         if (!sessionActive || steps.isEmpty() || !::overlayManager.isInitialized || isTransitioningStep) return
+        if (overlayManager.isCelebrationShowing) return // the guide has ended; a late scan must not draw a step
         val legacy = !isV2Active
         var idx = currentStep.coerceIn(0, steps.lastIndex)
         val v2Snap = if (!legacy) latestSettledSnap else null
@@ -3060,6 +3061,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
     }
 
     private fun applyServerDirective(directive: DirectiveDto) {
+        if (::overlayManager.isInitialized && overlayManager.isCelebrationShowing) return // late reply
         if (!sessionActive || !::overlayManager.isInitialized) return
         when (directive) {
             is DirectiveDto.GuideStep -> {
