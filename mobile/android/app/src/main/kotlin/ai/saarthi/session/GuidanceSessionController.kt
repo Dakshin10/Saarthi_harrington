@@ -14,6 +14,7 @@ import ai.saarthi.resolve.PathVerifier
 import ai.saarthi.resolve.PathVerifier.Verdict
 import ai.saarthi.resolve.PostContext
 import ai.saarthi.resolve.PostSpec
+import ai.saarthi.resolve.PostSpecEvaluator
 import ai.saarthi.resolve.StepResolver
 import ai.saarthi.screen.ScreenSnapshot
 
@@ -93,6 +94,9 @@ class GuidanceSessionController(
     private var offAppSinceMs: Long? = null
     /** When the final step was first seen done while the goal check still failed. */
     private var lastStepDoneSinceMs: Long? = null
+    /** The switch goal already held when the last step was first seen, before the user touched it. */
+    var goalHeldBeforeLastTap: Boolean = false
+        private set
     private var paused = false
     private var inRecovery = false
     private var lastIdleStage = 0
@@ -175,7 +179,11 @@ class GuidanceSessionController(
         val attribution = click?.takeIf { it.isFresh(nowMs) }?.attribution ?: Attribution.None
         val prevSnap = lastSettledSnap
         // First settled screen of the current step = the screen this step starts on.
-        if (!stepScreens.containsKey(index)) stepScreens[index] = snap.interactiveFingerprint()
+        if (!stepScreens.containsKey(index)) {
+            stepScreens[index] = snap.interactiveFingerprint()
+            goalHeldBeforeLastTap = index == steps.lastIndex && goalPost?.provesGoal == true &&
+                attribution != Attribution.TapTarget && PostSpecEvaluator.holds(goalPost, snap, postContext)
+        }
         val screenChangedFromPrev = prevSnap != null && (
             prevSnap.packageName != snap.packageName ||
                 ai.saarthi.screen.SignatureScorer.jaccard(prevSnap.interactiveFingerprint(), snap.interactiveFingerprint()) < 0.85f
@@ -201,7 +209,10 @@ class GuidanceSessionController(
                 stepScreens = stepScreens.toMap(),
             ),
         )
-        val verdict = result.verdict
+        // The tap on the last step is reported once; the wait for the goal goes on without a new tap.
+        val awaitingGoal = lastStepDoneSinceMs != null && attribution == Attribution.None &&
+            result.verdict != Verdict.Completed
+        val verdict = if (awaitingGoal) Verdict.LastStepDone else result.verdict
         val scores = result.presences.sortedByDescending { it.score }.take(TOP_SCORES).map { it.stepIndex to it.score }
         val clickKind = attribution::class.simpleName.orEmpty()
 

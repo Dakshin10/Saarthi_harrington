@@ -1261,44 +1261,58 @@ class OverlayManager(private val context: Context) {
      */
     fun showCelebration(text: String, language: String, onDone: () -> Unit, onShowAgain: () -> Unit) {
         runOnMainImmediate {
-            removeHighlightNow()
-            removeStepCardNow()
-            removeCelebrationNow()
-            val animate = !areAnimationsRemoved()
-            val confetti = ConfettiView(context, animate)
-            val confettiParams = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                overlayWindowType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT,
-            ).apply {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-            confetti.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            runCatching { windowManager.addView(confetti, confettiParams); confettiView = confetti }
+            showEndPanelNow(text, confetti = true) { it.bind(text, language, onDone, onShowAgain) }
+        }
+    }
 
-            val panel = CelebrationPanel(context)
-            panel.bind(text, language, onDone, onShowAgain)
-            val margin = (24 * context.resources.displayMetrics.density).toInt()
-            val screenW = context.resources.displayMetrics.widthPixels
-            val panelParams = WindowManager.LayoutParams(
-                (screenW - margin * 2).coerceAtLeast(1),
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                overlayWindowType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT,
-            ).apply { gravity = Gravity.CENTER }
-            runCatching {
-                windowManager.addView(panel, panelParams)
-                celebrationPanel = panel
-                panel.post { panel.announceOnce(text) }
+    /** The end of a guide whose result the phone cannot prove: a question, without confetti or praise. */
+    fun showDidItWork(text: String, language: String, onYes: () -> Unit, onShowAgain: () -> Unit) {
+        runOnMainImmediate {
+            showEndPanelNow(text, confetti = false) { it.bindQuestion(text, language, onYes, onShowAgain) }
+        }
+    }
+
+    private fun showEndPanelNow(text: String, confetti: Boolean, bind: (CelebrationPanel) -> Unit) {
+        removeHighlightNow()
+        removeStepCardNow()
+        removeCelebrationNow()
+        if (confetti) addConfettiNow()
+        val panel = CelebrationPanel(context)
+        bind(panel)
+        val margin = (24 * context.resources.displayMetrics.density).toInt()
+        val screenW = context.resources.displayMetrics.widthPixels
+        val panelParams = WindowManager.LayoutParams(
+            (screenW - margin * 2).coerceAtLeast(1),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.CENTER }
+        runCatching {
+            windowManager.addView(panel, panelParams)
+            celebrationPanel = panel
+            panel.post { panel.announceOnce(text) }
+        }
+    }
+
+    private fun addConfettiNow() {
+        val animate = !areAnimationsRemoved()
+        val confetti = ConfettiView(context, animate)
+        val confettiParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        confetti.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        runCatching { windowManager.addView(confetti, confettiParams); confettiView = confetti }
     }
 
     fun hideCelebration() {

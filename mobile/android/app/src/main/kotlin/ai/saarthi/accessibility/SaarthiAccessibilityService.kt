@@ -159,6 +159,8 @@ class SaarthiAccessibilityService : AccessibilityService() {
         private const val MISSING_TARGET_RECOVERY_MS = 1200L
         private const val IDLE_ESCALATION_MS = 15_000L
         private const val COMPLETION_DISMISS_MS = 4000L
+        /** An older user needs time to look at the phone before answering "Did it work?". */
+        private const val ANSWER_DISMISS_MS = 30_000L
         /** Phase 1b B2: long enough to hear the line and reach "Show me how again". */
         private const val CELEBRATION_DISMISS_MS = 8000L
         private const val VOICE_BUSY_RECHECK_MS = 1000L
@@ -241,7 +243,11 @@ class SaarthiAccessibilityService : AccessibilityService() {
     private var stepEngine: StepEngine<GuidedStepSpec> = StepEngine(emptyList())
     private var currentStep = 0
     /** Phase 1b B1: verified step advances in this session; 0 at completion means already done. */
-    private var verifiedAdvancesThisSession = 0
+    /** The phone setting this guide is about, if it is one the phone can read (F9). */
+    private var goalWatch: ai.saarthi.session.DeviceGoalWatch? = null
+    private var torchWatch: ai.saarthi.device.TorchWatch? = null
+    /** "Did it work?" is on screen and not answered yet. */
+    private var awaitingAnswer = false
     private var celebrationVariant = 0
     private var language = "en"
     /** What the user asked for, in their own words. Memory only; empty after a resume or in a lesson. */
@@ -744,7 +750,6 @@ class SaarthiAccessibilityService : AccessibilityService() {
         this.completionText = completionText.ifBlank { GuidedStrings.defaultDone(this.language) }
         this.rawStepsJson = stepsJson
         this.shadowPracticeMode = false
-        this.verifiedAdvancesThisSession = 0
         steps = RecipeAdapter.parseNavigatorSteps(stepsJson, this.language, targetPackage?.takeIf { it.isNotBlank() })
         this.teachingTaskKey = CompletionCounterStore.taskKey(
             targetPackage ?: steps.firstNotNullOfOrNull { it.expectedPackage },
@@ -754,6 +759,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             CompletionCounterStore.getCount(this, this.teachingTaskKey)
         )
         this.goalPostJson = goalPostJson?.takeIf { it.isNotBlank() }
+        startGoalWatch()
         if (steps.isEmpty()) {
             FloatingOverlayService.isGuidanceActive = false
             sessionActive = false
@@ -912,7 +918,6 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val clamped = index.coerceIn(0, steps.lastIndex)
         // Card Back/Next buttons and voice "back" move the step directly; keep the v2 controller in sync.
         guidance?.let { if (it.index != clamped) it.onUserJump(clamped, now()) }
-        if (clamped > currentStep) verifiedAdvancesThisSession++
         currentStep = clamped
         stepEngine.jumpToIndex(clamped)
         coordinator.jumpToGuidedStep(clamped)
@@ -1269,7 +1274,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             snap,
             lastClickRecord,
             nowMs,
-            PostContext(textEntered = textTracker.lastNonEmpty, targetCheckedBefore = lastTargetChecked, targetCheckedNow = checkedNow),
+            PostContext(textEntered = textTracker.lastNonEmpty, targetCheckedBefore = lastTargetChecked, targetCheckedNow = checkedNow, deviceGoalMet = deviceGoalMet()),
         )
         lastClickRecord = null
         v2LastVerdict = decision.verdict
@@ -1669,7 +1674,13 @@ class SaarthiAccessibilityService : AccessibilityService() {
     fun stopGuidance() {
         guideControls.stop()
         // No-op when the session already recorded VERIFIED / UNVERIFIED.
-        ai.saarthi.history.TaskOutcomeLog.finishSession(this, ai.saarthi.history.TaskOutcomeLog.Outcome.STOPPED)
+        ai.saarthi.history.TaskOutcomeLog.finishSession(
+            this,
+            if (awaitingAnswer) ai.saarthi.history.TaskOutcomeLog.Outcome.UNVERIFIED
+            else ai.saarthi.history.TaskOutcomeLog.Outcome.STOPPED,
+        )
+        awaitingAnswer = false
+        stopGoalWatch()
         if (::overlayManager.isInitialized) {
             overlayManager.guidancePaused = false
             overlayManager.onPauseToggle = null
@@ -1941,8 +1952,6 @@ class SaarthiAccessibilityService : AccessibilityService() {
     private fun completeAdvanceAfterTick() {
         isTransitioningStep = false
         lastMatchedBounds = null
-        // The final step has no next index to jump to; count its verified advance here.
-        if (currentStep + 1 > steps.lastIndex) verifiedAdvancesThisSession++
         val nextIdx = currentStep + 1
         coordinator.advanceGuidedStep()
         if (nextIdx <= steps.lastIndex) {
@@ -1960,23 +1969,61 @@ class SaarthiAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun showCompletionAndScheduleDismiss(userActed: Boolean = false) {
-        cancelStepTimers()
-        // Phase 1b B1/B2: every verified completion comes through here (one completion path).
-        // No step was advanced → the goal was already true when guidance started, unless a fresh screen showed the
-        // user just reached it (Gemini VERIFIED_COMPLETE after they acted, possibly by their own route).
-        val alreadyDone = verifiedAdvancesThisSession == 0 && !shadowPracticeMode && !userActed
-        val finished = ai.saarthi.history.TaskOutcomeLog.finishSession(
-            this,
-            if (alreadyDone) ai.saarthi.history.TaskOutcomeLog.Outcome.ALREADY_DONE
-            else ai.saarthi.history.TaskOutcomeLog.Outcome.VERIFIED,
-        )
-        // Maga port B22: the family sees "Learned: ..." (outbox sends only with share_with_family on).
-        finished?.let(ai.saarthi.companion.LessonEvents::skillLearned)
-            ?.let { ai.saarthi.companion.CompanionOutbox.enqueue(this, it) }
-        if (teachingTaskKey.isNotEmpty() && !alreadyDone) {
-            CompletionCounterStore.increment(this, teachingTaskKey)
+    /** Notes the setting's value at the start, so "already on" is said only when it was. */
+    private fun startGoalWatch() {
+        stopGoalWatch()
+        val goal = PostSpec.fromJsonString(goalPostJson) as? PostSpec.DeviceState ?: return
+        goalWatch = ai.saarthi.session.DeviceGoalWatch(goal)
+        if (goal.device != PostSpec.Device.TORCH) {
+            deviceGoalMet()
+            return
         }
+        torchWatch = ai.saarthi.device.TorchWatch(this, mainHandler) { lit ->
+            goalWatch?.observe(lit)
+            if (isV2Active) requestV2Evaluation()
+        }.also { it.start() }
+    }
+
+    private fun stopGoalWatch() {
+        torchWatch?.stop()
+        torchWatch = null
+        goalWatch = null
+    }
+
+    /** Reads the phone now. Null when this guide has no such setting or it cannot be read. */
+    private fun deviceGoalMet(): Boolean? {
+        val watch = goalWatch ?: return null
+        watch.observe(ai.saarthi.device.PhoneState.read(this, watch.goal.device))
+        return watch.met
+    }
+
+    /** The switch that proves the goal: the plan's own check, else the last step's. */
+    private fun switchGoal(): PostSpec? {
+        val last = steps.lastOrNull()
+        return listOfNotNull(PostSpec.fromJsonString(goalPostJson), last?.post, last?.expectedAfter?.let { PostSpec.Legacy(it) })
+            .firstOrNull { it.provesGoal && it !is PostSpec.DeviceState }
+    }
+
+    /**
+     * The one way a guide ends by itself. It claims success only when the phone shows it
+     * ([ai.saarthi.session.Finish]); otherwise it asks the user.
+     */
+    private fun showCompletionAndScheduleDismiss(
+        switchHolds: Boolean? = null,
+        heldBefore: Boolean = guidance?.goalHeldBeforeLastTap == true,
+    ) {
+        cancelStepTimers()
+        deviceGoalMet()
+        val holds = switchHolds ?: switchGoal()?.let { goal ->
+            latestSettledSnap?.let { ai.saarthi.resolve.PostSpecEvaluator.holds(goal, it) }
+        }
+        val finish = ai.saarthi.session.Finish.of(goalWatch, holds, heldBefore)
+        if (finish == ai.saarthi.session.Finish.ASK) {
+            askDidItWork()
+            return
+        }
+        val alreadyDone = finish == ai.saarthi.session.Finish.ALREADY_DONE && !shadowPracticeMode
+        recordFinished(alreadyDone)
         val currentPkg = rootInActiveWindow?.packageName?.toString()
         val sensitiveNow = currentPkg != null && SensitiveScreenDetector.evaluate(currentPkg, emptyList()).isSensitive
         if (!sensitiveNow) {
@@ -2005,6 +2052,20 @@ class SaarthiAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed(completionDismissRunnable, COMPLETION_DISMISS_MS)
     }
 
+    private fun recordFinished(alreadyDone: Boolean) {
+        val finished = ai.saarthi.history.TaskOutcomeLog.finishSession(
+            this,
+            if (alreadyDone) ai.saarthi.history.TaskOutcomeLog.Outcome.ALREADY_DONE
+            else ai.saarthi.history.TaskOutcomeLog.Outcome.VERIFIED,
+        )
+        // Maga port B22: the family sees "Learned: ..." (outbox sends only with share_with_family on).
+        finished?.let(ai.saarthi.companion.LessonEvents::skillLearned)
+            ?.let { ai.saarthi.companion.CompanionOutbox.enqueue(this, it) }
+        if (teachingTaskKey.isNotEmpty() && !alreadyDone) {
+            CompletionCounterStore.increment(this, teachingTaskKey)
+        }
+    }
+
     /**
      * Phase 1b B2: confetti, a smile and one line in the user's language. Done (or the message)
      * ends the guide and leaves the user in their current app; "Show me how again" restarts it.
@@ -2012,7 +2073,9 @@ class SaarthiAccessibilityService : AccessibilityService() {
      */
     private fun showCelebration(alreadyDone: Boolean) {
         val kind = if (alreadyDone) ai.saarthi.overlay.CelebrationText.Kind.ALREADY_DONE else ai.saarthi.overlay.CelebrationText.Kind.DONE
-        val text = ai.saarthi.overlay.CelebrationText.message(kind, language, celebrationVariant++)
+        val switch = (switchGoal() as? PostSpec.Legacy)?.condition as? PostconditionEvaluator.Postcondition.ElementState
+        val askedForOn = goalWatch?.let { it.goal.want == PostSpec.Want.ON } ?: (switch?.checked == true)
+        val text = ai.saarthi.overlay.CelebrationText.message(kind, language, celebrationVariant++, askedForOn)
         count(if (alreadyDone) "celebration_already_done" else "celebration_done")
         overlayManager.showCelebration(
             text = text,
@@ -2028,32 +2091,43 @@ class SaarthiAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed(completionDismissRunnable, CELEBRATION_DISMISS_MS)
     }
 
-    /** U13: the guide ended without proof of the goal: say so plainly, no praise and no tick. */
-    private fun showUnverifiedEnd() {
+    /** F9: the last step was done, but nothing on the phone proves the goal. Ask; claim nothing. */
+    private fun askDidItWork() {
         cancelStepTimers()
-        ai.saarthi.history.TaskOutcomeLog.finishSession(this, ai.saarthi.history.TaskOutcomeLog.Outcome.UNVERIFIED)
-        count("completed_unverified")
-        val text = ai.saarthi.session.CompletionGate.unverifiedText(language)
-        overlayManager.showStep(
-            stepIndex = (currentStep + 1).coerceAtMost(steps.size.coerceAtLeast(1)),
-            stepTotal = steps.size.coerceAtLeast(1),
-            captionText = text,
-            targetBoundsPx = null,
-            language = language,
-            isHold = true,
-            onRepeat = { speakInLanguage(text) },
-            onBack = {},
-            onStop = { stopGuidance() },
-        )
+        awaitingAnswer = true
+        count("asked_did_it_work")
+        val text = ai.saarthi.overlay.CelebrationText.didItWork(language)
+        val currentPkg = rootInActiveWindow?.packageName?.toString()
+        if (currentPkg != null && SensitiveScreenDetector.evaluate(currentPkg, emptyList()).isSensitive) {
+            overlayManager.showStep(
+                stepIndex = (currentStep + 1).coerceAtMost(steps.size.coerceAtLeast(1)),
+                stepTotal = steps.size.coerceAtLeast(1),
+                captionText = text,
+                targetBoundsPx = null,
+                language = language,
+                isHold = true,
+                onRepeat = { speakInLanguage(text) },
+                onBack = {},
+                onStop = { stopGuidance() },
+            )
+        } else {
+            overlayManager.showDidItWork(
+                text = text,
+                language = language,
+                onYes = { mainHandler.post { awaitingAnswer = false; recordFinished(alreadyDone = false); stopGuidance() } },
+                onShowAgain = { mainHandler.post { overlayManager.hideCelebration(); guideVoice?.reset(); restartCurrentGuidanceFlow() } },
+            )
+        }
         speakInLanguage(text)
         mainHandler.removeCallbacks(completionDismissRunnable)
-        mainHandler.postDelayed(completionDismissRunnable, COMPLETION_DISMISS_MS)
+        mainHandler.postDelayed(completionDismissRunnable, ANSWER_DISMISS_MS)
     }
 
     private fun startTryYourselfShadowMode() {
         if (!sessionActive || steps.isEmpty()) return
         mainHandler.removeCallbacks(completionDismissRunnable)
         shadowPracticeMode = true
+        stopGoalWatch()
         lastSpokenStepIndex = 0
         jumpToStep(0)
         if (isV2Active) {
@@ -2070,9 +2144,11 @@ class SaarthiAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacks(completionDismissRunnable)
         shadowPracticeMode = false
         teachingHintState.restoreFullHint()
+        awaitingAnswer = false
+        // Shown again on request: a setting that is already as asked must not end it at once.
+        if (deviceGoalMet() == true) stopGoalWatch()
         lastSpokenStepIndex = -1
         jumpToStep(0)
-        verifiedAdvancesThisSession = 0
         if (isV2Active) {
             guidance?.onUserJump(0, now())
         }
@@ -3016,7 +3092,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 val goal = PostSpec.fromJsonString(goalPostJson)
                 val snap = latestSettledSnap
                 val localGoalHolds = if (goal != null && goal.provesGoal && snap != null) {
-                    ai.saarthi.resolve.PostSpecEvaluator.holds(goal, snap)
+                    ai.saarthi.resolve.PostSpecEvaluator.holds(goal, snap, PostContext(deviceGoalMet = deviceGoalMet()))
                 } else {
                     null
                 }
@@ -3027,7 +3103,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 if (outcome == ai.saarthi.session.CompletionGate.Outcome.VERIFIED) {
                     showCompletionAndScheduleDismiss()
                 } else {
-                    showUnverifiedEnd()
+                    askDidItWork()
                 }
             }
             is DirectiveDto.Hold -> {
@@ -4342,14 +4418,9 @@ class SaarthiAccessibilityService : AccessibilityService() {
         when (d) {
             is VisualStateGate.Decision.Satisfied -> {
                 val goal = PostSpec.fromJsonString(goalPostJson)
-                val goalHolds = goal?.let { ai.saarthi.resolve.PostSpecEvaluator.holds(it, fresh) }
-                // The switch itself, or a goal check that says more than "the right app is open".
-                val localGoalHolds = when {
-                    goalHolds == false -> false
-                    d.deviceAgrees -> true
-                    goal?.provesGoal == true -> goalHolds
-                    else -> null
-                }
+                val goalHolds = goal?.takeIf { it.provesGoal }
+                    ?.let { ai.saarthi.resolve.PostSpecEvaluator.holds(it, fresh, PostContext(deviceGoalMet = deviceGoalMet())) }
+                val localGoalHolds = goalHolds ?: d.deviceAgrees.takeIf { it }
                 val outcome = ai.saarthi.session.CompletionGate.decide(
                     ai.saarthi.session.CompletionGate.Source.VISUAL_STATE,
                     localGoalHolds,
@@ -4364,7 +4435,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 SessionResumeStore.clear(this)
                 // The overlay ring and Gemini's words for this task end here.
                 visualTarget = null
-                showCompletionAndScheduleDismiss(userActed = d.verifiedAfterAction)
+                showCompletionAndScheduleDismiss(switchHolds = true, heldBefore = !d.verifiedAfterAction)
             }
             is VisualStateGate.Decision.Inform -> {
                 count("visual_state:inform_${d.reason}")

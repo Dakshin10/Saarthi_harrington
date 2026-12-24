@@ -382,7 +382,7 @@ def build_plan_from_intent_response(
         app_package=app_package,
         steps=plan_steps,
         completion_check=completion_check,
-        goal_post=goal_post_for(completion_check, len(plan_steps)),
+        goal_post=goal_post_for(completion_check, transcript, goal),
     )
 
     if not is_candidate_compatible(

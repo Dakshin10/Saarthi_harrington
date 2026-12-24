@@ -19,6 +19,11 @@ sealed class PostSpec {
     data class InPlace(val nodeState: NodeMatcherDto?) : PostSpec()
     data class TextEntered(val target: NodeMatcherDto?) : PostSpec()
     data class AnyOf(val options: List<PostSpec>) : PostSpec()
+    /** A setting the phone reads for itself, so no screen has to show it. */
+    data class DeviceState(val device: Device, val want: Want, val seconds: Int?) : PostSpec()
+
+    enum class Device { WIFI, BLUETOOTH, TORCH, SCREEN_TIMEOUT }
+    enum class Want { ON, OFF, CHANGED }
 
     /** True when the action changes state on the same screen (toggle / typing) rather than navigating. */
     val isInPlace: Boolean
@@ -29,19 +34,18 @@ sealed class PostSpec {
             else -> false
         }
 
-    /** False when merely being in the right app meets it: that shows nothing about the goal. */
+    /**
+     * True only for the phone's own state: a setting it reads, or the position of a switch. Words
+     * on a screen prove nothing: "Screen timeout" is a menu row before it is ever changed.
+     */
     val provesGoal: Boolean
         get() = when (this) {
-            is Legacy -> condition !is PostconditionEvaluator.Postcondition.PackageOnly
-            is Screen -> spec.provesScreen
-            is Dialog -> spec.provesScreen
-            is InPlace -> nodeState != null
-            is TextEntered -> true
-            is AnyOf -> options.all { it.provesGoal }
+            is DeviceState -> true
+            is Legacy -> condition is PostconditionEvaluator.Postcondition.ElementState && condition.checked != null
+            is InPlace -> nodeState?.checked != null
+            is AnyOf -> options.isNotEmpty() && options.all { it.provesGoal }
+            is Screen, is Dialog, is TextEntered -> false
         }
-
-    private val ScreenSpecDto.provesScreen: Boolean
-        get() = titleAny.isNotEmpty() || mustHave.isNotEmpty() || fingerprint.isNotEmpty()
 
     companion object {
         fun fromJsonString(raw: String?): PostSpec? =
@@ -54,6 +58,12 @@ sealed class PostSpec {
                 "DIALOG" -> ScreenSpecDto.fromJson(obj.optJSONObject("screen"))?.let(::Dialog)
                 "IN_PLACE" -> InPlace(NodeMatcherDto.fromJson(obj.optJSONObject("node_state")))
                 "TEXT_ENTERED" -> TextEntered(NodeMatcherDto.fromJson(obj.optJSONObject("target")))
+                "DEVICE_STATE" -> {
+                    val device = Device.entries.firstOrNull { it.name.equals(obj.optStringOrNull("device"), ignoreCase = true) }
+                    val want = Want.entries.firstOrNull { it.name.equals(obj.optStringOrNull("want"), ignoreCase = true) }
+                    val seconds = obj.optInt("seconds", 0).takeIf { it > 0 }
+                    if (device == null || want == null) null else DeviceState(device, want, seconds)
+                }
                 "ANY_OF" -> {
                     val arr = obj.optJSONArray("any_of") ?: return null
                     val opts = (0 until arr.length()).mapNotNull { fromJson(arr.optJSONObject(it)) }
@@ -70,6 +80,8 @@ data class PostContext(
     val textEntered: Boolean = false,
     val targetCheckedBefore: Boolean? = null,
     val targetCheckedNow: Boolean? = null,
+    /** Whether the setting in a [PostSpec.DeviceState] is as asked; null when it could not be read. */
+    val deviceGoalMet: Boolean? = null,
 )
 
 object PostSpecEvaluator {
@@ -87,6 +99,7 @@ object PostSpecEvaluator {
             }
         }
         is PostSpec.TextEntered -> ctx.textEntered
+        is PostSpec.DeviceState -> ctx.deviceGoalMet == true
         is PostSpec.AnyOf -> post.options.any { holds(it, snap, ctx) }
     }
 

@@ -92,6 +92,7 @@ class ConfettiView(context: Context, private val animate: Boolean) : View(contex
 class CelebrationPanel(context: Context) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     private val palette = OverlayColors.of(context)
+    private val flower = SaarthiFlowerView(context)
     private val message = TextView(context)
     private val doneButton = Button(context)
     private val againButton = Button(context)
@@ -105,7 +106,6 @@ class CelebrationPanel(context: Context) : LinearLayout(context) {
         elevation = 8 * density
 
         val size = (FLOWER_VIEW_DP * density).toInt()
-        val flower = SaarthiFlowerView(context)
         addView(flower, LayoutParams(size, size))
         post { flower.setMood(FlowerArt.Mood.DONE) }
         message.apply {
@@ -132,6 +132,15 @@ class CelebrationPanel(context: Context) : LinearLayout(context) {
             })
         }
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    /** The same panel as a question: "Yes", or "Show me how again". It claims no success. */
+    fun bindQuestion(text: String, lang: String, onYes: () -> Unit, onShowAgain: () -> Unit) {
+        bind(text, lang, onYes, onShowAgain)
+        doneButton.text = CelebrationText.yesLabel(lang)
+        message.setOnClickListener(null)
+        message.isClickable = false
+        post { flower.setMood(FlowerArt.Mood.ASKING) }
     }
 
     fun bind(text: String, lang: String, onDone: () -> Unit, onShowAgain: () -> Unit) {

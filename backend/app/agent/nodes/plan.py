@@ -6,6 +6,8 @@ import re
 import uuid
 from typing import Any, cast
 
+from pydantic import TypeAdapter
+
 from app.agent.contact_guides import contact_guide_plan, guide_goal, match_contact_guide
 from app.agent.intent_fidelity import (
     extract_direction,
@@ -36,6 +38,7 @@ from app.agent.schemas import (
     ConfirmIntentDirective,
     GuideStepDirective,
     Plan,
+    Postcondition,
     PostconditionPackage,
     ProposeActionDirective,
     SpeakDirective,
@@ -54,6 +57,7 @@ from app.nav.fallbacks import (
     get_settings_search_fallback_hints,
     seed_route_hints,
 )
+from app.nav.goal_post import goal_post_for
 from app.nav.memory import (
     SubtaskPlanOutcome,
     build_compact_graph_summary,
@@ -65,6 +69,8 @@ from app.nav.search import _lexical_score
 from app.recipes.loader import upgrade_legacy_recipe
 
 log = get_logger(__name__)
+
+_GOAL_CHECK: TypeAdapter[Postcondition | None] = TypeAdapter(Postcondition | None)
 
 _SYSTEM_SETTING_KEYWORDS: tuple[str, ...] = (
     "bluetooth",
@@ -562,6 +568,17 @@ def _plan_ends_with_nav_chrome(plan: Plan | None) -> bool:
 
 
 async def plan_node(state: SessionState) -> dict[str, Any]:
+    """Every plan leaves here, stored or written by the model, so the goal check is set here."""
+    out = await _plan_for(state)
+    if not out.get("plan"):
+        return out
+    plan = out["plan"]
+    check = _GOAL_CHECK.validate_python(plan.get("goal_post"))
+    goal = goal_post_for(check, state.transcript, (state.goal or "").replace("_", " "))
+    return {**out, "plan": {**plan, "goal_post": goal.model_dump() if goal else None}}
+
+
+async def _plan_for(state: SessionState) -> dict[str, Any]:
     """
     Generate a validated Plan via 5-layer cascade:
     1. Device shortcuts -> 2. Task Memory + Nav KB -> 3. Sub-task Graph ->

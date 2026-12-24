@@ -111,6 +111,12 @@ object PathVerifier {
         if (steps.isEmpty()) return Result(Verdict.Hold, emptyList())
         val i = input.currentIndex.coerceIn(0, steps.lastIndex)
         if (snap.packageName.isBlank()) return Result(Verdict.Hold, emptyList())
+        // Only the phone's own state can meet a goal; a word on the screen never does (F9).
+        val goal = input.goalPost?.takeIf { it.provesGoal }
+        // A setting is as asked wherever the user changed it, quick settings included.
+        if (goal is PostSpec.DeviceState && PostSpecEvaluator.holds(goal, snap, input.postContext)) {
+            return Result(Verdict.Completed, emptyList())
+        }
 
         if (input.allowedPackages.none { SignatureScorer.packageMatches(snap.packageName, it) }) {
             return Result(Verdict.OffApp(snap.packageName), emptyList())
@@ -128,14 +134,16 @@ object PathVerifier {
         // A plain final step (no screen spec, no postcondition, no goal) is done once its control
         // is tapped, even when nothing moves: a toggle such as "Bluetooth" switches in place.
         val plainLast = i == steps.lastIndex && steps[i].pre == null && steps[i].post == null &&
-            steps[i].expectedAfter == null && input.goalPost == null
-        if (plainLast && input.click == Attribution.TapTarget) return Result(Verdict.Completed, presences)
+            steps[i].expectedAfter == null
+        if (plainLast && input.click == Attribution.TapTarget && goal !is PostSpec.Legacy) {
+            return Result(if (goal == null) Verdict.Completed else Verdict.LastStepDone, presences)
+        }
         var finalTapLeft = false
         if (simplePost && input.click == Attribution.TapTarget && tappedAndLeft(input, steps[i], snap)) {
             finalTapLeft = i == steps.lastIndex
             val verdict = when {
                 i < steps.lastIndex -> Verdict.Advance(i + 1)
-                input.goalPost == null -> Verdict.Completed
+                goal == null -> Verdict.Completed
                 else -> null
             }
             if (verdict != null) return Result(verdict, presences)
@@ -154,10 +162,9 @@ object PathVerifier {
             if (!overlayIsOnPath && !dialogPost) return Result(Verdict.UnexpectedDialog, presences)
         }
 
-        val goal = input.goalPost
-        // Legacy goal conditions are screen-level: a dialog showing "Font size" + "Large" options
-        // must not count as "font size is Large". Only a v2 DIALOG goal may be met while an overlay is up.
-        val goalApplies = goal != null && (!snap.isOverlayWindowOnTop || goal is PostSpec.Dialog)
+        // A switch in the asked position ends the guide only on its last step, and never while a
+        // dialog covers the screen it is on.
+        val goalApplies = i == steps.lastIndex && !snap.isOverlayWindowOnTop
         if (goal != null && goalApplies && PostSpecEvaluator.holds(goal, snap, input.postContext)) {
             return Result(Verdict.Completed, presences)
         }
@@ -230,7 +237,7 @@ object PathVerifier {
             val nextResolves = next != null && StepResolver.resolveOnSnapshot(targetOf(next), snap, input.oem).isFound
             // Final step of a plain (non-authored) plan: tapping its control IS the goal (e.g. "Call"
             // opens the contact picker). Finish instead of treating the destination as a wrong screen.
-            val plainFinalStep = i == steps.lastIndex && input.goalPost == null && steps[i].pre == null
+            val plainFinalStep = i == steps.lastIndex && goal == null && steps[i].pre == null
             val verdict = when {
                 nextResolves -> Verdict.Advance(i + 1, divergent = true)
                 plainFinalStep -> Verdict.Completed

@@ -8,6 +8,7 @@ import ai.saarthi.resolve.ClickAttributor.Attribution
 import ai.saarthi.resolve.GuidanceStepNavigator.StepSpec
 import ai.saarthi.resolve.PathVerifier.Verdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class PathVerifierTest {
@@ -47,15 +48,13 @@ class PathVerifierTest {
         // Phone log 2026-12-11: final step tapped, its post held, goal check never matched ->
         // VERIFYING->HOLD reason=ambiguous on every tap and the guide never ended.
         val after = Fx.screen(pkg, Fx.title("Font size"), Fx.row("s", "Small"))
-        val goal = PostSpec.Legacy(PostconditionEvaluator.Postcondition.AnyOfLabels(listOf("Huge")))
+        val goal = PostSpec.DeviceState(PostSpec.Device.WIFI, PostSpec.Want.ON, null)
         assertEquals(Verdict.LastStepDone, verify(2, after, Attribution.TapTarget, goal))
-        val goalMet = PostSpec.Legacy(PostconditionEvaluator.Postcondition.AnyOfLabels(listOf("Small")))
-        assertEquals(Verdict.Completed, verify(2, after, Attribution.TapTarget, goalMet))
     }
 
     @Test
     fun `controller finishes the guide after the goal grace when the last step is done`() {
-        val goal = PostSpec.Legacy(PostconditionEvaluator.Postcondition.AnyOfLabels(listOf("Huge")))
+        val goal = PostSpec.DeviceState(PostSpec.Device.WIFI, PostSpec.Want.ON, null)
         val ctrl = ai.saarthi.session.GuidanceSessionController(steps, goalPost = goal, planPackage = pkg)
         ctrl.start(2, nowMs = 0L)
         val after = Fx.screen(pkg, Fx.title("Font size"), Fx.row("s", "Small"))
@@ -126,9 +125,46 @@ class PathVerifierTest {
     }
 
     @Test
-    fun `goal post completes from any position`() {
+    fun `a visible word never ends a guide, on any step`() {
+        // Device runs 2026-12-23: scrolling to the "Screen timeout" row ended the guide.
         val goal = PostSpec.Legacy(PostconditionEvaluator.Postcondition.AnyOfLabels(listOf("Large"), pkg))
-        assertEquals(Verdict.Completed, verify(0, Fx.screen(pkg, Fx.row("l", "Large")), goal = goal))
+        for (i in steps.indices) {
+            assertNotEquals("step $i", Verdict.Completed, verify(i, Fx.screen(pkg, Fx.row("l", "Large")), goal = goal))
+        }
+    }
+
+    @Test
+    fun `the phone's own state ends a guide from any step and any app`() {
+        val goal = PostSpec.DeviceState(PostSpec.Device.TORCH, PostSpec.Want.ON, null)
+        fun at(met: Boolean?, snap: ai.saarthi.screen.ScreenSnapshot) = PathVerifier.verify(
+            PathVerifier.Input(steps, 0, snap, goalPost = goal, allowedPackages = setOf(pkg), postContext = PostContext(deviceGoalMet = met)),
+        ).verdict
+        assertEquals(Verdict.Completed, at(true, screen("WhatsApp", "Settings")))
+        assertEquals("quick settings", Verdict.Completed, at(true, Fx.screen("com.android.systemui", Fx.row("t", "Torch"))))
+        assertEquals(Verdict.StillHere(Attribution.None), at(false, screen("WhatsApp", "Settings")))
+        assertEquals(Verdict.StillHere(Attribution.None), at(null, screen("WhatsApp", "Settings")))
+    }
+
+    @Test
+    fun `a switch goal counts only on the last step`() {
+        val on = PostSpec.Legacy(PostconditionEvaluator.Postcondition.ElementState(labelAny = listOf("Font size"), role = null, checked = true, packageName = pkg))
+        val snap = Fx.screen(pkg, Fx.title("Chats"), Fx.row("r", "Font size").copy(checked = true))
+        assertNotEquals(Verdict.Completed, verify(0, snap, goal = on))
+        assertEquals(Verdict.Completed, verify(2, snap, goal = on))
+    }
+
+    @Test
+    fun `the last tap still finishes the guide when the recheck sees no new tap`() {
+        // The service drops the click after one settle, so the recheck after the grace has none.
+        val goal = PostSpec.DeviceState(PostSpec.Device.SCREEN_TIMEOUT, PostSpec.Want.CHANGED, null)
+        val ctrl = ai.saarthi.session.GuidanceSessionController(steps, goalPost = goal, planPackage = pkg)
+        ctrl.start(2, nowMs = 0L)
+        val after = Fx.screen(pkg, Fx.title("Font size"), Fx.row("s", "Small"))
+        val ctx = PostContext(deviceGoalMet = false)
+        val first = ctrl.onSettled(after, ClickAttributor.ClickRecord(Attribution.TapTarget, 1_000L, 1L), 1_000L, ctx)
+        assertEquals(Verdict.LastStepDone, first.verdict)
+        val later = ctrl.onSettled(after, null, 1_000L + GuidanceConfig.GOAL_GRACE_MS, ctx)
+        assertEquals(Verdict.Completed, later.verdict)
     }
 
     @Test

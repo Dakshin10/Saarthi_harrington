@@ -444,7 +444,7 @@ def nav_path_to_plan(
         app_version_range=AppVersionRange.from_legacy(path.app.version_range),
         steps=steps,
         completion_check=completion_check,
-        goal_post=goal_post_for(completion_check, len(steps)),
+        goal_post=goal_post_for(completion_check, goal),
         nav_graph_ref=pkg,
     )
 

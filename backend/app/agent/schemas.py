@@ -251,6 +251,17 @@ class PostconditionTextEntered(BaseModel):
     target: NodeMatcher | None = None
 
 
+class PostconditionDeviceState(BaseModel):
+    """A setting the phone reads for itself. "changed" means: not the value it had at the start."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["DEVICE_STATE"] = "DEVICE_STATE"
+    device: Literal["wifi", "bluetooth", "torch", "screen_timeout"]
+    want: Literal["on", "off", "changed"]
+    seconds: int | None = None
+
+
 class PostconditionAnyOf(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -267,6 +278,7 @@ Postcondition = (
     | PostconditionInPlace
     | PostconditionDialog
     | PostconditionTextEntered
+    | PostconditionDeviceState
     | PostconditionAnyOf
 )
 

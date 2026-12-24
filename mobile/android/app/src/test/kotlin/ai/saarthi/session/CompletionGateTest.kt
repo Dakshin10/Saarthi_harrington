@@ -1,7 +1,6 @@
 package ai.saarthi.session
 
 import ai.saarthi.net.model.StepAction
-import ai.saarthi.overlay.GuidedStrings
 import ai.saarthi.resolve.PostSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,21 +35,16 @@ class CompletionGateTest {
         assertFalse(post("""{"package":"com.android.settings"}""").provesGoal)
         assertFalse(post("""{"type":"SCREEN","screen":{"package":"com.android.settings"}}""").provesGoal)
         assertFalse(post("""{"type":"ANY_OF","any_of":[{"package":"a.b"},{"any_of_labels":["Sleep"],"package":"a.b"}]}""").provesGoal)
-        assertTrue(post("""{"any_of_labels":["Screen timeout"],"package":"com.android.settings"}""").provesGoal)
+        // F9: "Screen timeout" is a menu row. Seeing it ended five guides of five as "already done".
+        assertFalse(post("""{"any_of_labels":["Screen timeout"],"package":"com.android.settings"}""").provesGoal)
+        assertFalse(post("""{"row_subtitle":{"row_label_any":["Font size"],"subtitle_any":["Large"]}}""").provesGoal)
+        assertFalse(post("""{"element_state":{"label_any":["Wi-Fi"]}}""").provesGoal)
+        assertTrue(post("""{"type":"DEVICE_STATE","device":"wifi","want":"on","seconds":null}""").provesGoal)
         assertTrue(post("""{"element_state":{"label_any":["Wi-Fi"],"checked":true}}""").provesGoal)
     }
 
     @Test fun `a tap on the target is not success`() {
         assertFalse(CompletionGate.showTickOnTap)
-    }
-
-    @Test fun `unverified ending is honest and has no praise`() {
-        for (lang in listOf("en", "ta", "hi")) {
-            val t = CompletionGate.unverifiedText(lang)
-            assertTrue(t.isNotBlank())
-            assertFalse(t.contains(GuidedStrings.recapDoneSummary(lang, "").trim().take(4)))
-        }
-        assertEquals("I can't confirm it's finished. Please check the screen.", CompletionGate.unverifiedText("en"))
     }
 
     @Test fun `long-press and swipe steps get a gesture hint, taps do not`() {
