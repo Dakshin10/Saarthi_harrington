@@ -17,6 +17,8 @@ data class ViewElement(
     val scrollable: Boolean = false,
     /** Switch / checkbox state, when the element has one (the recipe rung reads it). */
     val checked: Boolean? = null,
+    /** Inside a list that scrolls. A button outside it stays where it is. */
+    val inList: Boolean = false,
 ) {
     val label: String get() = (text ?: desc).orEmpty().trim()
     val isEditable: Boolean get() = role == "edit_text"
@@ -215,6 +217,7 @@ object ActionWire {
                     .put("scrollable", e.scrollable)
                     .put("clickable_ancestor_id", e.clickableAncestorId ?: JSONObject.NULL)
                     .put("visible", e.visible)
+                    .put("in_list", e.inList)
                     .put("region", region(e.boundsNorm))
                     .put("checked", e.checked ?: JSONObject.NULL)
                     .put("bounds_norm", JSONArray(e.boundsNorm.map { it.toDouble() })),

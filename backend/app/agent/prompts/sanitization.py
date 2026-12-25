@@ -108,6 +108,7 @@ def shortlist_elements(
 
     dropped = _spoken_for(elements)
     goal_kws = _goal_keywords(goal)
+    has_list = any(el.in_list for el in elements)
     scored: list[tuple[int, int, Element]] = []
     for idx, el in enumerate(elements):
         label = f"{el.text or ''} {el.desc or ''}".strip().lower()
@@ -122,6 +123,8 @@ def shortlist_elements(
             score += 5
         if label and el.bounds_norm[1] > _BOTTOM_BAR:
             score += 4  # the tabs come last in the list, and lead to every other page
+        elif label and has_list and not el.in_list and (el.clickable or el.clickable_ancestor_id):
+            score += 4  # "Compose" floats over the list: a scroll does not bring it back
         if el.scrollable:
             score += 2
         if label:

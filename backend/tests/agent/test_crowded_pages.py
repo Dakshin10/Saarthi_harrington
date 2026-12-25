@@ -36,3 +36,10 @@ def test_the_search_box_is_always_among_the_lines() -> None:
 def test_a_small_page_is_sent_whole() -> None:
     small = _busy_page()[:20]
     assert shortlist_elements(small, max_items=40) == small
+
+
+def test_a_button_outside_the_list_is_always_among_the_lines() -> None:
+    mails = [_el(i, f"Mail {i}", clickable=True, in_list=True) for i in range(59)]
+    compose = _el(59, "Compose", clickable=True, bounds_norm=[0.6, 0.849, 0.96, 0.91])
+    kept = shortlist_elements([*mails, compose], goal="write to someone", max_items=40)
+    assert "e59" in {e.id for e in kept}

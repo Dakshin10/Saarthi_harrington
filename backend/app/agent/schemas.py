@@ -62,6 +62,7 @@ class Element(BaseModel):
     visible: bool
     region: ScreenRegion
     bounds_norm: list[float] = Field(min_length=4, max_length=4)
+    in_list: bool = False  # inside something that scrolls up and down
 
 
 class LiveAgentDecision(BaseModel):

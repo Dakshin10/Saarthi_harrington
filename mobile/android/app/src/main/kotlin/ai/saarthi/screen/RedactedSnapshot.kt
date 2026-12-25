@@ -31,4 +31,5 @@ data class RedactedElement(
     val scrollable: Boolean = false,
     val clickableAncestorId: String? = null,
     val checked: Boolean? = null,
+    val inList: Boolean = false,
 )

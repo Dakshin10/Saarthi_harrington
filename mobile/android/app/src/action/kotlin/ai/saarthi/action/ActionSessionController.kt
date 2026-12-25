@@ -459,6 +459,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
                 clickableAncestorId = parentOf(e, c.snapshot.elements),
                 scrollable = e.scrollable,
                 checked = e.checked,
+                inList = e.inList,
             )
         }, chosenRows.read(c.snapshot.packageName, c.screenWidth, c.screenHeight)),
         screenWidth = c.screenWidth,

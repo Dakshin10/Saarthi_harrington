@@ -82,6 +82,7 @@ import ai.saarthi.screen.ScreenSnapshot
 import ai.saarthi.screen.SignatureScorer
 import ai.saarthi.screen.Redactor
 import ai.saarthi.screen.ScreenNormalizer
+import ai.saarthi.screen.ScrollingList
 import ai.saarthi.screen.VisionFallbackHelper
 import ai.saarthi.session.CompletionCounterStore
 import ai.saarthi.session.GuidanceSessionController
@@ -3787,6 +3788,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         offscreenNodes: MutableList<ScreenNormalizer.RawNode>,
         offscreenRects: MutableList<RectF>,
         hideCovered: Boolean = false,
+        inList: Boolean = false,
     ) {
         if (outNodes.size >= MAX_SCAN_NODES) return
         val visible = node.isVisibleToUser
@@ -3832,6 +3834,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 clickableAncestorId = if (!selfClickable) clickableAncestorId else null,
                 editable = node.isEditable,
                 windowPackage = node.packageName?.toString(),
+                inList = inList,
             )
             val inVisibleVerticalBand = visible && drawRect.bottom > safeTop * 0.5f && drawRect.top < safeBottom
             if (inVisibleVerticalBand) {
@@ -3846,6 +3849,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 offscreenRects.add(RectF(drawRect))
             }
         }
+        val childrenInList = inList || ScrollingList.isList(node.className?.toString(), node.isScrollable)
         val layers = mutableListOf<ai.saarthi.screen.CoveredPages.Layer>()
         for (i in 0 until node.childCount) {
             if (outNodes.size >= MAX_SCAN_NODES) break
@@ -3864,6 +3868,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 offscreenNodes = offscreenNodes,
                 offscreenRects = offscreenRects,
                 hideCovered = hideCovered,
+                inList = childrenInList,
             )
             if (hideCovered && outNodes.size > firstItem) {
                 child.getBoundsInScreen(rect)

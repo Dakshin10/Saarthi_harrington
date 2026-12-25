@@ -41,6 +41,8 @@ object ScreenNormalizer {
         val windowKind: String = "application",
         val windowPackage: String? = null,
         val fromChatContainer: Boolean = false,
+        /** Inside something that scrolls up and down. */
+        val inList: Boolean = false,
     )
 
     private val IME_PACKAGE_HINTS = listOf("inputmethod", "gboard", "swiftkey", "honeyboard")
@@ -116,8 +118,8 @@ object ScreenNormalizer {
     )
 
     /**
-     * The first [max], but with the named buttons of the top and bottom bar: WhatsApp lists
-     * its "More options" after every chat, and a long list would push it out.
+     * At most [max] items, in the order of the page. What goes first is the end of the scrolling list:
+     * a scroll brings it back, while a button outside the list ("Compose") has no other place.
      */
     private fun cap(nodes: List<RawNode>, keepBars: Boolean, max: Int, boxOf: (RawNode) -> RawNode?): List<RawNode> {
         if (!keepBars || nodes.size <= max) return nodes.take(max)
@@ -125,13 +127,20 @@ object ScreenNormalizer {
         val search = late.filter(::isSearchOrField).take(MAX_SEARCH_PARTS / 2).flatMap { listOfNotNull(boxOf(it), it) }
         val inBars = late.filter { isBarButton(it, boxOf(it)) }
             .flatMap { listOfNotNull(boxOf(it), it) }.distinct().take(MAX_BAR_BUTTONS)
-        val keep = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RawNode, Boolean>())
-        keep.addAll(search)
-        keep.addAll(inBars)
-        val first = nodes.take(max - keep.size)
-        first.forEach(keep::remove)
-        return first + nodes.filter { it in keep }
+        val outside = if (nodes.none { it.inList }) {
+            emptyList() // no list was found on this page: nothing says what floats over it
+        } else {
+            nodes.filter { !it.inList && isNamedButton(it, boxOf(it)) }.flatMap { listOfNotNull(boxOf(it), it) }
+        }
+        val keep = identitySet(search + inBars + outside)
+        val (kept, others) = nodes.partition { it in keep }
+        val (listed, around) = others.partition { it.inList }
+        val leaving = identitySet((listed.asReversed() + around.asReversed() + kept.asReversed()).take(nodes.size - max))
+        return nodes.filterNot { it in leaving }
     }
+
+    private fun identitySet(nodes: List<RawNode>): Set<RawNode> =
+        java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RawNode, Boolean>()).apply { addAll(nodes) }
 
     /** A place to type, or the box that opens a search. A long page above it must not push it out. */
     private fun isSearchOrField(n: RawNode): Boolean =
@@ -150,9 +159,12 @@ object ScreenNormalizer {
         }
     }
 
+    private fun isNamedButton(n: RawNode, box: RawNode?): Boolean =
+        (n.clickable || box?.clickable == true) && !(n.text ?: n.desc).isNullOrBlank()
+
     /** The name of a bar's button is often a text of its own, inside a [box] without a name. */
     private fun isBarButton(n: RawNode, box: RawNode?): Boolean =
-        (n.clickable || box?.clickable == true) && !(n.text ?: n.desc).isNullOrBlank() && n.boundsNorm.size == 4 &&
+        isNamedButton(n, box) && n.boundsNorm.size == 4 &&
             (n.boundsNorm[3] < TOP_BAR || n.boundsNorm[1] > BOTTOM_BAR)
 
     /**
@@ -347,6 +359,7 @@ object ScreenNormalizer {
                     scrollable = node.scrollable,
                     clickableAncestorId = node.clickableAncestorId,
                     checked = node.checked,
+                    inList = node.inList,
                 )
             }
 

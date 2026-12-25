@@ -2,6 +2,7 @@ package ai.saarthi.screen
 
 import ai.saarthi.screen.ScreenNormalizer.RawNode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,6 +57,22 @@ class CrowdedPageTest {
         val tab = sent.elements.first { it.text == "Activity" }
         assertTrue(sent.elements.first { it.id == tab.clickableAncestorId }.clickable)
         assertEquals(60, sent.elements.size)
+    }
+
+    /** Gmail's inbox: "Compose" floats over the list and begins above the bottom bar. */
+    @Test
+    fun aFloatingButtonOutsideTheListIsKept() {
+        val mails = (0 until 70).map { node("Mail $it", clickable = true).copy(inList = true) }
+        val sent = send(mails + node("Compose", clickable = true, role = "button", y = 0.849))
+        assertEquals(60, sent.elements.size)
+        assertFalse(sent.elements.first { it.text == "Compose" }.inList)
+        assertEquals("the end of the list goes first", "Mail 58", sent.elements.last { it.inList }.text)
+    }
+
+    @Test
+    fun plainTextOutsideTheListStaysToo() {
+        val mails = (0 until 70).map { node("Mail $it", clickable = true).copy(inList = true) }
+        assertNotNull(send(mails + node("Inbox full", y = 0.5)).elements.firstOrNull { it.text == "Inbox full" })
     }
 
     @Test
