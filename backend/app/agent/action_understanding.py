@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.agent.action_lookups import match_dial
 from app.agent.action_messaging import parse_message_goal
+from app.agent.action_settings import match_setting
 from app.agent.intent_fidelity import extract_direction
 from app.agent.prompts.sanitization import UNTRUSTED_DATA_RULE, sanitize_untrusted_text
 from app.agent.spoken_language import language_label
@@ -118,6 +119,23 @@ def _digits(text: str) -> str:
     return re.sub(r"\D", "", text)
 
 
+_PLAIN_SWITCH = re.compile(r"(?:please )?(?:turn|switch) (?:on|off) (?P<name>.+)")
+_MIN_WORD = 3
+
+
+def _names_another_setting(spoken: str, command: str) -> bool:
+    """"Turn on eye comfort shield" already names its setting: it is not a wish for dark mode."""
+    plain = _PLAIN_SWITCH.fullmatch(_plain(spoken))
+    goal = match_setting(command)
+    if plain is None or goal is None:
+        return False
+    said = plain.group("name")
+    joined = said.replace(" ", "")
+    words = {w for phrase in goal.topic.phrases for w in _plain(phrase).split()
+             if len(w) >= _MIN_WORD and w not in ("mode", "not")}
+    return not any(word in said.split() or word in joined for word in words)
+
+
 def unfaithful(spoken: str, command: str) -> str | None:
     """Why [command] may not stand in for what the user said, or None when it may."""
     if _PLACEHOLDER.search(command):
@@ -125,6 +143,10 @@ def unfaithful(spoken: str, command: str) -> str | None:
     asked, got = extract_direction(spoken), extract_direction(command)
     if asked in _OPPOSITE and got == _OPPOSITE[asked]:
         return "direction_flipped"
+    if asked in _OPPOSITE and got not in _OPPOSITE and match_setting(command) is not None:
+        return "direction_lost"  # opening the page would be called done
+    if _names_another_setting(spoken, command):
+        return "other_setting"
     message = parse_message_goal(command)
     if message is not None:
         said = _plain(spoken)
