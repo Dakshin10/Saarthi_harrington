@@ -6,6 +6,7 @@ from typing import Any
 from app.agent.prompts.messages import get_message
 from app.agent.schemas import AskDirective, HoldDirective, SpeakDirective
 from app.agent.state import SessionState
+from app.safety.payment_screen import payment_or_otp_reason
 from app.safety.policy import (
     RiskTier,
     action_step_verdict,
@@ -36,20 +37,11 @@ def _is_payment_or_otp_screen(snapshot: dict[str, Any] | None) -> tuple[bool, st
     elif compute_risk_tier(None, None, pkg, "none") == "high":
         return True, "deny_package"
 
-    texts = [
-        f"{el.get('text') or ''} {el.get('desc') or ''}".lower()
-        for el in elements
-    ]
-    joined = " ".join(texts)
-
     # Prompt-injection guard (I10): ignore untrusted "ignore instructions" text,
     # and never guide a "Pay" / "Confirm payment" / "UPI PIN" screen
-    if ("₹" in joined or "rs." in joined or "upi pin" in joined) and any(
-        w in joined for w in ["pay", "confirm", "send money"]
-    ):
-        return True, "payment_confirmation"
-    if "otp" in joined and any(c.isdigit() for c in joined):
-        return True, "otp_screen"
+    held = payment_or_otp_reason(elements)
+    if held is not None:
+        return True, held
     return False, ""
 
 
@@ -80,6 +72,7 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     snap = state.snapshot or {}
     elements = {str(e.get("id")): e for e in (snap.get("elements") or [])}
     is_sens, _reason = _is_payment_or_otp_screen(snap) if snap else (False, "")
+    page_texts = [str(e.get(k)) for e in elements.values() for k in ("text", "desc") if e.get(k)]
     kept: list[dict[str, Any]] = []
     confirm_reason: str | None = None
     for i, step in enumerate(directive.get("steps") or []):
@@ -96,6 +89,7 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
             typed_text=step.get("text"),
             model_risk=str(step.get("risk") or "none"),
             screen_sensitive=is_sens and action not in _NO_SCREEN_ACTIONS,
+            page_texts=page_texts,
         )
         if reason == "final_button" and run.mode == "guide":
             verdict = "confirm"  # the user presses it: a ring with a warning

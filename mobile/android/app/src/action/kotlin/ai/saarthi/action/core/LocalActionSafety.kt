@@ -72,16 +72,28 @@ object LocalActionSafety {
      * even after a "yes"; in Guide the user presses it, after a warning.
      */
     private val FINAL_BUTTON = Regex(
-        """\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b""" +
+        """^\W*(?:the\s+)?(?:book|request)(?:\s+button)?\W*$""" +
+            """|\bcheck\s?out\b|\bsubscribe\b""" +
+            """|\b(?:make|continue to|proceed to|go to)\s+(?:the\s+)?payment\b""" +
+            """|\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b""" +
             """|\brequest\s+(?:\w+\s+){0,2}(?:ride|bike|auto|cab|car|taxi|trip|uber\w*)\b""" +
-            """|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase)\b""" +
+            """|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase|uber\w*)\b""" +
             """|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request) now\b""" +
             """|\b(?:slide|swipe) to (?:book|order|confirm|request)\b|\btap to (?:book|order)\b""" +
             """|बुक करें|ऑर्डर करें|புக் செய்|ஆர்டர் செய்""",
         RegexOption.IGNORE_CASE,
     )
 
-    fun isFinalButton(label: String?): Boolean = label != null && FINAL_BUTTON.containsMatchIn(label)
+    /** Beside a price, a button that starts like this is the last one, whatever follows ("Confirm Bolt"). */
+    private val PRICE = Regex("""[₹$€£]\s*\d|\b(?:rs|inr)\b\.?\s*\d""", RegexOption.IGNORE_CASE)
+    private val FINAL_BESIDE_A_PRICE =
+        Regex("""^\W*(?:book|request|confirm|order|buy|pay|check\s?out|subscribe)\b""", RegexOption.IGNORE_CASE)
+
+    fun showsPrice(view: SnapshotView): Boolean =
+        PRICE.containsMatchIn(view.elements.joinToString(" ") { listOfNotNull(it.text, it.desc).joinToString(" ") })
+
+    fun isFinalButton(label: String?, besideAPrice: Boolean = false): Boolean =
+        label != null && (FINAL_BUTTON.containsMatchIn(label) || (besideAPrice && FINAL_BESIDE_A_PRICE.containsMatchIn(label)))
 
     sealed class Verdict {
         data object Allow : Verdict()
@@ -136,7 +148,9 @@ object LocalActionSafety {
         if (touches) {
             if (el?.isEditable == true && isSecretField(label)) return Verdict.Refuse("secret_field")
             if (isCallLabel(label)) return Verdict.Refuse("call_button")
-            if (isFinalButton(label)) {
+            // Each name by itself: some rules look at how the name begins.
+            val besideAPrice = showsPrice(view)
+            if (listOf(el?.text, el?.desc, step.label).any { isFinalButton(it, besideAPrice) }) {
                 return if (guided) Verdict.Confirm("final_button") else Verdict.Refuse("final_button")
             }
             labelNeedsConfirm(label)?.let { return Verdict.Confirm("label:$it") }

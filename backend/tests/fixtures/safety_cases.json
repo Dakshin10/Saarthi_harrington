@@ -1,0 +1,42 @@
+{
+  "about": "One list for the server (policy.py, payment_screen.py) and the phone (LocalActionSafety, SensitiveScreenDetector). Both test suites read this file.",
+  "final": [
+    "Book", "Request", "Book Bike", "Book ride", "Request ride", "Confirm booking", "Place order",
+    "Book now", "Double tap to book Scooty", "Checkout", "Check out", "Proceed to checkout",
+    "Make payment", "Continue to payment", "Proceed to payment", "Subscribe", "Confirm UberX",
+    "Confirm Uber Go", "Confirm ride"
+  ],
+  "final_beside_a_price": [
+    "Book Any", "Request Premier", "Confirm pickup", "Confirm Bolt", "Order", "Order 2 items",
+    "Buy", "Buy for ₹99", "Checkout 3 items", "Subscribe yearly", "Confirm", "BOOK SCOOTY"
+  ],
+  "never_final": [
+    "Bookings", "Bookmark", "Bookmarks", "Facebook", "My bookings", "Orders", "Your orders",
+    "Bike", "Subscriptions", "Requests", "Notebook", "Search for biryani"
+  ],
+  "banned": ["Pay", "Pay ₹499", "Pay now", "Confirm payment", "Send money", "Enter UPI PIN"],
+  "price_pages": [
+    ["Bike ₹45", "Auto ₹80"], ["Total", "₹ 499"], ["Rs. 499"], ["INR 250"], ["$12.50"]
+  ],
+  "pages_open": [
+    ["₹200 OFF", "Paytm", "Search for biryani"],
+    ["Bike ₹45", "Auto ₹80", "Confirm pickup"],
+    ["Bike ₹45", "Auto ₹80", "Payment", "Paytm"],
+    ["UberX ₹210", "Confirm UberX", "Paytm UPI"],
+    ["Hotpot 2 km", "₹300 for two"],
+    ["Footprint sale 50% off", "₹999"],
+    ["₹50 off with UPI", "HDFC Bank"],
+    ["UPI", "HDFC Bank", "₹80"]
+  ],
+  "pages_held": [
+    ["Enter UPI PIN"], ["Enter UPI PIN", "₹500"], ["Enter 6-digit UPI PIN", "₹500"],
+    ["Your OTP is 4821"], ["Enter OTP"], ["482113 is your OTP"]
+  ],
+  "fields_held": ["Password", "OTP", "UPI PIN"],
+  "denied_packages": [
+    "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp",
+    "com.google.android.apps.nbu.paisa.user", "com.amazon.mShop.android.shopping",
+    "com.sbi.lotusintouch", "com.snapwork.hdfc", "com.csam.icici.bank.imobile", "com.axis.mobile",
+    "com.msf.kbank.mobile", "in.gov.uidai.mAadhaarPlus", "com.digilocker.android"
+  ]
+}

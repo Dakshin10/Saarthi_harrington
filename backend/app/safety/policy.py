@@ -225,13 +225,29 @@ _ACTION_CONFIRM_LABELS = frozenset([
 # The button that books or orders (mirrored in the phone's LocalActionSafety). Action never presses
 # it, not even after a "yes"; in Guide the user presses it, after a warning.
 FINAL_BUTTON = re.compile(
-    r"\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b"
+    r"^\W*(?:the\s+)?(?:book|request)(?:\s+button)?\W*$"
+    r"|\bcheck\s?out\b|\bsubscribe\b"
+    r"|\b(?:make|continue to|proceed to|go to)\s+(?:the\s+)?payment\b"
+    r"|\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b"
     r"|\brequest\s+(?:\w+\s+){0,2}(?:ride|bike|auto|cab|car|taxi|trip|uber\w*)\b"
-    r"|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase)\b"
+    r"|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase|uber\w*)\b"
     r"|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request) now\b"
     r"|\b(?:slide|swipe) to (?:book|order|confirm|request)\b|\btap to (?:book|order)\b"
     r"|बुक करें|ऑर्डर करें|புக் செய்|ஆர்டர் செய்",
     re.IGNORECASE)
+
+# Beside a price, a button that starts like this is the last one, whatever follows ("Confirm Bolt").
+_PRICE = re.compile(r"[₹$€£]\s*\d|\b(?:rs|inr)\b\.?\s*\d", re.IGNORECASE)
+_FINAL_BESIDE_A_PRICE = re.compile(
+    r"^\W*(?:book|request|confirm|order|buy|pay|check\s?out|subscribe)\b", re.IGNORECASE)
+
+
+def is_final_button(label: str, page_texts: Sequence[str] = ()) -> bool:
+    if FINAL_BUTTON.search(label):
+        return True
+    return (_FINAL_BESIDE_A_PRICE.search(label) is not None
+            and _PRICE.search(" ".join(page_texts)) is not None)
+
 
 # Field labels where Saarthi never types or taps.
 _ACTION_SECRET_FIELD_TERMS = frozenset([
@@ -263,8 +279,12 @@ def action_step_verdict(
     typed_text: str | None = None,
     model_risk: str = "none",
     screen_sensitive: bool = False,
+    page_texts: Sequence[str] = (),
 ) -> tuple[ActionVerdict, str]:
-    """Verdict for one action-mode step on the screen it was planned on. Fails closed."""
+    """Verdict for one action-mode step on the screen it was planned on. Fails closed.
+
+    [page_texts] is every text on that screen: beside a price more buttons are final.
+    """
     if screen_sensitive:
         return "refuse", "sensitive_screen"
     acts_on_screen = action in ("tap", "long_press", "type_text", "vision_tap", "scroll_up",
@@ -291,7 +311,7 @@ def action_step_verdict(
             return "refuse", "secret_field"
         if _any_term(text, _ACTION_CALL_LABELS):
             return "refuse", "call_button"
-        if FINAL_BUTTON.search(text):
+        if is_final_button(text, page_texts):
             return "refuse", "final_button"
         if _any_term(text, _SECURITY_SETTINGS_TERMS):
             return "confirm", "security_setting"
