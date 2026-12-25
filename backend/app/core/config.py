@@ -215,7 +215,9 @@ class Settings(BaseSettings):
     gemini_retry_max_wait_seconds: float = 2.0
     # The other Gemini model, tried when the main one keeps failing or is slow. Empty = no switch.
     gemini_fallback_model: str = ""
-    # Share of the time limit the main model may use before the switch.
+    # The other model starts as well when the main one is silent for this long.
+    gemini_backup_after_seconds: float = 3.0
+    # Never wait longer than this share of the time limit before that.
     gemini_main_model_share: float = 0.55
     # After one timeout of the main model, the other one goes first for this long.
     gemini_main_rest_seconds: float = 300.0

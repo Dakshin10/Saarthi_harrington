@@ -67,6 +67,47 @@ async def test_slow_main_model_leaves_time_for_the_other() -> None:
     assert time.monotonic() - started < 2.5
 
 
+async def test_the_backup_starts_while_the_main_model_is_still_thinking() -> None:
+    call = Script(main=[10.0], other=[0.1])
+    started = time.monotonic()
+    settings = _settings(gemini_backup_after_seconds=0.3)
+    assert await call_gemini(call, settings, limit_seconds=12) == ("answer", OTHER)
+    assert time.monotonic() - started < 1.0
+    assert call.seen == [MAIN, OTHER]
+
+
+async def test_the_main_answer_still_wins_when_it_comes_first() -> None:
+    call = Script(main=[0.5], other=[5.0])
+    settings = _settings(gemini_backup_after_seconds=0.2)
+    assert await call_gemini(call, settings, limit_seconds=12) == ("answer", MAIN)
+
+
+async def test_a_failing_backup_does_not_lose_the_main_answer() -> None:
+    call = Script(main=[0.6], other=[429])
+    settings = _settings(gemini_backup_after_seconds=0.2)
+    assert await call_gemini(call, settings, limit_seconds=12) == ("answer", MAIN)
+
+
+async def test_the_slower_call_is_cancelled() -> None:
+    cancelled: list[str] = []
+
+    async def call(model: str) -> str:
+        try:
+            await asyncio.sleep(5.0 if model == MAIN else 0.0)
+        except asyncio.CancelledError:
+            cancelled.append(model)
+            raise
+        return "answer"
+
+    settings = _settings(gemini_backup_after_seconds=0.1)
+    assert await call_gemini(call, settings, limit_seconds=12) == ("answer", OTHER)
+    assert cancelled == [MAIN]
+
+
+def test_the_backup_starts_after_three_seconds_by_default() -> None:
+    assert Settings.model_fields["gemini_backup_after_seconds"].default == 3.0
+
+
 async def test_total_time_never_passes_the_limit() -> None:
     call = Script(main=[60.0], other=[60.0])
     started = time.monotonic()
