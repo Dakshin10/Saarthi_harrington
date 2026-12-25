@@ -91,7 +91,7 @@ class ActionOverlay(
 
     private fun render(line: String?) {
         // Windows lie in the order they are added: the veil first, below everything else.
-        if (!guided) showVeil(if (steps.worthListing) VEIL_RUN else 0f)
+        if (guided) addRing() else showVeil(if (steps.worthListing) VEIL_RUN else 0f)
         val view = dock ?: RunDockView(kit, language).also(::addDock)
         if (stop == null) addStop()
         view.showRun(steps, line)
@@ -189,7 +189,7 @@ class ActionOverlay(
     fun showHelp(label: String, talk: String, onHelp: () -> Unit, onTalk: () -> Unit) {
         if (help != null) return
         val view = GuideHelpBar(kit, label, talk, onHelp, onTalk)
-        if (ring == null) placeDock(onTop = true)
+        if (ring?.marking != true) placeDock(onTop = true)
         if (runCatching { wm.addView(view, helpParams()) }.isFailure) return
         help = view
     }
@@ -280,17 +280,21 @@ class ActionOverlay(
     }
 
     /** Marks the control the user should tap; [boundsNorm] is left, top, right, bottom from 0 to 1. */
-    fun showRing(boundsNorm: List<Float>, warning: Boolean) {
-        val view = ring ?: GuideRingView(service).also {
-            if (runCatching { wm.addView(it, coverParams()) }.isFailure) return
-            ring = it
-        }
-        view.mark(boundsNorm, if (warning) kit.palette.danger else kit.palette.accent)
+    fun showRing(boundsNorm: List<Float>, warning: Boolean, dim: Boolean = true) {
+        addRing()?.mark(boundsNorm, if (warning) kit.palette.danger else kit.palette.accent, dim)
+    }
+
+    /** Added below Saarthi's own windows, and unseen until it marks something: it never dims them. */
+    private fun addRing(): GuideRingView? {
+        ring?.let { return it }
+        val view = GuideRingView(service)
+        if (runCatching { wm.addView(view, coverParams()) }.isFailure) return null
+        ring = view
+        return view
     }
 
     fun hideRing() {
-        ring?.let(::remove)
-        ring = null
+        ring?.clear()
     }
 
     /** The last word of the run, as a pill that goes away by itself. */

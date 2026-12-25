@@ -20,6 +20,7 @@ import ai.saarthi.action.core.Outcome
 import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.Scheduler
 import ai.saarthi.action.core.ScreenSource
+import ai.saarthi.action.core.StepAction
 import ai.saarthi.action.core.SnapshotFreshness
 import ai.saarthi.action.core.SnapshotView
 import ai.saarthi.action.core.TorchControl
@@ -268,7 +269,9 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
 
     private inner class Pointer : GuidePointer {
         override fun ring(aim: Aim) {
-            aim.element?.let { overlay?.showRing(it.boundsNorm, aim.warning) }
+            // Typing needs the keyboard, which lies outside the ring: the page stays bright then.
+            val dim = aim.action != StepAction.TYPE_TEXT
+            aim.element?.let { overlay?.showRing(it.boundsNorm, aim.warning, dim) }
         }
 
         override fun clear() {
