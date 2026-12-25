@@ -201,7 +201,11 @@ def short_title(title: str) -> str:
     return first[:_MAX_LABEL + 1].rsplit(" ", 1)[0].rstrip(" ,:-")
 
 
-_HINT = re.compile(r"try\s*['\"‘“]|search (?:for|in|here|by|restaurants?|products?|dishes)\b")
+# "Double tap to open search page" is said by screen readers: the user reads "Search" there.
+_READER_WORDS = re.compile(r"^(?:double[- ]?tap|click) to (?=\w)", re.IGNORECASE)
+# "Scooty ride. Estimated fare ₹97 in 3 mins": the first sentence is the name.
+_MORE_SENTENCES = re.compile(r"(?<=\w{4})\.\s+\S.*$", re.DOTALL)
+_HINT = re.compile(r"(?:type to |open )search\b|search\s*['\"‘“]|try\s*['\"‘“]|search (?:for|in|here|by|restaurants?|products?|dishes)\b")
 # NEEDS NATIVE REVIEW: every one except English.
 _SEARCH_BOX = {
     "en": "the search box", "ta": "தேடல் பெட்டி", "ta_mixed": "search box",
@@ -224,7 +228,9 @@ def shown_name(step: dict[str, Any], snap: ScreenSnapshot | None) -> str:
               and element_id in (e.id, e.clickable_ancestor_id)]
     inside.sort(key=lambda e: e.id != element_id)
     texts = [_text(e) for e in inside]
-    return short_title(named if named in texts or not texts else texts[0])
+    name = _READER_WORDS.sub("", named if named in texts or not texts else texts[0])
+    name = _MORE_SENTENCES.sub("", name)
+    return short_title(name[:1].upper() + name[1:])
 
 
 def _is_search_hint(name: str, step: dict[str, Any], snap: ScreenSnapshot | None) -> bool:
@@ -258,7 +264,7 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
         return say("tap_marked", language)
     if action == "tap" and _is_search_hint(name, step, snap):
         return say("tap", language, x=_SEARCH_BOX.get(language, _SEARCH_BOX["en"]))
-    return say("hold" if action == "long_press" else "tap", language, x=name)
+    return say("hold" if action == "long_press" else "tap", language, x=name.rstrip("?!. "))
 
 
 def guide_warning(step: dict[str, Any], snap: ScreenSnapshot | None, language: str) -> str:
