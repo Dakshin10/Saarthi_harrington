@@ -38,6 +38,7 @@ _PATTERNS = (
     _POLITE + r"(?:open|go to|start) (?:the )?(?:{app})(?: app)?(?: and| then|,)* " + _FIND
     + r" (?P<q>.+)",
     _POLITE + _FIND + r" (?P<q>.+?) (?:on|in|using|with) (?:the )?(?:{app})(?: app)?",
+    _POLITE + r"(?:search|look on|look in) (?:the )?(?:{app})(?: app)? for (?P<q>.+)",
     r"(?:{app})\s?(?:पर|में|par|mein|ில்|இல்|ல்|la)? (?P<q>.+?) "
     r"(?:खोजो|खोजें|ढूंढो|ढूँढो|सर्च करो|search karo|khojo|தேடு|தேடுங்கள்|தேடுங்க|search pannu"
     r"|search pannunga)",

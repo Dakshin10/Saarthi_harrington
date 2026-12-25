@@ -5,11 +5,12 @@ from datetime import date
 from typing import Any
 
 from app.agent.action_apps import only_opens
-from app.agent.action_brightness import match_brightness
+from app.agent.action_brightness import match_brightness, match_ring_volume
 from app.agent.action_calculator import match_sum
 from app.agent.action_calling import parse_call_goal
 from app.agent.action_intents import match_intent
 from app.agent.action_messaging import parse_message_goal
+from app.agent.action_notes import match_note
 from app.agent.action_settings import match_setting
 from app.agent.action_text_size import match_text_size
 
@@ -53,6 +54,7 @@ def rung_knows(goal: str, today: date, language: str) -> bool:
     return (match_intent(goal, today, language) is not None
             or recipe_plan_for(goal) is not None or match_setting(goal) is not None
             or match_text_size(goal) is not None or match_brightness(goal) is not None
+            or match_ring_volume(goal) is not None or match_note(goal) is not None
             or only_opens(goal) is not None
             or match_sum(goal) is not None or parse_message_goal(goal) is not None
             or parse_call_goal(goal) is not None)

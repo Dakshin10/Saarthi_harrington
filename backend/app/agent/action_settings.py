@@ -20,6 +20,7 @@ from app.agent.schemas import Element, ScreenSnapshot
 SETTINGS_PACKAGE = "com.android.settings"
 _NUKTA = "\u093c"
 _SWITCH_WAITS = 2
+_ROW_SCROLLS = 2
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,15 @@ class SettingTopic:
     page_labels: tuple[str, ...] = ()
     # Two choices instead of a switch (Samsung's Light / Dark): the one to press for on and off.
     choices: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+    # For a setting that has no page of its own to open: the row to press on the way there...
+    rows: tuple[str, ...] = ()
+    # ...the name on the switch's own row, on a page with many switches...
+    switch_row: tuple[str, ...] = ()
+    # ...or the text that shows the asked page is open.
+    proof: tuple[str, ...] = ()
+    # Behind the row the user chooses (a ringtone): the model goes on from there.
+    chooses: bool = False
+    more_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -88,6 +98,29 @@ _TOPICS: tuple[SettingTopic, ...] = (
                  ("storage space", "storage", "ஸ்டோரேஜ்", "स्टोरेज")),
     SettingTopic("Battery", "android.intent.action.POWER_USAGE_SUMMARY",
                  ("battery", "பேட்டரி", "बैटरी")),
+    # Samsung guards the page itself with a permission: the switch is reached on the Display page.
+    SettingTopic(
+        "Eye comfort shield", "android.settings.DISPLAY_SETTINGS",
+        ("eye comfort shield", "eye comfort", "blue light filter", "night light"),
+        switch_row=("eye comfort shield", "night light"),
+    ),
+    SettingTopic(
+        "Keyboard sound", "android.settings.SOUND_SETTINGS",
+        ("keyboard sound", "keyboard sounds", "keyboard click sound", "typing sound"),
+        rows=("system sound",),
+        switch_row=("samsung keyboard", "keyboard sound", "keyboard sounds"),
+    ),
+    SettingTopic(
+        "Ringtone", "android.settings.SOUND_SETTINGS", ("ringtone", "ring tone"),
+        rows=("ringtone", "phone ringtone"), chooses=True,
+        more_words=("change", "choose", "pick", "set", "new", "different", "want", "i"),
+    ),
+    SettingTopic(
+        "Android version", "android.settings.DEVICE_INFO_SETTINGS",
+        ("android version", "version of android"),
+        rows=("software information",), proof=("android version",),
+        more_words=("which", "do", "i", "have", "running", "does", "has", "got"),
+    ),
 )
 
 _ON = ("turn on", "switch on", "put on", "enable", "start", "on", "ஆன்", "இயக்கு", "चालू", "ऑन",
@@ -160,12 +193,13 @@ def match_setting(goal: str) -> SettingGoal | None:
         rest = _cut(text, topic.phrases)
         if rest is None:
             continue
-        if topic.page_labels:
+        if topic.page_labels or topic.switch_row:
             direction, left = _cut_direction(rest)
             if direction is not None:
                 return SettingGoal(topic, direction) if _only(left, _FILLER) else None
             # "Is the Bluetooth on?" is a question: looking is fine, pressing is not.
-        return SettingGoal(topic, None) if _only(rest, _SHOW_FILLER) else None
+        allowed = _SHOW_FILLER | frozenset(topic.more_words)
+        return SettingGoal(topic, None) if _only(rest, allowed) else None
     return None
 
 
@@ -270,6 +304,68 @@ def _between_apps(snap: ScreenSnapshot) -> bool:
     return snap.package == "android" or "launcher" in snap.package
 
 
+def _row_switch(names: tuple[str, ...], snap: ScreenSnapshot) -> tuple[Element, str] | None:
+    """The switch on the row with one of these names, and the name as the screen shows it."""
+    for label in snap.elements:
+        if not label.visible or not set(_texts(label)) & set(names):
+            continue
+        middle = (label.bounds_norm[1] + label.bounds_norm[3]) / 2
+        for el in snap.elements:
+            if (el.visible and el.role.value == "switch" and el.checked is not None
+                    and el.bounds_norm[1] <= middle <= el.bounds_norm[3]):
+                return el, (label.text or label.desc or "").strip()
+    return None
+
+
+def _row(names: tuple[str, ...], snap: ScreenSnapshot) -> WireStep | None:
+    """The press on a row with one of these names; a page title with the same name is no row."""
+    for label in snap.elements:
+        if label.visible and set(_texts(label)) & set(names):
+            target = _pressable(label, snap)
+            if target.clickable:
+                return WireStep(action="tap", element_id=target.id,
+                                label=(label.text or label.desc or "").strip())
+    return None
+
+
+def _row_next(
+    goal: SettingGoal, snap: ScreenSnapshot, executed: list[dict[str, Any]]
+) -> SettingMove | None:
+    """The next move for a setting that is a row on a larger page (see SettingTopic.rows)."""
+    topic = goal.topic
+    done = [past for past in executed if past.get("action") != "wait"]
+    waits = 0
+    for past in reversed(executed):
+        if past.get("action") != "wait":
+            break
+        waits += 1
+    wait = SettingMove("step", WireStep(action="wait"))
+    pressed = str(done[-1].get("label")) if done and done[-1].get("action") == "tap" else None
+    if topic.chooses and pressed is not None:
+        return None  # Samsung's list of ringtones is an app of its own
+    if snap.package != SETTINGS_PACKAGE:
+        return wait if waits < _SWITCH_WAITS else None
+    found = _row_switch(topic.switch_row, snap)
+    if found is not None:
+        switch, name = found
+        if goal.direction is None or switch.checked == (goal.direction == "on"):
+            return SettingMove("done")
+        if pressed == name:
+            return wait if waits < _SWITCH_WAITS else SettingMove("unsure")
+        return SettingMove("step", WireStep(action="tap", element_id=switch.id, label=name))
+    if any(e.visible and set(_texts(e)) & set(topic.proof) for e in snap.elements):
+        return SettingMove("done")
+    row = _row(topic.rows, snap)
+    if row is not None and pressed != row.label:
+        return SettingMove("step", row)
+    if waits < 1:
+        return wait
+    scrolls = sum(past.get("action") == "scroll_down" for past in done)
+    if scrolls < _ROW_SCROLLS and row is None:
+        return SettingMove("step", WireStep(action="scroll_down"))
+    return None
+
+
 def setting_next(
     goal: SettingGoal, snap: ScreenSnapshot, executed: list[dict[str, Any]]
 ) -> SettingMove | None:
@@ -278,6 +374,8 @@ def setting_next(
     The switch is pressed at most once. While the phone is still switching (Bluetooth takes a
     second) the old position shows, and pressing again would undo what was just done.
     """
+    if goal.topic.rows or goal.topic.switch_row:
+        return _row_next(goal, snap, executed)
     waits = 0
     for past in reversed(executed):
         if past.get("action") != "wait":

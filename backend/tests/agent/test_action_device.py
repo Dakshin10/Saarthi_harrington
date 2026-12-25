@@ -81,9 +81,8 @@ async def test_a_torch_that_did_not_change_is_not_called_done(silent_model: list
 
 
 async def test_guide_never_switches_the_torch_itself(monkeypatch: pytest.MonkeyPatch) -> None:
-    scripted(monkeypatch, {"action": "wait"}, {"action": "wait"})
     state = await start(new_state(), "turn on the torch", LAUNCHER_PAGE, mode="guide")
-    assert all(s["action"] != "open_intent" for s in steps(state))
+    assert [s["intent"]["kind"] for s in steps(state)] == ["WAIT_TORCH"]
 
 
 @pytest.mark.parametrize(("goal", "way"), [

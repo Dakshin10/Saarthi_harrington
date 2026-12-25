@@ -246,6 +246,8 @@ class ActionRun(BaseModel):
     seen_signature: str | None = None
     # Steps in a row the phone could not even show; a wrong tap by the user is not one.
     unshown_steps: int = 0
+    # "scroll_up" or "scroll_down", when the phone said that this page cannot scroll that way.
+    dead_scroll: str | None = None
     pending_command_id: str | None = None
     pending_snapshot_id: str | None = None
     pending_steps: list[dict[str, Any]] = Field(default_factory=list)
@@ -265,6 +267,7 @@ class ActionRun(BaseModel):
     # Likewise the settings rung, once the page it opened is not one it knows.
     setting_off: bool = False
     sum_off: bool = False
+    notes_off: bool = False
     # Switches the model pressed, by name, so that none is pressed twice.
     pending_switch: str | None = None
     pressed_switches: list[str] = Field(default_factory=list)

@@ -200,27 +200,27 @@ async def test_done_needs_proof_on_the_screen(monkeypatch: pytest.MonkeyPatch) -
 async def test_the_model_cannot_call_a_switch_done_that_shows_the_opposite(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    off = screen("nfc", "com.android.settings", el("e0", "Eye comfort shield",
+    off = screen("nfc", "com.android.settings", el("e0", "Lift to wake",
                  role=ElementRole.switch, checked=False))
     scripted(monkeypatch, {"action": "done", "element_id": "e0"},
              {"action": "tap", "element_id": "e0"})
-    assert directive(await guide("turn on eye comfort shield", off))["type"] == "ACT_STEP"
+    assert directive(await guide("turn on lift to wake", off))["type"] == "ACT_STEP"
 
 
 async def test_a_label_does_not_prove_that_its_switch_is_on(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    label = el("e0", "Eye comfort shield", role=ElementRole.text, clickable=False)
+    label = el("e0", "Lift to wake", role=ElementRole.text, clickable=False)
     answers = [{"action": "done", "element_id": "e0"}] * 2
     for switch in ([], [el("e1", "", role=ElementRole.switch, checked=False)]):
         scripted(monkeypatch, *answers)
-        d = directive(await guide("turn on eye comfort shield",
+        d = directive(await guide("turn on lift to wake",
                                   screen("p", "com.android.settings", label, *switch)))
         assert (d["outcome"], d["reason_code"]) == ("failed", "done_not_proven")
     scripted(monkeypatch, *answers)
     lit = screen("p", "com.android.settings", label, el("e1", "", role=ElementRole.switch,
                                                       checked=True))
-    assert directive(await guide("turn on eye comfort shield", lit))["outcome"] == "done"
+    assert directive(await guide("turn on lift to wake", lit))["outcome"] == "done"
 
 
 async def test_a_risky_text_step_still_says_what_to_type(monkeypatch: pytest.MonkeyPatch) -> None:

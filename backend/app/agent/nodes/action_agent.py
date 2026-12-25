@@ -24,7 +24,10 @@ from app.agent.action_apps import named_app_for, only_opens
 from app.agent.action_brightness import (
     brightness_next,
     match_brightness,
+    match_ring_volume,
     open_brightness_step,
+    open_ring_volume_step,
+    ring_volume_next,
 )
 from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
 from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
@@ -37,6 +40,7 @@ from app.agent.action_messaging import (
     open_picker_step,
     parse_message_goal,
 )
+from app.agent.action_notes import match_note, notes_next, open_notes_step
 from app.agent.action_prompt import SYSTEM_PREFIX, build_prompt, vision_may_help
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
@@ -62,6 +66,7 @@ from app.agent.action_wording import (
     setting_sentence,
     step_sentence,
 )
+from app.agent.guide_checks import is_only_unnamed_button, person_not_listed, results_shown
 from app.agent.guide_wording import guide_sentence
 from app.agent.guide_wording import say as guide_say
 from app.agent.intent_fidelity import extract_direction
@@ -366,7 +371,7 @@ def _resolve_target(
 
 
 def validate_action_decision(
-    raw: dict[str, Any] | None, snap: ScreenSnapshot, *, vision_ok: bool
+    raw: dict[str, Any] | None, snap: ScreenSnapshot, *, vision_ok: bool, guided: bool = False
 ) -> tuple[ActionDecision | None, list[WireStep], str | None]:
     """Strict validation. Returns (decision, wire steps, error). Never trusts coordinates."""
     if raw is None:
@@ -403,6 +408,9 @@ def validate_action_decision(
                     return None, _NO_LABEL.format(el_id)
                 return WireStep(action=action, element_id=anc.id, risk=risk,  # type: ignore[arg-type]
                                 label=_label(el) or _label(anc)), None
+            if guided and is_only_unnamed_button(el, snap):
+                # It may be the one that saves: the user is told to check first.
+                return WireStep(action=action, element_id=el.id, risk="medium"), None  # type: ignore[arg-type]
             if not _label(el) and el.role.value not in _UNLABELLED_OK:
                 return None, _NO_LABEL.format(el_id)
             return WireStep(action=action, element_id=el.id, risk=risk,  # type: ignore[arg-type]
@@ -523,14 +531,33 @@ def _under_floating_bar(element_id: str | None, snap: ScreenSnapshot) -> bool:
                for e in snap.elements)
 
 
+_CANNOT_SCROLL = "this page cannot scroll that way ({}): choose something else"
+
+
+def _guide_finds(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
+    """What the screen settles by itself in guide mode, before the model is asked."""
+    if results_shown(run, snap):
+        return _done(run, "done", "results_shown", run.language)
+    last = run.executed[-1]["action"] if run.executed else ""
+    who = person_not_listed(run, snap)
+    if who is None:
+        return None
+    if last != "wait":
+        return _command(run, snap, "tree", [WireStep(action="wait")])  # still searching
+    return _done(run, "ask_user", "no_person", run.language, chip_list=[],
+                 speech=messaging_sentence("no_person", run.language, who, to_self=False))
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
         return _done(run, "done", "switch_set", run.language)
     if choice_as_asked(run.goal, snap):
         return _done(run, "done", "setting_done", run.language)
+    if run.mode == "guide" and (found := _guide_finds(run, snap)) is not None:
+        return found
     settings = get_settings()
     vision_ok = vision_may_help(run, snap)
-    err: str | None = None
+    err = _CANNOT_SCROLL.format(run.dead_scroll) if run.dead_scroll else None
     unproven = False
     for attempt in range(2):
         if attempt and budget.is_low():
@@ -542,11 +569,12 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         log.info("action_model_call", ok=raw is not None,
                  ms=round((time.perf_counter() - started) * 1000.0, 1),
                  model=settings.action_step_model or "default")
-        decision, steps, err = validate_action_decision(raw, snap, vision_ok=vision_ok)
+        decision, steps, err = validate_action_decision(raw, snap, vision_ok=vision_ok,
+                                                        guided=run.mode == "guide")
         if decision is None:
             continue
-        if run.mode == "guide" and decision.action in ("slider_up", "slider_down"):
-            err = "the user moves sliders herself: choose what she should tap"
+        if run.dead_scroll and decision.action == run.dead_scroll:
+            err = _CANNOT_SCROLL.format(run.dead_scroll)
             continue
         if decision.action == "done":
             err = _not_proven(run, decision, snap) if run.mode == "guide" else None
@@ -592,6 +620,26 @@ def _start_run(state: SessionState, event: dict[str, Any]) -> ActionRun:
         vision_consent=bool(event.get("vision_consent")) and not guided,
         started_at=time.time(),
     )
+
+
+def _notes_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """"Make a note saying ..."; None hands over to the next rung."""
+    words = None if run.notes_off else match_note(run.goal)
+    if words is None:
+        return None
+    if first:
+        return _command(run, snap, "recipe", [open_notes_step()])
+    move = notes_next(words, snap, run.executed)
+    if move is None:
+        run.notes_off = True
+        log.info("action_notes_miss", step=run.step_count)
+        return None
+    if move.kind == "unsure":
+        return _done(run, "failed", "note_not_confirmed", run.language,
+                     speech=msg("unknown", run.language))
+    if move.step is None:
+        return _done(run, "done", "note_written", run.language)
+    return _command(run, snap, "recipe", [move.step])
 
 
 def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
@@ -681,9 +729,17 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
     if move.kind == "unsure" and run.mode == "guide" and goal is not None:
         # The user has not changed it, or changed it back: ask again, claim nothing.
         move = setting_next(goal, snap, []) or move
+    if move.step is not None and move.step.action == run.dead_scroll:
+        run.setting_off = True
+        return None
     if move.kind == "unsure" or move.step is None:
         return _done(run, "failed", "switch_not_confirmed", run.language,
                      speech=msg("unknown", run.language))
+    scrolled = any(s["action"] == "scroll_down" for s in run.executed)
+    on_a_long_page = goal is not None and bool(goal.topic.rows or goal.topic.switch_row)
+    if (move.step.action == "tap" and on_a_long_page and not scrolled
+            and _under_floating_bar(move.step.element_id, snap)):
+        return _command(run, snap, "recipe", [WireStep(action="scroll_down")])
     say = (setting_sentence(goal.topic.name, goal.direction, run.language)
            if goal is not None and goal.direction else None)
     return _command(run, snap, "recipe", [move.step], say)
@@ -705,19 +761,22 @@ def _open_main_settings(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         intent={"kind": "OPEN_SETTINGS", "action": MAIN_SETTINGS})])
 
 
-def _brightness_rung(run: ActionRun, snap: ScreenSnapshot, *,
-                     first: bool) -> dict[str, Any] | None:
-    """Moves the brightness slider once; None hands over to the next rung."""
-    # In guide mode Saarthi moves nothing.
-    way = None if run.setting_off or run.mode == "guide" else match_brightness(run.goal)
-    if way is None:
+def _slider_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
+    """Moves the brightness or ringtone slider once (in guide mode the user slides it herself);
+    None hands over to the next rung."""
+    screen_way = None if run.setting_off else match_brightness(run.goal)
+    ring_way = None if run.setting_off or screen_way else match_ring_volume(run.goal)
+    if screen_way is not None:
+        opening, move = open_brightness_step(), brightness_next(screen_way, snap, run.executed)
+    elif ring_way is not None:
+        opening, move = open_ring_volume_step(), ring_volume_next(ring_way, snap, run.executed)
+    else:
         return None
     if first:
-        return _command(run, snap, "recipe", [open_brightness_step()])
-    move = brightness_next(way, snap, run.executed)
-    if move is None or (move.step is None and move.kind != "done"):
+        return _command(run, snap, "recipe", [opening])
+    if move is None:
         run.setting_off = True
-        log.info("action_brightness_miss", step=run.step_count)
+        log.info("action_slider_miss", step=run.step_count)
         return None
     if move.step is None:
         return _done(run, "done", "slider_moved", run.language)
@@ -778,7 +837,9 @@ def _bounds_itself(run: ActionRun) -> bool:
     return (not run.sum_off and match_sum(run.goal) is not None) or (
         not run.setting_off and run.recipe_plan is None
         and (match_setting(run.goal) is not None or match_text_size(run.goal) is not None
-             or match_brightness(run.goal) is not None))
+             or match_brightness(run.goal) is not None
+             or match_ring_volume(run.goal) is not None)) or (
+        not run.notes_off and match_note(run.goal) is not None)
 
 
 async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
@@ -791,6 +852,13 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             if match.question:
                 return _done(run, "ask_user", "intent_needs_detail", run.language,
                              speech=match.question, chip_list=match.options)
+            if run.mode == "guide" and match.kind == "SET_TORCH":
+                # Its button is in the panel above every app. The phone only waits until the torch
+                # is as asked: WAIT_TORCH, never SET_TORCH, which would switch it.
+                run.intent_kind = match.kind
+                wait_for = {**(match.spec or {}), "kind": "WAIT_TORCH"}
+                return _command(run, snap, "intent",
+                                [WireStep(action="open_intent", intent=wait_for, label="Torch")])
             if run.mode == "guide" and (guide_open := _guide_opening(match)) is not None:
                 return _command(run, snap, "intent", [guide_open])
         if match is not None and run.mode == "action":
@@ -802,7 +870,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                                       label=_intent_label(match.kind, match.spec))])
         plan = recipe_plan_for(run.goal)
         if plan is None and (opening := _setting_rung(run, snap, first=True)
-                             or _brightness_rung(run, snap, first=True)
+                             or _slider_rung(run, snap, first=True)
+                             or _notes_rung(run, snap, first=True)
                              or _sum_rung(run, snap, first=True)) is not None:
             return opening
         if plan is None and (sending := _messaging_rung(run, snap, first=True)) is not None:
@@ -829,7 +898,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             if open_step is not None:
                 return _command(run, snap, "recipe", [open_step])
     if not first and (own := _setting_rung(run, snap, first=False)
-                      or _brightness_rung(run, snap, first=False)
+                      or _slider_rung(run, snap, first=False)
+                      or _notes_rung(run, snap, first=False)
                       or _sum_rung(run, snap, first=False)) is not None:
         return own
     if not first and (move := _messaging_rung(run, snap, first=False)) is not None:
@@ -977,6 +1047,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             "rung": str(run.pending_rung or ""),
         })
     run.step_count += executed
+    failed_step = str(run.pending_steps[0].get("action")) if run.pending_steps else None
     if run.mode == "guide":
         run.waited_seconds += max(0.0, time.time() - run.asked_at)
         waits = sum(step.get("action") == "wait" for step in run.pending_steps[:executed])
@@ -990,6 +1061,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         run.invalid_streak += 1 if _counts_as_invalid(run, event, snap) else 0
         if str(event.get("reason_code") or "") == "vision_not_grounded":
             run.vision_consent = False  # vision cannot help in this run: choose a named element
+        # Only for the page it was said about: any other answer may come from another page.
+        run.dead_scroll = failed_step if event.get("reason_code") == "cannot_scroll" else None
         wrong_tap = event.get("reason_code") == USER_TAPPED_OTHER
         run.unshown_steps = 0 if wrong_tap else run.unshown_steps + 1
         if wrong_tap and match_sum(run.goal) is not None:
@@ -1001,6 +1074,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     else:
         run.invalid_streak = 0
         run.unshown_steps = 0
+        run.dead_scroll = None
     if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed:
         # The app is open and nothing is left to press, whether or not its screen can be read.
         speech = msg("call_button", lang) if run.intent_kind == "DIAL" else None

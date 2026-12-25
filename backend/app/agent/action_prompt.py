@@ -50,6 +50,8 @@ GUIDE_RULES = (
     "- One step only: leave `then` empty.\n"
     "- Choose the element she should tap. Its text must be what she can read on the screen.\n"
     "- Choose scroll_down when the target is not on the screen yet.\n"
+    "- For a slider choose slider_up or slider_down with its row.\n"
+    "- Never say that a person, chat or item is there unless its name is in the Elements list.\n"
     "- For done, set element_id to the element on this screen that proves the goal is complete "
     "(the switch in the asked position, the saved entry, the page she asked for). Without such an "
     "element the goal is not complete.\n"

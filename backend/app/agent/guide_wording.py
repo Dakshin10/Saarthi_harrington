@@ -36,6 +36,28 @@ TEXT: dict[str, dict[str, str]] = {
         "kn": "ಇಲ್ಲಿ ಒತ್ತಿ ಬರೆಯಿರಿ: {x}", "te": "ఇక్కడ నొక్కి టైప్ చేయండి: {x}",
         "ml": "ഇവിടെ അമർത്തി ടൈപ്പ് ചെയ്യൂ: {x}",
     },
+    "slider_up": {
+        "en": "Slide {x} to the right.", "ta": "{x} பட்டையை வலது பக்கம் நகர்த்துங்கள்.",
+        "ta_mixed": "{x} slider-a right side thallunga.", "hi": "{x} को दाईं ओर सरकाएँ।",
+        "kn": "{x} ಅನ್ನು ಬಲಕ್ಕೆ ಸರಿಸಿ.", "te": "{x} ను కుడి వైపుకు జరపండి.",
+        "ml": "{x} വലത്തോട്ട് നീക്കൂ.",
+    },
+    "slider_down": {
+        "en": "Slide {x} to the left.", "ta": "{x} பட்டையை இடது பக்கம் நகர்த்துங்கள்.",
+        "ta_mixed": "{x} slider-a left side thallunga.", "hi": "{x} को बाईं ओर सरकाएँ।",
+        "kn": "{x} ಅನ್ನು ಎಡಕ್ಕೆ ಸರಿಸಿ.", "te": "{x} ను ఎడమ వైపుకు జరపండి.",
+        "ml": "{x} ഇടത്തോട്ട് നീക്കൂ.",
+    },
+    "torch": {
+        "en": "Swipe down from the top right corner of the screen. Then tap Torch.",
+        "ta": "திரையின் மேல் வலது மூலையிலிருந்து கீழே இழுங்கள். பிறகு டார்ச்சைத் தொடுங்கள்.",
+        "ta_mixed": "Screen-oda mela right corner-la irundhu keezha izhunga. "
+                    "Apram Torch-a thodunga.",
+        "hi": "स्क्रीन के ऊपर दाएँ कोने से नीचे स्वाइप करें। फिर टॉर्च पर टैप करें।",
+        "kn": "ಪರದೆಯ ಮೇಲಿನ ಬಲ ಮೂಲೆಯಿಂದ ಕೆಳಗೆ ಎಳೆಯಿರಿ. ನಂತರ ಟಾರ್ಚ್ ಒತ್ತಿ.",
+        "te": "స్క్రీన్ పై కుడి మూల నుండి కిందకు లాగండి. తర్వాత టార్చ్ నొక్కండి.",
+        "ml": "സ്ക്രീനിന്റെ മുകളിൽ വലത് മൂലയിൽ നിന്ന് താഴേക്ക് വലിക്കൂ. പിന്നെ ടോർച്ച് അമർത്തൂ.",
+    },
     "scroll_down": {
         "en": "Scroll down slowly.", "ta": "மெதுவாகக் கீழே நகர்த்துங்கள்.",
         "ta_mixed": "Medhuva keezha scroll pannunga.", "hi": "धीरे-धीरे नीचे स्क्रॉल करें।",
@@ -72,6 +94,16 @@ TEXT: dict[str, dict[str, str]] = {
         "kn": "ಮೊದಲು ಎಲ್ಲವನ್ನೂ ಪರಿಶೀಲಿಸಿ. ಸರಿಯಿದ್ದರೆ {x} ನೀವೇ ಒತ್ತಿ.",
         "te": "ముందు అన్నీ సరిచూసుకోండి. సరిగ్గా ఉంటే {x} మీరే నొక్కండి.",
         "ml": "ആദ്യം എല്ലാം പരിശോധിക്കൂ. ശരിയാണെങ്കിൽ {x} നിങ്ങൾ തന്നെ അമർത്തൂ.",
+    },
+    "warn_marked": {
+        "en": "Please check everything first. If it is right, tap the marked button yourself.",
+        "ta": "முதலில் எல்லாவற்றையும் சரிபாருங்கள். சரியாக இருந்தால் குறியிட்ட பட்டனை நீங்களே தொடுங்கள்.",
+        "ta_mixed": "Mudhalla ellaam check pannunga. Sariyaa irundha mark panna button-a neengale "
+                    "thodunga.",
+        "hi": "पहले सब कुछ जाँच लें। सही हो तो निशान वाला बटन ख़ुद दबाएँ।",
+        "kn": "ಮೊದಲು ಎಲ್ಲವನ್ನೂ ಪರಿಶೀಲಿಸಿ. ಸರಿಯಿದ್ದರೆ ಗುರುತು ಮಾಡಿದ ಬಟನ್ ನೀವೇ ಒತ್ತಿ.",
+        "te": "ముందు అన్నీ సరిచూసుకోండి. సరిగ్గా ఉంటే గుర్తు పెట్టిన బటన్ మీరే నొక్కండి.",
+        "ml": "ആദ്യം എല്ലാം പരിശോധിക്കൂ. ശരിയാണെങ്കിൽ അടയാളപ്പെടുത്തിയ ബട്ടൺ നിങ്ങൾ തന്നെ അമർത്തൂ.",
     },
     "failed": {
         "en": "I could not find the next step. Please ask me again.",
@@ -147,6 +179,10 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
         return say("type", language, x=str(step.get("text") or ""))
     if action in ("scroll_down", "scroll_up", "back", "home", "wait"):
         return say(action, language)
+    if action in ("slider_up", "slider_down"):
+        return say(action, language, x=str(step.get("label") or shown_name(step, snap)))
+    if (step.get("intent") or {}).get("kind") == "WAIT_TORCH":
+        return say("torch", language)
     if action in ("open_app", "open_intent"):
         app = _APPS.get(str(step.get("package") or ""))
         if app is not None:
@@ -162,4 +198,5 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
 
 def guide_warning(step: dict[str, Any], snap: ScreenSnapshot | None, language: str) -> str:
     """For Send, Save, Delete and the like: the user presses it herself, after checking."""
-    return say("warn", language, x=shown_name(step, snap) or "OK")
+    name = shown_name(step, snap)
+    return say("warn", language, x=name) if name else say("warn_marked", language)
