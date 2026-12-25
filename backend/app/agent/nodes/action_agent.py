@@ -378,6 +378,15 @@ def _resolve_target(
     return el, None
 
 
+def _is_unmarked_button(el: Element) -> bool:
+    """Some apps draw a button without marking it clickable (Rapido: "Where do you want to go?").
+
+    The phone presses its place on the screen, so the mark is not needed when it has a name.
+    """
+    return (el.role.value in ("button", "image_button", "edit_text")
+            and el.clickable_ancestor_id is None and bool(_label(el)))
+
+
 def validate_action_decision(
     raw: dict[str, Any] | None, snap: ScreenSnapshot, *, vision_ok: bool, guided: bool = False
 ) -> tuple[ActionDecision | None, list[WireStep], str | None]:
@@ -408,7 +417,7 @@ def validate_action_decision(
             el, err = _resolve_target(el_id, by_id)
             if el is None:
                 return None, err
-            if not el.clickable:
+            if not el.clickable and not _is_unmarked_button(el):
                 anc = by_id.get(el.clickable_ancestor_id or "")
                 if anc is None or not anc.clickable:
                     return None, f"element_id '{el_id}' is not clickable"
