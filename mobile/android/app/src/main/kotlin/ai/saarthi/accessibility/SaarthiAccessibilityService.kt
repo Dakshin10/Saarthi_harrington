@@ -3871,11 +3871,12 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 inList = childrenInList,
             )
             if (hideCovered && outNodes.size > firstItem) {
-                child.getBoundsInScreen(rect)
+                // Its own object: [rect] is the tappable row that the other children belong to.
+                val place = Rect().also(child::getBoundsInScreen)
                 layers += ai.saarthi.screen.CoveredPages.Layer(
                     drawn = child.drawingOrder,
-                    left = (rect.left / screenW).toDouble(), top = (rect.top / screenH).toDouble(),
-                    right = (rect.right / screenW).toDouble(), bottom = (rect.bottom / screenH).toDouble(),
+                    left = (place.left / screenW).toDouble(), top = (place.top / screenH).toDouble(),
+                    right = (place.right / screenW).toDouble(), bottom = (place.bottom / screenH).toDouble(),
                     items = firstItem until outNodes.size,
                 )
             }
