@@ -132,6 +132,14 @@ async def test_guide_rings_the_video_when_its_title_can_be_read(no_model: list[s
     assert directive(state)["outcome"] == "done"
 
 
+@pytest.mark.parametrize("goal", [
+    "open prime video", "play Amazon Prime video", "open youtube video", "open mx player video",
+    "show me how to make a video", "யூடியூப் வீடியோ போடு", "यूट्यूब वीडियो चलाओ",
+])
+def test_an_app_name_or_half_a_sentence_is_not_a_video_title(goal: str) -> None:
+    assert match_search(goal) is None
+
+
 def test_a_long_title_is_cut_between_words() -> None:
     assert short_title("Stranger Things 5 | Official Trailer - play video") == "Stranger Things 5"
     long = "Other Worlds: A Stranger Things Adventure is coming soon"

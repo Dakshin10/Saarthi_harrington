@@ -69,7 +69,7 @@ object GuideEngine {
     private const val PREFS = "saarthi_guide_engine"
     private const val KEY = "old_guide"
     private const val USER_OPENS_APPS = "guide_user_opens_apps"
-    private const val USER_OPENS_APPS_DEFAULT = false
+    private const val USER_OPENS_APPS_DEFAULT = true
 
     /** In Guide the user opens the app; off means Saarthi opens it, as before. */
     fun userOpensApps(context: Context): Boolean =

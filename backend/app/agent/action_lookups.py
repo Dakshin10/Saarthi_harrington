@@ -102,10 +102,16 @@ _NOT_A_TITLE = re.compile(
     r"(?:the |a |some )?(?:songs?|videos?|movies?|music|trailers?|episodes?))$", re.IGNORECASE)
 
 
+# "Open prime video" names an app, and "how to make a video" is a question cut in half.
+_APP_OR_HALF = re.compile(
+    rf"(?:{_TUBE}|yt|(?:amazon )?prime|mx(?: player)?|vlc)|.+ (?:an?|the)", re.IGNORECASE)
+
+
 def _match_video(text: str) -> dict[str, Any] | None:
     for pattern in _VIDEO_PATTERNS:
         m = re.fullmatch(pattern, text, re.IGNORECASE)
         query = m.group("q").strip() if m else ""
-        if query and len(query) <= MAX_QUERY and not _NOT_A_TITLE.search(query):
+        if query and len(query) <= MAX_QUERY and not (
+                _NOT_A_TITLE.search(query) or _APP_OR_HALF.fullmatch(query)):
             return {"kind": "SEARCH", "package": YOUTUBE, "query": query, "play": True}
     return None
