@@ -46,6 +46,8 @@ from app.agent.action_schemas import (
     WireStep,
 )
 from app.agent.action_settings import (
+    SETTINGS_PACKAGE,
+    choice_as_asked,
     match_setting,
     open_page_step,
     setting_next,
@@ -506,9 +508,26 @@ def _stop_at_switch(
     return steps, None, None
 
 
+def _under_floating_bar(element_id: str | None, snap: ScreenSnapshot) -> bool:
+    """Samsung's Settings float a Search bar over the rows: a tap on such a row opens Search."""
+    row = next((e for e in snap.elements if e.id == element_id), None)
+    if row is None or snap.package != SETTINGS_PACKAGE:
+        return False
+    x = (row.bounds_norm[0] + row.bounds_norm[2]) / 2
+    y = (row.bounds_norm[1] + row.bounds_norm[3]) / 2
+    # A row's own switch lies inside the row; a bar over it begins above it.
+    return any(e.visible and e.clickable and e.id != row.id
+               and e.bounds_norm[0] <= x <= e.bounds_norm[2]
+               and e.bounds_norm[1] < row.bounds_norm[1]
+               and y <= e.bounds_norm[3] < row.bounds_norm[3]
+               for e in snap.elements)
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
         return _done(run, "done", "switch_set", run.language)
+    if choice_as_asked(run.goal, snap):
+        return _done(run, "done", "setting_done", run.language)
     settings = get_settings()
     vision_ok = vision_may_help(run, snap)
     err: str | None = None
@@ -542,6 +561,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             q = lint_speech_text(decision.say or msg("failed", run.language))
             return _done(run, "ask_user", "model_ask_user", run.language, speech=q,
                          chip_list=[o for o in decision.options if o.strip()][:3])
+        if steps[0].action == "tap" and _under_floating_bar(steps[0].element_id, snap):
+            steps = [WireStep(action="scroll_down")]
         steps, run.pending_switch, err = _stop_at_switch(run, steps, snap)
         if err is not None:
             continue
@@ -637,6 +658,9 @@ def _calling_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
                     messaging_sentence("finding", run.language, who, to_self=False))
 
 
+MAIN_SETTINGS = "android.settings.SETTINGS"
+
+
 def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
     """One switch or page of the phone's Settings; None hands over to the next rung."""
     goal = None if run.setting_off or run.recipe_plan is not None else match_setting(run.goal)
@@ -663,6 +687,22 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
     say = (setting_sentence(goal.topic.name, goal.direction, run.language)
            if goal is not None and goal.direction else None)
     return _command(run, snap, "recipe", [move.step], say)
+
+
+def _opened_settings_page(run: ActionRun) -> bool:
+    """The step that failed opened a page of Settings, for the first time in this run."""
+    step = run.pending_steps[0] if run.pending_steps else {}
+    return not run.setting_off and (step.get("intent") or {}).get("kind") == "OPEN_SETTINGS"
+
+
+def _open_main_settings(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
+    """This phone has no such page: the model finds the way from the front page of Settings."""
+    run.setting_off = True
+    run.recipe_plan = None
+    log.info("action_setting_page_missing")
+    return _command(run, snap, "recipe", [WireStep(
+        action="open_intent", label="Settings",
+        intent={"kind": "OPEN_SETTINGS", "action": MAIN_SETTINGS})])
 
 
 def _brightness_rung(run: ActionRun, snap: ScreenSnapshot, *,
@@ -924,6 +964,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         if confirm in ("denied", "timeout"):
             return _done(run, "stopped", f"user_{confirm}", lang, speech=msg("denied", lang))
         why = str(event.get("reason_code") or "unknown")
+        if why == "open_intent_failed" and snap is not None and _opened_settings_page(run):
+            return _open_main_settings(run, snap)
         # Only the phone's own safety check is a refusal; an app that will not open is a failure.
         ended = "refused" if why.startswith("local_veto") else "failed"
         return _done(run, ended, f"phone_veto:{why}", lang)

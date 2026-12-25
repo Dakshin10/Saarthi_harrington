@@ -228,6 +228,82 @@ async def test_unknown_page_goes_to_the_model(monkeypatch: pytest.MonkeyPatch) -
     assert (st.directive or {})["rung"] == "tree" and (st.action_run or {})["setting_off"]
 
 
+FRONT_PAGE = snap("front", SETTINGS,
+                  at("e0", "Display", ElementRole.link_or_row, (0.1, 0.5, 0.9, 0.6),
+                     clickable=True))
+MAIN_SETTINGS = {"kind": "OPEN_SETTINGS", "action": "android.settings.SETTINGS"}
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+@pytest.mark.parametrize("goal", ["Turn off dark mode", "Make the text bigger"])
+async def test_a_missing_settings_page_goes_on_from_the_main_settings(
+    monkeypatch: pytest.MonkeyPatch, mode: str, goal: str
+) -> None:
+    prompts = scripted(monkeypatch, {"action": "tap", "element_id": "e0", "say": "x"})
+    st = await start(new_state(), goal, HOME, mode=mode)
+    st = await result(st, HOME, outcome="REFUSED", executed=0, reason_code="open_intent_failed")
+    assert step(st)["intent"] == MAIN_SETTINGS and not prompts
+    assert (st.action_run or {})["setting_off"]
+    st = await result(st, FRONT_PAGE)
+    assert (st.directive or {})["rung"] == "tree" and step(st)["element_id"] == "e0"
+    assert len(prompts) == 1
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_the_light_or_dark_choice_proves_the_end_after_the_main_settings(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    prompts = scripted(monkeypatch, {"action": "wait", "say": "x"})
+    st = await start(new_state(), "Turn off dark mode", HOME, mode=mode)
+    st = await result(st, HOME, outcome="REFUSED", executed=0, reason_code="open_intent_failed")
+    st = await result(st, radio_page(dark=True))
+    assert step(st)["action"] == "wait"
+    st = await result(st, radio_page(dark=False))
+    d = st.directive or {}
+    assert (d["outcome"], d["reason_code"], len(prompts)) == ("done", "setting_done", 1)
+
+
+def samsung_front(top: float) -> dict[str, Any]:
+    """Samsung's front page: a Search bar floats over the rows (S24 FE, One UI 9)."""
+    row, bar = (0.024, top, 0.976, top + 0.058), (0.204, 0.914, 0.796, 0.972)
+    return snap(f"samsung_{top}", SETTINGS,
+                at("e0", None, ElementRole.other, row, clickable=True),
+                at("e1", "Display", ElementRole.text, row, ancestor="e0"),
+                at("e2", None, ElementRole.other, bar, clickable=True),
+                at("e3", "Search", ElementRole.text, bar, ancestor="e2"))
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_a_row_under_the_floating_search_bar_is_scrolled_free_first(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    tap = {"action": "tap", "element_id": "e1", "say": "x"}
+    scripted(monkeypatch, tap, tap)
+    st = await start(new_state(), "Open the display page and stop there", samsung_front(0.937),
+                     mode=mode)
+    assert step(st)["action"] == "scroll_down"
+    st = await result(st, samsung_front(0.6))
+    assert (step(st)["action"], step(st)["element_id"]) == ("tap", "e0")
+
+
+async def test_a_missing_brightness_page_goes_on_from_the_main_settings(
+    no_model: list[str],
+) -> None:
+    st = await start(new_state(), "Make the screen brighter", HOME)
+    st = await result(st, HOME, outcome="REFUSED", executed=0, reason_code="open_intent_failed")
+    assert step(st)["intent"] == MAIN_SETTINGS
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_the_main_settings_are_tried_once(no_model: list[str], mode: str) -> None:
+    st = await start(new_state(), "Turn off dark mode", HOME, mode=mode)
+    for _ in range(2):
+        st = await result(st, HOME, outcome="REFUSED", executed=0,
+                          reason_code="open_intent_failed")
+    d = st.directive or {}
+    assert (d["outcome"], d["reason_code"]) == ("failed", "phone_veto:open_intent_failed")
+
+
 # --- alarm, dialer, search --------------------------------------------------------------------
 
 

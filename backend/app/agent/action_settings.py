@@ -224,6 +224,15 @@ def _is_radio_of(label: Element, el: Element) -> bool:
             and abs(el.bounds_norm[1] - bottom) < _RADIO_GAP)
 
 
+def choice_as_asked(goal: str, snap: ScreenSnapshot) -> bool:
+    """The page shows both choices (Light / Dark), and the asked one is chosen."""
+    wanted = match_setting(goal)
+    if wanted is None or wanted.direction is None or snap.package != SETTINGS_PACKAGE:
+        return False
+    found = _choice(wanted, snap)
+    return found is not None and found[1]
+
+
 def _main_switch(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[Element, bool] | None:
     """The page's own switch (the topmost), and whether it is already as asked."""
     labels = goal.topic.page_labels
