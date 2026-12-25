@@ -6,6 +6,7 @@ from typing import Any
 from app.agent.prompts.messages import get_message
 from app.agent.schemas import AskDirective, HoldDirective, SpeakDirective
 from app.agent.state import SessionState
+from app.safety.emergency import is_emergency
 from app.safety.payment_screen import payment_or_otp_reason
 from app.safety.policy import (
     RiskTier,
@@ -18,8 +19,6 @@ from app.safety.policy import (
     is_refused_intent,
     veto_step_reason,
 )
-
-_EMERGENCY_KEYWORDS = frozenset(["ambulance", "police", "fire", "emergency", "112", "108"])
 
 
 def _is_payment_or_otp_screen(snapshot: dict[str, Any] | None) -> tuple[bool, str]:
@@ -67,7 +66,7 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     if run is None:
         return {"directive": None}
     lang = run.language
-    if any(kw in (state.transcript or "").lower() for kw in _EMERGENCY_KEYWORDS):
+    if is_emergency(state.transcript):
         return _done(run, "refused", "emergency", lang, speech=msg("emergency", lang))
     snap = state.snapshot or {}
     elements = {str(e.get("id")): e for e in (snap.get("elements") or [])}
@@ -159,10 +158,8 @@ async def safety_node(state: SessionState) -> dict[str, Any]:
             return _action_veto(state)
         return {}
 
-    transcript_lower = (state.transcript or "").lower()
-
     # I12: emergency guidance
-    if any(kw in transcript_lower for kw in _EMERGENCY_KEYWORDS):
+    if is_emergency(state.transcript):
         return {
             "phase": "done",
             "directive": SpeakDirective(

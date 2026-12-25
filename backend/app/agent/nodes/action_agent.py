@@ -89,6 +89,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm import budget
 from app.nav.fingerprint import compute_fuzzy_fingerprint
+from app.safety.emergency import is_emergency
 from app.safety.policy import FINAL_BUTTON, is_refused_intent
 
 log = get_logger(__name__)
@@ -1121,6 +1122,9 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         if not run.goal:
             return _done(run, "ask_user", "empty_goal", run.language,
                          speech=msg("failed", run.language))
+        if is_emergency(run.goal):  # before any model call
+            return _done(run, "refused", "emergency", run.language,
+                         speech=msg("emergency", run.language))
         if is_refused_intent(run.goal):
             return _refuse(run)
         if snap is None:
