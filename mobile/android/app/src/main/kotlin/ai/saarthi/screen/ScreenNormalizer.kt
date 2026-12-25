@@ -13,6 +13,9 @@ import ai.saarthi.safety.SensitiveScreenDetector
 object ScreenNormalizer {
     const val MAX_ELEMENTS = 60
     const val MAX_TEXT_LEN = 80
+    private const val MAX_BAR_BUTTONS = 12
+    private const val TOP_BAR = 0.16
+    private const val BOTTOM_BAR = 0.86
 
     data class RawNode(
         val text: String?,
@@ -93,6 +96,7 @@ object ScreenNormalizer {
         windowClass: String?,
         rawNodes: List<RawNode>,
         imeVisible: Boolean = false,
+        keepBars: Boolean = false,
     ): RedactedSnapshot? = buildSnapshot(
         snapshotId = snapshotId,
         packageName = packageName,
@@ -101,7 +105,23 @@ object ScreenNormalizer {
         imeVisible = imeVisible,
         redactAndHash = true,
         mergeAndFilter = true,
+        keepBars = keepBars,
     )
+
+    /**
+     * The first [MAX_ELEMENTS], but with the named buttons of the top and bottom bar: WhatsApp lists
+     * its "More options" after every chat, and a long list would push it out.
+     */
+    private fun cap(nodes: List<RawNode>, keepBars: Boolean): List<RawNode> {
+        if (!keepBars || nodes.size <= MAX_ELEMENTS) return nodes.take(MAX_ELEMENTS)
+        val inBars = nodes.drop(MAX_ELEMENTS - MAX_BAR_BUTTONS).filter(::isBarButton).take(MAX_BAR_BUTTONS)
+        val first = nodes.take(MAX_ELEMENTS - inBars.size)
+        return first + inBars.filter { bar -> first.none { it === bar } }
+    }
+
+    private fun isBarButton(n: RawNode): Boolean =
+        n.clickable && !(n.text ?: n.desc).isNullOrBlank() && n.boundsNorm.size == 4 &&
+            (n.boundsNorm[3] < TOP_BAR || n.boundsNorm[1] > BOTTOM_BAR)
 
     /**
      * On-device fast snapshot used solely for local StepResolver & PostconditionEvaluator matching.
@@ -217,6 +237,7 @@ object ScreenNormalizer {
         imeVisible: Boolean,
         redactAndHash: Boolean,
         mergeAndFilter: Boolean,
+        keepBars: Boolean = false,
     ): RedactedSnapshot? {
         return try {
             var effectiveIme = imeVisible
@@ -238,7 +259,7 @@ object ScreenNormalizer {
             val localDetection = SensitiveScreenDetector.evaluate(packageName, visibleNodes)
             var sensitive = localDetection.isSensitive
             val truncated = visibleNodes.size > MAX_ELEMENTS
-            val capped = visibleNodes.take(MAX_ELEMENTS)
+            val capped = cap(visibleNodes, keepBars)
 
             val elements = capped.mapIndexed { idx, node ->
                 val isPwd = node.isPassword || SensitiveScreenDetector.isPasswordInputType(node.role, node.inputType)

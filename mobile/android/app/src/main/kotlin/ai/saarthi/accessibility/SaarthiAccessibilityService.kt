@@ -472,8 +472,17 @@ class SaarthiAccessibilityService : AccessibilityService() {
      */
     private fun captureRedactedScreen(): ai.saarthi.mode.CapturedScreen? {
         val roots = activeAppRoots()
-        val root = roots.firstOrNull() ?: return null
         val (physW, physH) = AndroidSnapshotSource.readPhysicalScreenSize(this)
+        val box = Rect()
+        val front = ai.saarthi.screen.FrontWindow.pick(
+            roots.map { r ->
+                val window = r.window
+                r.getBoundsInScreen(box)
+                val share = box.width().toFloat() * box.height() / (physW.toFloat() * physH).coerceAtLeast(1f)
+                ai.saarthi.screen.FrontWindow.Win(share, window == null || window.isActive || window.isFocused)
+            },
+        )
+        val root = roots.getOrNull(front) ?: return null
         val screenW = physW.toFloat().coerceAtLeast(1f)
         val screenH = physH.toFloat().coerceAtLeast(1f)
         if (cachedSafeTopPx < 0f || cachedNavHeightPx < 0f) refreshCachedInsets()
@@ -504,6 +513,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             windowClass = root.className?.toString(),
             rawNodes = rawNodes,
             imeVisible = detectKeyboardBounds().first,
+            keepBars = true,
         ) ?: return null
         return ai.saarthi.mode.CapturedScreen(
             snapshot = redacted,
