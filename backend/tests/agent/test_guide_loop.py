@@ -283,6 +283,23 @@ def test_every_line_exists_in_every_language(language: str) -> None:
         assert guide_wording.TEXT["tap"][language] != guide_wording.TEXT["tap"]["en"]
 
 
+async def test_a_switch_without_a_label_is_called_by_its_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scripted(monkeypatch, {"action": "tap", "element_id": "e1"},
+             {"action": "tap", "element_id": "e2"})
+    snap = screen("p", "com.example.app",
+                  el("e0", "Night Light", role=ElementRole.text, clickable=False),
+                  el("e1", "", role=ElementRole.switch, checked=False),
+                  el("e2", "Navigate up"))
+    for e, top in zip(snap["elements"], (0.2, 0.2, 0.02), strict=True):
+        e["bounds_norm"] = [0.1, top, 0.9, top + 0.08]
+    state = await guide("do a strange thing", snap)
+    assert directive(state)["speech_text"] == "Tap Night Light."
+    state = await wrong_tap(state, snap)
+    assert directive(state)["speech_text"] == "Go back one page."
+
+
 async def test_failure_does_not_offer_to_guide_instead(monkeypatch: pytest.MonkeyPatch) -> None:
     scripted(monkeypatch, None, None)
     d = directive(await guide("do a strange thing", page(1)))

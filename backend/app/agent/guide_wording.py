@@ -103,6 +103,7 @@ TEXT: dict[str, dict[str, str]] = {
 }
 
 _MAX_LABEL = 40
+_BACK_ARROWS = frozenset({"navigate up", "back"})  # read by screen readers, not shown
 
 # Apps opened for the user that action mode has no name for (it uses an intent there).
 _APPS = {
@@ -128,8 +129,10 @@ def shown_name(step: dict[str, Any], snap: ScreenSnapshot | None) -> str:
     element_id = step.get("element_id")
     if snap is None or element_id is None:
         return named[:_MAX_LABEL]
-    if switch_name(element_id, snap) is not None and named:
-        return named[:_MAX_LABEL]
+    switch = switch_name(element_id, snap)
+    if switch is not None:
+        row = next((_text(e) for e in snap.elements if _text(e).lower() == switch), switch)
+        return (named or row)[:_MAX_LABEL]
     inside = [e for e in snap.elements if e.visible and _text(e)
               and element_id in (e.id, e.clickable_ancestor_id)]
     inside.sort(key=lambda e: e.id != element_id)
@@ -150,6 +153,8 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
             return open_sentence(app, language)
         return step_sentence(step, language) or say("wait", language)
     name = shown_name(step, snap)
+    if name.lower() in _BACK_ARROWS:
+        return say("back", language)
     if not name:
         return say("tap_marked", language)
     return say("hold" if action == "long_press" else "tap", language, x=name)

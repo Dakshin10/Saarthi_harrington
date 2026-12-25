@@ -219,6 +219,25 @@ class GuideExecutorTest {
     }
 
     @Test
+    fun aClickReportedByAPartOfTheControlIsTheRightTap() {
+        command(begin(), step("tap", "e0"))
+        guide.onUserEvent(UserEvent.Clicked(ClickSource(null, listOf("other words"), listOf(0.4f, 0.199f, 0.6f, 0.281f), true)))
+        sched.advance(3_000)
+        assertEquals("DONE", results().single().getString("outcome"))
+    }
+
+    @Test
+    fun aSwitchThatChangedCountsEvenWhenThePageScrolled() {
+        fun page(on: Boolean) = view("s", "com.android.settings", el("e0", "Light", role = "switch").copy(checked = on))
+        screenNow = page(false)
+        command(begin(), step("tap", "e0"))
+        guide.onUserEvent(UserEvent.Scrolled)
+        screenNow = page(true)
+        sched.advance(6_000)
+        assertEquals("DONE", results().single().getString("outcome"))
+    }
+
+    @Test
     fun aPhoneCallInFrontIsNotATap() {
         command(begin(), step("tap", "e0"))
         screenNow = view("call", "com.samsung.android.incallui", el("e0", "Incoming call"))

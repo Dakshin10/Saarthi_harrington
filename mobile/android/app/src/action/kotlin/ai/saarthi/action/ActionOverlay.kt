@@ -67,7 +67,8 @@ class ActionOverlay(
 
     /** Shows the run with [caption] as its current step; a blank caption keeps the last one. */
     fun showRun(caption: String) {
-        steps = steps.plus(caption)
+        // Guide mode shows the one step to do now: a list would cover the page the user must tap on.
+        steps = (if (guided && caption.isNotBlank()) RunSteps() else steps).plus(caption)
         render(null)
     }
 

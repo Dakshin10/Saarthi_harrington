@@ -144,6 +144,10 @@ class GuideExecutor(
         // While typing, clicks are on the field or a suggestion; going back is often a click itself.
         if (w.kind == Kind.TYPE || w.kind == Kind.LEAVE) return
         val el = w.aim.element
+        if (el != null && centerInside(source.boundsNorm, el.boundsNorm)) {
+            end(w, Outcome.DONE)
+            return
+        }
         val label = listOfNotNull(el?.label?.ifBlank { null })
         val target = el?.let { ClickAttributor.TargetRef(null, label, it.boundsNorm, label) }
         when (ClickAttributor.attribute(source, target)) {
@@ -151,6 +155,15 @@ class GuideExecutor(
             is ClickAttributor.Attribution.TapOther -> end(w, Outcome.INVALID, USER_TAPPED_OTHER)
             ClickAttributor.Attribution.None -> Unit
         }
+    }
+
+    /** Whatever part of the ringed control reported the click. */
+    private fun centerInside(clicked: List<Float>?, target: List<Float>): Boolean {
+        if (clicked == null || clicked.size != 4 || target.size != 4) return false
+        val x = (clicked[0] + clicked[2]) / 2
+        val y = (clicked[1] + clicked[3]) / 2
+        val wider = clicked[2] - clicked[0] > target[2] - target[0] + SLACK || clicked[3] - clicked[1] > target[3] - target[1] + SLACK
+        return !wider && x in target[0]..target[2] && y in target[1]..target[3]
     }
 
     // --- what the screen shows, for apps that report no clicks ----------------------------
@@ -164,7 +177,7 @@ class GuideExecutor(
             Kind.SCROLL -> moved(w.aim.view, now) > (if (w.scrolled) 0f else MOVED)
             Kind.LEAVE -> now.packageName != w.aim.view.packageName || kept(w.aim.view, now) < HALF
         }
-        if (w.kind == Kind.TYPE && fieldHolds(w, now)) {
+        if ((w.kind == Kind.TYPE && fieldHolds(w, now)) || (w.kind == Kind.TAP && switched(w.aim, now))) {
             end(w, Outcome.DONE)
             return
         }
@@ -191,6 +204,14 @@ class GuideExecutor(
         if (same.boundsNorm == el.boundsNorm) return
         w.aim = w.aim.copy(element = el.copy(boundsNorm = same.boundsNorm))
         pointer.ring(w.aim)
+    }
+
+    /** The control itself changed its state: only a press on it does that, however the page moved. */
+    private fun switched(aim: Aim, now: SnapshotView): Boolean {
+        val el = aim.element ?: return false
+        if (el.checked == null || now.packageName != aim.view.packageName) return false
+        val same = SnapshotFreshness.reidentify(el, now) ?: return false
+        return same.checked != null && same.checked != el.checked
     }
 
     /** The control is gone, was switched, or another page is showing. */
@@ -231,6 +252,7 @@ class GuideExecutor(
         private const val STEADY_LOOKS = 2
         private const val MOSTLY_NEW = 0.3f
         private const val HALF = 0.5f
+        private const val SLACK = 0.02f
         private const val MOVED = 0.3f
         private const val PLACES = 100
     }
