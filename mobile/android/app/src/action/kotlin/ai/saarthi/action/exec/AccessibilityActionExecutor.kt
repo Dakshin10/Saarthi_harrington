@@ -73,6 +73,8 @@ class AccessibilityActionExecutor(
 
     override fun sliderValue(slider: ViewElement): Float? = sliders.value(rowOf(slider))
 
+    override fun textBeforeCursor(length: Int): String? = typist.beforeCursor(length)
+
     override fun canScroll(down: Boolean): Boolean {
         val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return true
         return ScrollRoom.has(ScrollReader.read(root), down)

@@ -115,6 +115,14 @@ class ActionTypist(private val service: AccessibilityService) {
         if (ok) confirm(text, done, beforeCursor) else refuse("type_commit_failed", done)
     }
 
+    /** What stands before the cursor. Some apps tell only the keyboard, not the screen reader. */
+    fun beforeCursor(length: Int): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return runCatching {
+            openKeyboard()?.currentInputConnection?.getSurroundingText(length, 0, 0)?.text?.toString()
+        }.getOrNull()
+    }
+
     /** The keyboard's connection, when an app is waiting for plain text (never a password). */
     private fun openKeyboard(): InputMethod? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null

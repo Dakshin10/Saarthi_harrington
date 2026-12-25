@@ -46,6 +46,9 @@ interface ActionExecutor {
     /** Where the slider inside [slider]'s row stands, 0 to 1. Null when it cannot be read. */
     fun sliderValue(slider: ViewElement): Float? = null
 
+    /** The last [length] letters before the cursor, as the app tells the keyboard. Never a password. */
+    fun textBeforeCursor(length: Int): String? = null
+
     /** False only when the page is known to have nothing more that way. */
     fun canScroll(down: Boolean): Boolean = true
 

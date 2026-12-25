@@ -317,7 +317,9 @@ class GuideExecutor(
 
     private fun holds(w: Wait, text: String) = w.words.isNotEmpty() && w.words in plain(text)
 
-    private fun fieldHolds(w: Wait, now: SnapshotView) = now.elements.any { it.isEditable && holds(w, it.label) }
+    /** The field shows the words, or the app tells the keyboard so (Zomato's field hides its text). */
+    private fun fieldHolds(w: Wait, now: SnapshotView) = now.elements.any { it.isEditable && holds(w, it.label) } ||
+        hands.textBeforeCursor(w.words.length + EXTRA_LETTERS)?.let { holds(w, it) } == true
 
     companion object {
         const val USER_TAPPED_OTHER = "user_tapped_other"
@@ -333,5 +335,8 @@ class GuideExecutor(
         private const val SLACK = 0.02f
         private const val MOVED = 0.3f
         private const val PLACES = 100
+
+        /** A space the keyboard adds after a word. */
+        private const val EXTRA_LETTERS = 4
     }
 }
