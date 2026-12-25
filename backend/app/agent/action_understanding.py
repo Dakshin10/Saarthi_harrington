@@ -143,6 +143,7 @@ def _digits(text: str) -> str:
     return re.sub(r"\D", "", text)
 
 
+_NAMES_A_BUTTON = re.compile(r"\b(?:tap|press|click|touch)\b", re.IGNORECASE)
 _PLAIN_SWITCH = re.compile(r"(?:please )?(?:turn|switch) (?:on|off) (?P<name>.+)")
 _MIN_WORD = 3
 
@@ -171,6 +172,8 @@ def unfaithful(spoken: str, command: str) -> str | None:
         return "direction_lost"  # opening the page would be called done
     if invents_a_number(spoken, command):
         return "number_changed"
+    if is_email_request(command) and _NAMES_A_BUTTON.search(spoken):
+        return "other_request"  # "Open Gmail and tap Compose" says what to do
     if is_email_request(command):
         return None  # nothing below is about an email's own words
     if media_app_for(spoken) is not None and media_app_for(command) != media_app_for(spoken):

@@ -58,6 +58,12 @@ async def test_a_number_the_user_did_not_say_is_refused(monkeypatch: pytest.Monk
     assert "9876543210" not in command
 
 
+async def test_a_named_button_is_not_restated_as_an_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    _said(monkeypatch, "Write an email.")
+    said = "Open Gmail and tap Compose"
+    assert await action_agent.understand(said, "en") == said
+
+
 async def test_action_asks_what_to_write(monkeypatch: pytest.MonkeyPatch) -> None:
     st = await start(new_state(), "Write an email", HOME)
     d = st.directive or {}
