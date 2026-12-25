@@ -27,6 +27,7 @@ import ai.saarthi.action.core.textOrNull
 import ai.saarthi.action.exec.AndroidIntentLauncher
 import ai.saarthi.action.exec.AndroidTorch
 import ai.saarthi.action.exec.ChosenRowReader
+import ai.saarthi.action.exec.GuideTorchWatch
 import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.GroundRequest
 import ai.saarthi.mode.ModeHost
@@ -227,7 +228,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
 
     /** Asks the user for every step. It is given no way to send input except going Home at the start. */
     private fun guideExecutor(screen: ScreenSource, scheduler: Scheduler): ActionExecutor {
-        val guide = GuideExecutor(baseExecutor, screen, Pointer(), scheduler)
+        val guide = GuideExecutor(baseExecutor, screen, Pointer(), scheduler, GuideTorchWatch(service, main))
         host.observeUser { event -> main.post { guide.onUserEvent(event) } }
         return AvoidOverlayExecutor(guide, { overlay }, HandlerScheduler(main))
     }

@@ -466,6 +466,7 @@ class ActionRunCore(
             is ActionCommandMapper.Target.Tap -> target.elementId
             is ActionCommandMapper.Target.LongPress -> target.elementId
             is ActionCommandMapper.Target.TypeInto -> target.elementId
+            is ActionCommandMapper.Target.Slide -> target.row.id
             else -> return null
         }
         return view.element(id ?: step.elementId)
@@ -498,6 +499,7 @@ class ActionRunCore(
             is ActionCommandMapper.Target.Torch -> torch.set(target.on) { changed ->
                 done(if (changed) Outcome.DONE else Outcome.REFUSED, "torch_not_confirmed")
             }
+            is ActionCommandMapper.Target.AwaitTorch -> executor.awaitTorch(target.on, plain)
             is ActionCommandMapper.Target.Slide -> executor.slide(target.row, target.up, plain)
             is ActionCommandMapper.Target.Wait -> timers += scheduler.post(target.millis) { done(Outcome.DONE, null) }
             is ActionCommandMapper.Target.NeedsGrounding -> {

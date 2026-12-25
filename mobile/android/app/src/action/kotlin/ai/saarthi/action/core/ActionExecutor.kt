@@ -43,6 +43,15 @@ interface ActionExecutor {
      */
     fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) = done(Outcome.REFUSED)
 
+    /** Where the slider inside [slider]'s row stands, 0 to 1. Null when it cannot be read. */
+    fun sliderValue(slider: ViewElement): Float? = null
+
+    /** False only when the page is known to have nothing more that way. */
+    fun canScroll(down: Boolean): Boolean = true
+
+    /** Waits until the user switched the torch. Only guide mode does; it switches nothing itself. */
+    fun awaitTorch(on: Boolean, done: (Outcome) -> Unit) = done(Outcome.REFUSED)
+
     fun key(key: ActionKey, done: (Outcome) -> Unit)
 
     fun globalBack(done: (Outcome) -> Unit)

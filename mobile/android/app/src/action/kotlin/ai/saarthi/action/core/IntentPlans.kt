@@ -84,6 +84,7 @@ object IntentPlans {
         "android.settings.ZEN_MODE_SETTINGS",
         "android.settings.AUTO_ROTATE_SETTINGS",
         "android.settings.DARK_THEME_SETTINGS",
+        "android.settings.DEVICE_INFO_SETTINGS",
         "android.intent.action.POWER_USAGE_SUMMARY",
     )
 

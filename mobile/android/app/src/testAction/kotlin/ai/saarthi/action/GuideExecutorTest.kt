@@ -8,8 +8,11 @@ import ai.saarthi.action.core.GuideExecutor
 import ai.saarthi.action.core.GuideLauncher
 import ai.saarthi.action.core.GuidePointer
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.ScrollRoom
+import ai.saarthi.action.core.Scroller
 import ai.saarthi.action.core.SnapshotView
 import ai.saarthi.action.core.StepAction
+import ai.saarthi.action.core.TorchWatch
 import ai.saarthi.mode.UserEvent
 import ai.saarthi.resolve.ClickAttributor.ClickSource
 import org.json.JSONArray
@@ -31,7 +34,27 @@ class GuideExecutorTest {
     private lateinit var core: ActionRunCore
     private val pointed = mutableListOf<String>()
     private val sent = mutableListOf<JSONObject>()
+    private var place: List<Float>? = null
+    private lateinit var torch: FakeTorch
     private var screenNow: SnapshotView? = null
+
+    private class FakeTorch : TorchWatch {
+        var on: Boolean? = false
+        var tile: List<Float>? = null
+        var watching = false
+
+        override fun begin() {
+            watching = true
+        }
+
+        override fun isOn() = on
+
+        override fun button() = tile
+
+        override fun end() {
+            watching = false
+        }
+    }
     private var captures = 0
     private var seq = 0
 
@@ -45,6 +68,7 @@ class GuideExecutorTest {
 
     private val pointer = object : GuidePointer {
         override fun ring(aim: Aim) {
+            place = aim.element?.boundsNorm
             pointed += "ring:${aim.element?.label}${if (aim.warning) ":warning" else ""}"
         }
 
@@ -71,7 +95,8 @@ class GuideExecutorTest {
             captures++
             screenNow?.let { it.copy(snapshotId = "${it.snapshotId}#$captures", capturedAtMs = sched.now) }
         }
-        guide = GuideExecutor(hands, capture, pointer, sched)
+        torch = FakeTorch()
+        guide = GuideExecutor(hands, capture, pointer, sched, torch)
         core = ActionRunCore(
             executor = guide, screen = capture, link = { sent += it }, prompter = prompter, ui = ui,
             launcher = GuideLauncher(launcher), scheduler = sched, nextSeq = { ++seq }, guided = true,
@@ -109,10 +134,12 @@ class GuideExecutorTest {
         val steps = listOf(
             step("tap", "e0"), step("long_press", "e0"), step("type_text", "e2").put("text", "hello"),
             step("scroll_down"), step("scroll_up"), step("back"), step("home"), step("wait"),
+            step("slider_up", "e0"), torchStep(true),
         )
         for ((i, s) in steps.withIndex()) {
             screenNow = page
             setUp()
+            hands.slider = 0.5f
             command(begin(), s, id = "c$i")
             sched.advance(60_000)
             screenNow = next
@@ -121,6 +148,88 @@ class GuideExecutorTest {
         }
         for (key in ActionKey.entries) guide.key(key) { }
         assertEquals(emptyList<String>(), hands.calls)
+    }
+
+    private fun torchStep(on: Boolean) = step("open_intent").put("intent", JSONObject().put("kind", "WAIT_TORCH").put("on", on))
+
+    private fun ended() = results().last().run { getString("outcome") to optString("reason_code") }
+
+    @Test
+    fun theUserSlidesAndTheSliderItselfIsTheProof() {
+        hands.slider = 0.4f
+        command(begin(), step("slider_up", "e4"))
+        assertTrue("ring:Display" in pointed)
+        for (value in listOf(0.42f, 0.42f, 0.2f, 0.2f, 0.5f)) { // a drift, the wrong way, still moving
+            hands.slider = value
+            sched.advance(1_000)
+        }
+        assertTrue(results().isEmpty())
+        sched.advance(4_000)
+        assertEquals("DONE", ended().first)
+        assertEquals(emptyList<String>(), hands.calls)
+    }
+
+    @Test
+    fun aSliderAtItsEndOrOnAPageThatWasLeftIsNotDone() {
+        hands.slider = 1f
+        command(begin(), step("slider_up", "e4"))
+        assertEquals("REFUSED" to "slider_at_end", ended())
+        setUp()
+        hands.slider = 0.4f
+        command(begin(), step("slider_up", "e4"))
+        hands.slider = null
+        screenNow = next
+        sched.advance(5_000)
+        assertEquals("INVALID" to "user_tapped_other", ended())
+    }
+
+    @Test
+    fun theTorchStepShowsTheCornerThenTheButtonAndEndsWhenTheTorchIsLit() {
+        command(begin(), torchStep(true))
+        assertEquals(TorchWatch.CORNER, place)
+        val tile = listOf(0.1f, 0.3f, 0.2f, 0.4f)
+        torch.tile = tile
+        sched.advance(2_000)
+        assertEquals(tile, place)
+        assertEquals("ringed once, not at every look", 2, pointed.count { it.startsWith("ring") })
+        assertTrue(results().isEmpty())
+        torch.on = true
+        sched.advance(4_000)
+        assertEquals("DONE", ended().first)
+        assertFalse(torch.watching)
+        assertEquals(emptyList<String>(), hands.calls + launcher.opened)
+    }
+
+    @Test
+    fun stopEndsTheTorchWatch() {
+        command(begin(), torchStep(false))
+        torch.on = null
+        sched.advance(5_000)
+        assertTrue(torch.watching && results().isEmpty())
+        core.stop()
+        assertFalse(torch.watching)
+    }
+
+    @Test
+    fun theTorchButtonIsKnownByItsName() {
+        for (name in listOf("Torch", "Torch, Off, Button", "Flashlight on", "டார்ச்")) assertTrue(name, TorchWatch.names(name))
+        for (name in listOf(null, "", "Torchlight cinema", "Wi-Fi, torch")) assertFalse(TorchWatch.names(name))
+    }
+
+    @Test
+    fun aPageThatCannotScrollIsReportedAtOnce() {
+        hands.scrollable = false
+        command(begin(), step("scroll_up"))
+        assertEquals("INVALID" to "cannot_scroll", ended())
+    }
+
+    @Test
+    fun onlyListsThatGoUpAndDownCount() {
+        val top = Scroller("androidx.recyclerview.widget.RecyclerView", up = false, down = true)
+        val pages = Scroller("androidx.viewpager.widget.ViewPager", up = true, down = true)
+        assertFalse(ScrollRoom.has(listOf(pages, top), down = false))
+        assertTrue(ScrollRoom.has(listOf(pages, top), down = true))
+        assertTrue("no list known: it can only be tried", ScrollRoom.has(listOf(pages), down = false))
     }
 
     @Test

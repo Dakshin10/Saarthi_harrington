@@ -5,6 +5,7 @@ import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.LocalActionSafety
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.ScrollRoom
 import ai.saarthi.action.core.ViewElement
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -65,14 +66,22 @@ class AccessibilityActionExecutor(
         stroke(path, SWIPE_MS, done)
     }
 
+    private fun rowOf(slider: ViewElement) = Rect(
+        (slider.boundsNorm[0] * screenWidth).toInt(), (slider.boundsNorm[1] * screenHeight).toInt(),
+        (slider.boundsNorm[2] * screenWidth).toInt(), (slider.boundsNorm[3] * screenHeight).toInt(),
+    )
+
+    override fun sliderValue(slider: ViewElement): Float? = sliders.value(rowOf(slider))
+
+    override fun canScroll(down: Boolean): Boolean {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return true
+        return ScrollRoom.has(ScrollReader.read(root), down)
+    }
+
     override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) {
         reason = null
         val myTurn = turn
-        val row = Rect(
-            (slider.boundsNorm[0] * screenWidth).toInt(), (slider.boundsNorm[1] * screenHeight).toInt(),
-            (slider.boundsNorm[2] * screenWidth).toInt(), (slider.boundsNorm[3] * screenHeight).toInt(),
-        )
-        val problem = sliders.move(row, up, isBrightness = slider.label.equals("brightness", ignoreCase = true))
+        val problem = sliders.move(rowOf(slider), up, isBrightness = slider.label.equals("brightness", ignoreCase = true))
         if (problem != null) {
             reason = problem
             post(done, Outcome.REFUSED)

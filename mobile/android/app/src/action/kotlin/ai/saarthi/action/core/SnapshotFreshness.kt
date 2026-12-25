@@ -38,6 +38,11 @@ object SnapshotFreshness {
     fun reidentify(planned: ViewElement, fresh: SnapshotView): ViewElement? {
         val sameId = fresh.element(planned.id)
         if (sameId != null && sameId.visible && same(planned, sameId)) return sameId
+        // The keyboard moves the empty page of a note: the only empty field is still that one.
+        if (planned.label.isEmpty() && planned.isEditable) {
+            return fresh.elements.singleOrNull { it.visible && it.isEditable }
+                ?.takeIf { it.label.isEmpty() && sameWidth(planned.boundsNorm, it.boundsNorm) }
+        }
         if (planned.label.isEmpty()) return null // an unlabeled element cannot be found again safely
         val matches = fresh.elements.filter { it.visible && same(planned, it) }
         return matches.singleOrNull()
@@ -47,6 +52,10 @@ object SnapshotFreshness {
     private fun same(a: ViewElement, b: ViewElement): Boolean =
         a.role == b.role && a.label.equals(b.label, ignoreCase = true) &&
             (a.label.isNotEmpty() || samePlace(a.boundsNorm, b.boundsNorm))
+
+    /** The keyboard moves and shortens a field, but keeps its left and right edge. */
+    private fun sameWidth(a: List<Float>, b: List<Float>): Boolean =
+        a.size == 4 && b.size == 4 && abs(a[0] - b[0]) < SAME_PLACE && abs(a[2] - b[2]) < SAME_PLACE
 
     fun samePlace(a: List<Float>, b: List<Float>): Boolean =
         a.size == b.size && a.zip(b).all { (x, y) -> abs(x - y) < SAME_PLACE }

@@ -2,6 +2,7 @@ package ai.saarthi.action.core
 
 import ai.saarthi.mode.UserEvent
 import ai.saarthi.resolve.ClickAttributor
+import kotlin.math.abs
 
 /** What a step is about: [ActionExecutor] calls alone carry only a point. */
 data class Aim(
@@ -46,12 +47,18 @@ class GuideExecutor(
     private val screen: ScreenSource,
     private val pointer: GuidePointer,
     private val scheduler: Scheduler,
+    private val torch: TorchWatch = TorchWatch.NONE,
 ) : ActionExecutor {
-    private enum class Kind { TAP, TYPE, SCROLL, LEAVE }
+    private enum class Kind { TAP, TYPE, SCROLL, LEAVE, SLIDE, TORCH }
 
     private class Wait(val kind: Kind, var aim: Aim, val words: String, val done: (Outcome) -> Unit) {
         var scrolled = false
         var changedLooks = 0
+
+        /** Slider: the way it must go, where it stood at first and at the last look. Torch: on or off. */
+        var up = true
+        var from = 0f
+        var last = 0f
         val timers = mutableMapOf<String, () -> Unit>()
     }
 
@@ -79,7 +86,34 @@ class GuideExecutor(
 
     override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) = ask(Kind.TAP, done)
 
-    override fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, done: (Outcome) -> Unit) = ask(Kind.SCROLL, done)
+    override fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, done: (Outcome) -> Unit) {
+        // The finger moves up to see what is further down.
+        if (hands.canScroll(down = y1 > y2)) ask(Kind.SCROLL, done) else refuse(CANNOT_SCROLL, Outcome.INVALID, done)
+    }
+
+    override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) {
+        val now = hands.sliderValue(slider)
+        when {
+            now == null -> refuse("slider_not_found", Outcome.REFUSED, done)
+            (if (up) 1f - now else now) < SLID -> refuse("slider_at_end", Outcome.REFUSED, done)
+            else -> ask(Kind.SLIDE, done) {
+                it.up = up
+                it.from = now
+                it.last = now
+            }
+        }
+    }
+
+    override fun awaitTorch(on: Boolean, done: (Outcome) -> Unit) {
+        torch.begin()
+        ask(Kind.TORCH, done) { it.up = on }
+        wait?.let(::pointAtTorch)
+    }
+
+    private fun refuse(why: String, outcome: Outcome, done: (Outcome) -> Unit) {
+        reason = why
+        done(outcome)
+    }
 
     override fun typeText(text: String, done: (Outcome) -> Unit) = ask(Kind.TYPE, done, text)
 
@@ -93,17 +127,18 @@ class GuideExecutor(
         wait?.timers?.values?.forEach { it() }
         wait = null
         aim = null
+        torch.end()
         pointer.clear()
     }
 
-    private fun ask(kind: Kind, done: (Outcome) -> Unit, words: String = "") {
+    private fun ask(kind: Kind, done: (Outcome) -> Unit, words: String = "", set: (Wait) -> Unit = {}) {
         val target = aim
         reason = null
         if (target == null) {
             done(Outcome.INVALID)
             return
         }
-        val w = Wait(kind, target, plain(words), done)
+        val w = Wait(kind, target, plain(words), done).also(set)
         wait = w
         if (target.element != null) pointer.ring(target)
         // Not over the lock screen or Saarthi itself: the user is not at the step then.
@@ -125,6 +160,7 @@ class GuideExecutor(
         wait = null
         aim = null
         reason = why
+        torch.end()
         pointer.clear()
         w.done(outcome)
     }
@@ -142,7 +178,8 @@ class GuideExecutor(
 
     private fun onClick(w: Wait, source: ClickAttributor.ClickSource) {
         // While typing, clicks are on the field or a suggestion; going back is often a click itself.
-        if (w.kind == Kind.TYPE || w.kind == Kind.LEAVE) return
+        // A slider and the torch are read directly.
+        if (w.kind != Kind.TAP && w.kind != Kind.SCROLL) return
         val el = w.aim.element
         if (el != null && centerInside(source.boundsNorm, el.boundsNorm)) {
             end(w, Outcome.DONE)
@@ -169,13 +206,22 @@ class GuideExecutor(
     // --- what the screen shows, for apps that report no clicks ----------------------------
 
     private fun look(w: Wait) {
+        if (w.kind == Kind.TORCH) {
+            lookAtTorch(w)
+            return
+        }
         if (!canControl()) return
         val now = screen.capture() ?: return
+        if (w.kind == Kind.SLIDE) {
+            lookAtSlider(w, now)
+            return
+        }
         val changed = when (w.kind) {
             Kind.TAP -> targetReacted(w.aim, now)
             Kind.TYPE -> now.elements.none { it.isEditable } && kept(w.aim.view, now) < MOSTLY_NEW
             Kind.SCROLL -> moved(w.aim.view, now) > (if (w.scrolled) 0f else MOVED)
             Kind.LEAVE -> now.packageName != w.aim.view.packageName || kept(w.aim.view, now) < HALF
+            Kind.SLIDE, Kind.TORCH -> false
         }
         if ((w.kind == Kind.TYPE && fieldHolds(w, now)) || (w.kind == Kind.TAP && switched(w.aim, now))) {
             end(w, Outcome.DONE)
@@ -191,9 +237,37 @@ class GuideExecutor(
             Kind.TAP -> otherApp || w.scrolled
             Kind.TYPE -> true
             Kind.SCROLL -> otherApp
-            Kind.LEAVE -> false
+            Kind.LEAVE, Kind.SLIDE, Kind.TORCH -> false
         }
         if (elsewhere) end(w, Outcome.INVALID, USER_TAPPED_OTHER) else end(w, Outcome.DONE)
+    }
+
+    /** Done when the slider's own value went the asked way and the finger rests. */
+    private fun lookAtSlider(w: Wait, now: SnapshotView) {
+        val value = w.aim.element?.takeIf { now.packageName == w.aim.view.packageName }?.let(hands::sliderValue)
+        if (value == null) {
+            // Twice in a row: the page may only be redrawing.
+            if (++w.changedLooks >= STEADY_LOOKS) end(w, Outcome.INVALID, USER_TAPPED_OTHER)
+            return
+        }
+        w.changedLooks = 0
+        val slid = if (w.up) value - w.from else w.from - value
+        val resting = abs(value - w.last) < SLID / 2
+        w.last = value
+        if (slid >= SLID && resting) end(w, Outcome.DONE)
+    }
+
+    private fun lookAtTorch(w: Wait) {
+        if (torch.isOn() == w.up) end(w, Outcome.DONE) else pointAtTorch(w)
+    }
+
+    /** At the corner the panel comes from, and at the torch button once the panel is open. */
+    private fun pointAtTorch(w: Wait) {
+        val place = torch.button() ?: TorchWatch.CORNER
+        if (w.aim.element?.boundsNorm == place) return
+        val spot = ViewElement("torch", "button", null, null, clickable = true, visible = true, boundsNorm = place, clickableAncestorId = null)
+        w.aim = w.aim.copy(element = spot)
+        pointer.ring(w.aim)
     }
 
     /** The page moved a little under the ring: keep it on its control. */
@@ -247,9 +321,13 @@ class GuideExecutor(
 
     companion object {
         const val USER_TAPPED_OTHER = "user_tapped_other"
+        const val CANNOT_SCROLL = "cannot_scroll"
         const val HINT_MS = 20_000L
         const val LOOK_MS = 1_000L
         private const val STEADY_LOOKS = 2
+
+        /** Smaller moves can be the phone's own: adaptive brightness drifts by itself. */
+        private const val SLID = 0.04f
         private const val MOSTLY_NEW = 0.3f
         private const val HALF = 0.5f
         private const val SLACK = 0.02f

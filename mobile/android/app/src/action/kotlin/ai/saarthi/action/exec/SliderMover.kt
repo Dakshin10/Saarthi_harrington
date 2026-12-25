@@ -23,9 +23,7 @@ class SliderMover(private val service: AccessibilityService) {
     /** Asks the only slider inside [row] to move. Null when it accepted, else a reason code. */
     fun move(row: Rect, up: Boolean, isBrightness: Boolean): String? {
         moving = null
-        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return "slider_no_screen"
-        val found = mutableListOf<AccessibilityNodeInfo>()
-        collect(root, row, intArrayOf(MAX_NODES), found)
+        val found = sliders(row) ?: return "slider_no_screen"
         val node = found.singleOrNull() ?: return if (found.isEmpty()) "slider_not_found" else "slider_ambiguous"
         val range = node.rangeInfo ?: return "slider_no_range"
         val target = SliderMove.target(range.min, range.max, range.current, up) ?: return "slider_at_end"
@@ -34,6 +32,20 @@ class SliderMover(private val service: AccessibilityService) {
         val accepted = runCatching { node.performAction(AccessibilityAction.ACTION_SET_PROGRESS.id, args) }.getOrDefault(false) ||
             runCatching { node.performAction(stepAction(up)) }.getOrDefault(false)
         return if (accepted) null else "slider_refused"
+    }
+
+    /** Where the only slider inside [row] stands, 0 to 1. Moves nothing. */
+    fun value(row: Rect): Float? {
+        val node = sliders(row)?.singleOrNull() ?: return null
+        runCatching { node.refresh() }
+        val range = node.rangeInfo ?: return null
+        val size = range.max - range.min
+        return if (size > 0f) ((range.current - range.min) / size).coerceIn(0f, 1f) else null
+    }
+
+    private fun sliders(row: Rect): List<AccessibilityNodeInfo>? {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return null
+        return mutableListOf<AccessibilityNodeInfo>().also { collect(root, row, intArrayOf(MAX_NODES), it) }
     }
 
     /** The middle of the slider's handle, after [move]. */

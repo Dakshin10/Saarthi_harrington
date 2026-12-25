@@ -28,6 +28,12 @@ class FakeActionExecutor(
     var released = 0
     val pending = mutableListOf<(Outcome) -> Unit>()
     override var reason: String? = null
+    var slider: Float? = null
+    var scrollable = true
+
+    override fun sliderValue(slider: ViewElement) = this.slider
+
+    override fun canScroll(down: Boolean) = scrollable
 
     override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) = answer("slide(${slider.label},$up)", done)
 

@@ -221,6 +221,17 @@ class SnapshotFreshnessTest {
         assertNull(SnapshotFreshness.reidentify(unlabeled, view("f", "p", el("e1", null, role = "switch"))))
     }
 
+    @Test
+    fun theOnlyEmptyFieldIsFoundAgainAfterTheKeyboardMovedIt() {
+        val note = el("e4", null, role = "edit_text")
+        assertEquals("e3", SnapshotFreshness.reidentify(note, view("f", "p", el("e3", null, role = "edit_text", row = 2)))?.id)
+        assertNull(SnapshotFreshness.reidentify(note, view("f", "p", el("e3", "a letter", role = "edit_text", row = 2))))
+        val two = view("f", "p", el("e3", null, role = "edit_text", row = 2), el("e5", null, role = "edit_text", row = 3))
+        assertNull(SnapshotFreshness.reidentify(note, two))
+        val search = el("e3", null, role = "edit_text").copy(boundsNorm = listOf(0.2f, 0.05f, 0.7f, 0.09f))
+        assertNull("a search box is not the note", SnapshotFreshness.reidentify(note, view("f", "p", search)))
+    }
+
     /** Samsung Calendar: a popup came, ids shifted, and the unlabelled Save box was then Cancel. */
     @Test
     fun anUnlabelledElementIsOnlyTheSameWhereItWas() {
