@@ -51,6 +51,14 @@ class CrowdedPageTest {
     }
 
     @Test
+    fun aTabWhoseNameIsATextInsideItsBoxIsKept() {
+        val sent = send(feed + node(null, clickable = true, role = "other", y = 0.9) + node("Activity", box = 90, y = 0.9))
+        val tab = sent.elements.first { it.text == "Activity" }
+        assertTrue(sent.elements.first { it.id == tab.clickableAncestorId }.clickable)
+        assertEquals(60, sent.elements.size)
+    }
+
+    @Test
     fun aPartWhoseBoxWasLeftOutPointsNowhere() {
         val hidden = node(null, clickable = true).copy(visible = false)
         val sent = send(listOf(hidden, node("Card", box = 0), node(null, clickable = true), node("Food", box = 2)))

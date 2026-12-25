@@ -123,7 +123,8 @@ object ScreenNormalizer {
         if (!keepBars || nodes.size <= max) return nodes.take(max)
         val late = nodes.drop(max - MAX_BAR_BUTTONS - MAX_SEARCH_PARTS)
         val search = late.filter(::isSearchOrField).take(MAX_SEARCH_PARTS / 2).flatMap { listOfNotNull(boxOf(it), it) }
-        val inBars = late.filter(::isBarButton).take(MAX_BAR_BUTTONS)
+        val inBars = late.filter { isBarButton(it, boxOf(it)) }
+            .flatMap { listOfNotNull(boxOf(it), it) }.distinct().take(MAX_BAR_BUTTONS)
         val keep = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RawNode, Boolean>())
         keep.addAll(search)
         keep.addAll(inBars)
@@ -149,8 +150,9 @@ object ScreenNormalizer {
         }
     }
 
-    private fun isBarButton(n: RawNode): Boolean =
-        n.clickable && !(n.text ?: n.desc).isNullOrBlank() && n.boundsNorm.size == 4 &&
+    /** The name of a bar's button is often a text of its own, inside a [box] without a name. */
+    private fun isBarButton(n: RawNode, box: RawNode?): Boolean =
+        (n.clickable || box?.clickable == true) && !(n.text ?: n.desc).isNullOrBlank() && n.boundsNorm.size == 4 &&
             (n.boundsNorm[3] < TOP_BAR || n.boundsNorm[1] > BOTTOM_BAR)
 
     /**

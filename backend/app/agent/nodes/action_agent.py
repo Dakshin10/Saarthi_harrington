@@ -366,6 +366,7 @@ async def _invoke_model(prompt: str) -> dict[str, Any] | None:
 
 # A target with no text cannot be checked by the label rules, and the model may have guessed it.
 # A switch and a text field are known by their role.
+_LARGEST_ROW = 0.25  # share of the screen height: anything taller is a page or a panel
 _UNLABELLED_OK = frozenset({"switch", "checkbox", "radio", "edit_text"})
 _NO_LABEL = ("element_id '{}' has no label. Use an element whose text names the target, or "
              "open_app to open an app")
@@ -378,6 +379,27 @@ def _resolve_target(
         return None, f"element_id '{el_id}' does not exist on this screen"
     el = by_id[el_id]
     return el, None
+
+
+def _only_name_inside(el: Element, by_id: dict[str, Element]) -> Element:
+    """A tab is often a nameless box around its name: the box stands for that one name.
+
+    With several names inside, all of them would have to be checked: the model must choose one.
+    """
+    if _label(el) or not el.clickable:
+        return el
+    named = [e for e in by_id.values() if e.clickable_ancestor_id == el.id and _label(e)]
+    return named[0] if named and len({_label(e) for e in named}) == 1 else el
+
+
+def _named_for_screen_readers(el: Element) -> bool:
+    """Rapido's rides are neither buttons nor clickable, but each has a spoken name of its own.
+
+    Guide only: there the user looks at it and taps it herself.
+    """
+    return (el.role.value == "other" and bool(el.desc) and not el.text
+            and el.clickable_ancestor_id is None
+            and el.bounds_norm[3] - el.bounds_norm[1] < _LARGEST_ROW)
 
 
 def _is_unmarked_button(el: Element) -> bool:
@@ -421,7 +443,9 @@ def validate_action_decision(
             el, err = _resolve_target(el_id, by_id)
             if el is None:
                 return None, err
-            if not el.clickable and not _is_unmarked_button(el):
+            el = _only_name_inside(el, by_id)
+            if not el.clickable and not _is_unmarked_button(el) and not (
+                    guided and _named_for_screen_readers(el)):
                 anc = by_id.get(el.clickable_ancestor_id or "")
                 if anc is None or not anc.clickable:
                     return None, f"element_id '{el_id}' is not clickable"

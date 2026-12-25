@@ -76,6 +76,9 @@ def wrap_untrusted_ui_block(content: str) -> str:
     return f"{UNTRUSTED_UI_OPEN}\n{content}\n{UNTRUSTED_UI_CLOSE}"
 
 
+_BOTTOM_BAR = 0.86  # as on the phone (ScreenNormalizer)
+
+
 def _goal_keywords(goal: str) -> set[str]:
     tokens = re.findall(r"[a-z0-9\u0900-\u097f\u0b80-\u0bff]+", goal.lower())
     return {t for t in tokens if len(t) >= 3 and t not in _GOAL_STOPWORDS}
@@ -117,6 +120,8 @@ def shortlist_elements(
             score += 3
         if el.role.value == "edit_text" or _SEARCH_RE.search(label):
             score += 5
+        if label and el.bounds_norm[1] > _BOTTOM_BAR:
+            score += 4  # the tabs come last in the list, and lead to every other page
         if el.scrollable:
             score += 2
         if label:
