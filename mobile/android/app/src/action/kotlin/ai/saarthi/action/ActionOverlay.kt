@@ -5,6 +5,7 @@ import ai.saarthi.action.core.ConfirmPrompt
 import ai.saarthi.action.core.ConfirmPrompter
 import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.RunSteps
+import ai.saarthi.action.core.SwipeWay
 import ai.saarthi.overlay.FlowerArt
 import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
@@ -15,6 +16,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.inputmethod.InputMethodManager
+import android.widget.TextView
 
 /** Lets the user change the message on the confirm card. */
 interface MessageEditing {
@@ -58,6 +60,9 @@ class ActionOverlay(
     private var stop: StopButtonView? = null
     private var card: FlowerCardView? = null
     private var ring: GuideRingView? = null
+    private var arrow: SwipeArrowView? = null
+    private var help: GuideHelpBar? = null
+    private var hearing: TextView? = null
 
     private fun text(key: OverlayText.Key) = OverlayText.get(key, language)
 
@@ -102,7 +107,12 @@ class ActionOverlay(
         }
         runCatching { wm.addView(view, lp) }
         // The panel grows with every step: while it hangs from the top, Stop follows its lower end.
-        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (dockOnTop) view.post(::placeStop) }
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            view.post {
+                if (dockOnTop) placeStop()
+                placeHelp()
+            }
+        }
     }
 
     private fun addStop() {
@@ -142,7 +152,7 @@ class ActionOverlay(
     }
 
     /** True when (x, y) would land under the dock or on the Stop button. */
-    override fun covers(x: Float, y: Float): Boolean = under(dock, x, y) || under(stop, x, y)
+    override fun covers(x: Float, y: Float): Boolean = under(dock, x, y) || under(stop, x, y) || under(help, x, y)
 
     private fun under(view: View?, x: Float, y: Float): Boolean {
         if (view == null || !view.isAttachedToWindow || view.visibility != View.VISIBLE) return false
@@ -153,13 +163,100 @@ class ActionOverlay(
 
     /** Moves the dock and Stop to the other end of the screen, so the user can see what is tapped. */
     override fun moveAside() {
+        placeDock(onTop = !dockOnTop)
+    }
+
+    private fun placeDock(onTop: Boolean) {
         val view = dock ?: return
         val lp = view.layoutParams as? LayoutParams ?: return
-        dockOnTop = !dockOnTop
+        dockOnTop = onTop
         lp.gravity = if (dockOnTop) Gravity.TOP else Gravity.BOTTOM
         lp.y = if (dockOnTop) screen.top else screen.bottom
         runCatching { wm.updateViewLayout(view, lp) }
         placeStop()
+        placeHelp()
+    }
+
+    // --- while the user looks for an app ----------------------------------------------------
+
+    /** The ring, with Saarthi's own windows at the other end of the screen. */
+    fun showGuideRing(boundsNorm: List<Float>) {
+        placeDock(onTop = (boundsNorm[1] + boundsNorm[3]) / 2 > 0.5f)
+        showRing(boundsNorm, warning = false)
+    }
+
+    /** At the top, where neither the swipe from below nor the app list's search bar is. */
+    fun showHelp(label: String, talk: String, onHelp: () -> Unit, onTalk: () -> Unit) {
+        if (help != null) return
+        val view = GuideHelpBar(kit, label, talk, onHelp, onTalk)
+        if (ring == null) placeDock(onTop = true)
+        if (runCatching { wm.addView(view, helpParams()) }.isFailure) return
+        help = view
+    }
+
+    fun hideHelp() {
+        val view = help ?: return
+        help = null
+        remove(view)
+        placeDock(onTop = false)
+    }
+
+    /** Next to the dock, on the side of the page. */
+    private fun helpParams() = params(touchable = true).apply {
+        width = LayoutParams.MATCH_PARENT
+        gravity = if (dockOnTop) Gravity.TOP else Gravity.BOTTOM
+        y = (if (dockOnTop) screen.top else screen.bottom) + (dock?.height?.takeIf { it > 0 } ?: dp(HELP_GAP_DP))
+    }
+
+    private fun placeHelp() {
+        val view = help ?: return
+        val lp = helpParams()
+        val old = view.layoutParams as? LayoutParams
+        if (old?.y == lp.y && old.gravity == lp.gravity) return
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    fun showArrow(way: SwipeWay) {
+        hideArrow()
+        placeDock(onTop = true)
+        val view = SwipeArrowView(service, way, kit.palette.accent)
+        val lp = params(touchable = false).apply {
+            gravity = Gravity.CENTER
+            y = dp(ARROW_DOWN_DP)
+        }
+        if (runCatching { wm.addView(view, lp) }.isSuccess) arrow = view
+    }
+
+    fun hideArrow() {
+        arrow?.let(::remove)
+        arrow = null
+    }
+
+    /** A question in the middle of a run: Stop stays, and the page behind it stays clear. */
+    fun askDuringRun(question: String, options: List<String>, onPick: (Int) -> Unit) {
+        hideRing()
+        hideArrow()
+        val view = cards.offer(question, options, celebrate = false) { i -> if (card != null) onPick(i) }
+        val line = kit.label(" ", 17f, color = kit.palette.inkMuted).apply { gravity = Gravity.CENTER }
+        view.add(line, 12)
+        help?.visibility = View.GONE
+        if (runCatching { showCard(view) }.isFailure) {
+            help?.visibility = View.VISIBLE
+            return
+        }
+        hearing = line
+    }
+
+    fun closeQuestion() {
+        hearing = null
+        help?.visibility = View.VISIBLE
+        dismiss()
+    }
+
+    /** Shows that the microphone is open. */
+    fun showListening(on: Boolean, line: String) {
+        help?.setListening(on)
+        hearing?.text = if (on) line else " "
     }
 
     fun ripple(x: Float, y: Float) {
@@ -239,7 +336,7 @@ class ActionOverlay(
     /** In the lower part of the screen, above the Stop button when there is one. */
     private fun showCard(view: FlowerCardView) {
         dismiss()
-        showVeil(VEIL_ASK)
+        if (!guided || dock == null) showVeil(VEIL_ASK)
         val lp = params(touchable = true).apply {
             width = LayoutParams.MATCH_PARENT
             gravity = Gravity.BOTTOM
@@ -293,7 +390,7 @@ class ActionOverlay(
         remove(view)
         if (dock != null) {
             dock?.visibility = View.VISIBLE
-            showVeil(if (steps.worthListing) VEIL_RUN else 0f)
+            if (!guided) showVeil(if (steps.worthListing) VEIL_RUN else 0f)
         } else {
             hideAll()
         }
@@ -301,8 +398,11 @@ class ActionOverlay(
     }
 
     fun hideAll() {
-        listOfNotNull(card, stop, dock, veil, ring).forEach(::remove)
+        listOfNotNull(card, stop, dock, veil, ring, arrow, help).forEach(::remove)
         ring = null
+        arrow = null
+        help = null
+        hearing = null
         card = null
         stop = null
         dock = null
@@ -355,6 +455,10 @@ class ActionOverlay(
     private companion object {
         const val RIPPLE_MS = 450L
         const val VEIL_MS = 260L
+
+        /** Until the dock has been measured. */
+        const val HELP_GAP_DP = 124
+        const val ARROW_DOWN_DP = 120
 
         /** Long enough to read two short lines. */
         const val END_MS = 5_000L

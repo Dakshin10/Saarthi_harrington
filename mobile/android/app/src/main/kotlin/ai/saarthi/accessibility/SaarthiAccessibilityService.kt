@@ -454,6 +454,13 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 ttsSpeaker.speak(text, GuidedStrings.localeFor(language))
             }
         }
+        override fun isSpeaking() = ::ttsSpeaker.isInitialized && ttsSpeaker.isSpeaking()
+        override fun stopSpeaking() {
+            if (::ttsSpeaker.isInitialized) ttsSpeaker.stop()
+        }
+        override fun mayListenAfterQuestion() =
+            ai.saarthi.settings.NativeSettings.keepListening(this@SaarthiAccessibilityService) &&
+                !runCatching { getSystemService(android.media.AudioManager::class.java).isMusicActive }.getOrDefault(false)
         override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
         override fun groundOnScreen(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) =
             groundForMode(request, onPoint)

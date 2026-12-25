@@ -13,8 +13,10 @@ A restatement is dropped, and the user's own words are used, when the model fail
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import unicodedata
+from collections.abc import Coroutine
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -179,3 +181,27 @@ async def understand(spoken: str, language: str) -> str:
     reason = "no_answer" if not command else unfaithful(spoken, command)
     log.info("action_understood", used=reason is None, reason=reason or "ok")
     return spoken if reason is not None else command
+
+
+# Requests that are worked out while the user opens the app, by run id. Lost with a restart: the
+# request is then understood when the app is open.
+_MAX_WAITING = 64
+_waiting: dict[str, asyncio.Task[str]] = {}
+
+
+def understand_meanwhile(run_id: str, work: Coroutine[Any, Any, str]) -> None:
+    while len(_waiting) >= _MAX_WAITING:
+        forget(next(iter(_waiting)))
+    _waiting[run_id] = asyncio.create_task(work)
+
+
+async def understood(run_id: str) -> str | None:
+    """The restated request of [run_id], or None when nothing was being worked out."""
+    task = _waiting.pop(run_id, None)
+    return await task if task is not None else None
+
+
+def forget(run_id: str) -> None:
+    task = _waiting.pop(run_id, None)
+    if task is not None:
+        task.cancel()

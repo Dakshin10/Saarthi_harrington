@@ -40,6 +40,14 @@ interface ModeHost {
     /** Speaks in [language] (the run's own language can differ from the service's). */
     fun speak(text: String, language: String = this.language)
 
+    /** True while something is being read out. */
+    fun isSpeaking(): Boolean = false
+
+    fun stopSpeaking() {}
+
+    /** After a question: false while music plays, or when the user switched this off. */
+    fun mayListenAfterQuestion(): Boolean = false
+
     /** A redacted snapshot of the current screen, built like the guide's own, or null if unreadable. */
     fun captureScreen(): CapturedScreen?
 

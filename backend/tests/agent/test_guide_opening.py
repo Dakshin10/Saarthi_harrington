@@ -1,0 +1,160 @@
+"""Guide mode: the user opens the app, and the server is ready for what comes after it.
+
+Also "open <title> video": both modes know it without a model call.
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from app.agent import guide_wording
+from app.agent.action_lookups import YOUTUBE, match_search
+from app.agent.nodes import action_agent as aa
+from app.agent.schemas import ElementRole
+from tests.agent.test_action_mode import (
+    LAUNCHER,
+    el,
+    new_state,
+    no_model,
+    result,
+    screen,
+    start,
+)
+from tests.agent.test_guide_loop import LANGUAGES, directive, guide
+
+__all__ = ["no_model"]
+
+GOAL = "Open Stranger Things video"
+QUERY = "Stranger Things"
+
+
+def tube(sig: str, *elements: Any, keyboard: bool = False) -> dict[str, Any]:
+    return {**screen(sig, YOUTUBE, *elements), "keyboard_visible": keyboard}
+
+
+TUBE_HOME = tube("yt_home", el("e0", "YouTube Premium", role=ElementRole.image, clickable=False),
+                 el("e2", "Search", role=ElementRole.image), el("e3", "Home"), el("e4", "Shorts"))
+TUBE_FIELD = tube("yt_field", el("e1", "Navigate up", role=ElementRole.image_button),
+                  el("e2", "Search YouTube", role=ElementRole.edit_text), keyboard=True)
+TUBE_TYPED = tube("yt_typed", el("e2", QUERY, role=ElementRole.edit_text),
+                  el("e4", None, role=ElementRole.other),
+                  el("e5", "stranger things", role=ElementRole.text, clickable=False,
+                     ancestor="e4"), keyboard=True)
+TUBE_RESULTS = tube("yt_results", el("e0", "stranger things", role=ElementRole.text),
+                    el("e1", "Clear", role=ElementRole.image), el("e4", "Home"))
+TUBE_TITLES = tube("yt_titles", el("e0", "stranger things", role=ElementRole.text),
+                   el("e1", "Sponsored: Stranger Things shirts"),
+                   el("e2", "Stranger Things 5 | Official Trailer - play video"))
+
+
+@pytest.mark.parametrize(("goal", "query"), [
+    (GOAL, QUERY),
+    ("Play Stranger Things on YouTube", QUERY),
+    ("open YouTube and play Stranger Things", QUERY),
+    ("please show me the Stranger Things trailer", "Stranger Things trailer"),
+    ("play old Tamil songs", "old Tamil songs"),
+    ("Stranger Things வீடியோ போடு", QUERY),
+    ("Stranger Things video podu", QUERY),
+    ("Stranger Things का वीडियो चलाओ", QUERY),
+    ("Stranger Things video chalao", QUERY),
+])
+def test_a_video_to_play(goal: str, query: str) -> None:
+    assert match_search(goal) == {"kind": "SEARCH", "package": YOUTUBE, "query": query,
+                                  "play": True}
+
+
+@pytest.mark.parametrize("goal", [
+    "Open the video", "open my video", "play video", "Play songs on YouTube", "start a video call",
+    "Open the last WhatsApp video", "open the video from ravi in gallery", "play this song",
+    "Open Stranger Things video and share it",
+])
+def test_other_videos_are_left_to_the_model(goal: str) -> None:
+    assert match_search(goal) is None
+
+
+async def test_action_plays_the_video_without_a_question(no_model: list[str]) -> None:
+    state = await start(new_state(), GOAL, LAUNCHER)
+    step = directive(state)["steps"][0]
+    assert (step["action"], step["intent"]["play"]) == ("open_intent", True)
+    state = await result(state, TUBE_RESULTS)
+    assert directive(state)["outcome"] == "done"
+
+
+async def test_guide_names_the_app_for_the_phone(no_model: list[str]) -> None:
+    step = directive(await guide(GOAL))["steps"][0]
+    assert (step["action"], step["package"], step["label"]) == ("open_app", YOUTUBE, "YouTube")
+    step = directive(await guide("Set an alarm for 6 am"))["steps"][0]
+    assert (step["action"], step["label"]) == ("open_app", "Clock")
+
+
+async def test_guide_leads_through_youtube_without_a_model(no_model: list[str]) -> None:
+    state = await result(await guide(GOAL), TUBE_HOME)
+    assert directive(state)["steps"][0]["element_id"] == "e2"
+    state = await result(state, TUBE_FIELD)
+    step = directive(state)["steps"][0]
+    assert (step["action"], step["text"]) == ("type_text", QUERY)
+    state = await result(state, TUBE_TYPED)
+    step = directive(state)["steps"][0]
+    assert (step["action"], step["element_id"]) == ("tap", "e4")
+    state = await result(state, TUBE_RESULTS)  # YouTube does not always tell what its rows are
+    assert directive(state)["steps"][0]["action"] == "wait"
+    state = await result(state, TUBE_RESULTS)
+    done = directive(state)
+    assert (done["outcome"], done["speech_text"]) == ("done", guide_wording.say("choose_video", "en"))
+
+
+async def test_guide_rings_the_video_when_its_title_can_be_read(no_model: list[str]) -> None:
+    state = await result(await guide(GOAL), TUBE_HOME)
+    for snap in (TUBE_FIELD, TUBE_TYPED, TUBE_TITLES):
+        state = await result(state, snap)
+    assert directive(state)["steps"][0]["element_id"] == "e2"
+    state = await result(state, tube("yt_watch", el("e0", "Pause video")))
+    assert directive(state)["outcome"] == "done"
+
+
+async def test_the_request_is_worked_out_while_the_user_opens_the_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = asyncio.Event()
+    asked: list[str] = []
+
+    async def slow(spoken: str, language: str) -> str:
+        asked.append(spoken)
+        await release.wait()
+        return "Search for bhajans on YouTube"
+
+    monkeypatch.setattr(aa, "understand", slow)
+    state = await guide("I feel like hearing some bhajans in youtube today")
+    assert directive(state)["steps"][0]["package"] == YOUTUBE  # at once, while the model thinks
+    await asyncio.sleep(0)
+    assert asked
+    release.set()
+    state = await result(state, TUBE_HOME)
+    assert directive(state)["steps"][0]["element_id"] == "e2"
+    assert (state.action_run or {})["goal"] == "Search for bhajans on YouTube"
+    assert len(asked) == 1
+
+
+async def test_a_request_that_turns_out_to_be_refused_ends_after_the_app_opened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def pays(spoken: str, language: str) -> str:
+        return "Send money to Ravi with UPI"
+
+    monkeypatch.setattr(aa, "understand", pays)
+    state = await result(await guide("in whatsapp give ravi what I owe"), TUBE_HOME)
+    assert directive(state)["outcome"] == "refused"
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+async def test_a_missing_app_ends_quietly(language: str, no_model: list[str]) -> None:
+    lines = set()
+    for reason in ("app_not_installed", "app_store_page"):
+        state = await result(await guide(GOAL, language=language), LAUNCHER, outcome="REFUSED",
+                             executed=0, reason_code=reason)
+        assert directive(state)["outcome"] == "stopped"
+        assert "YouTube" in directive(state)["speech_text"]
+        lines.add(directive(state)["speech_text"])
+    assert len(lines) == 2

@@ -470,4 +470,91 @@ class GuideExecutorTest {
         guide.tap(1f, 1f) { assertEquals(Outcome.DONE, it) }
         assertEquals("ring:Bluetooth", pointed.last())
     }
+
+    // --- opening the app (guide_user_opens_apps) ------------------------------------------
+
+    private class FakeOpener : ai.saarthi.action.core.AppOpener {
+        val asked = mutableListOf<String>()
+        var done: ((Outcome, String?) -> Unit)? = null
+        var cancelled = 0
+
+        override fun begin(packageName: String, name: String?, done: (Outcome, String?) -> Unit) {
+            asked += "$packageName/$name"
+            this.done = done
+        }
+
+        override fun cancel() {
+            cancelled++
+        }
+    }
+
+    private fun coreWith(opener: ai.saarthi.action.core.AppOpener?, isHome: (String) -> Boolean = { false }) = ActionRunCore(
+        executor = guide, screen = { screenNow?.copy(snapshotId = "s${++captures}", capturedAtMs = sched.now) }, link = { sent += it },
+        prompter = prompter, ui = ui, launcher = GuideLauncher(launcher), scheduler = sched, nextSeq = { ++seq }, guided = true,
+        opener = opener, keepsPrivate = isHome,
+    )
+
+    private val openYouTube = JSONObject().put("action", "open_app").put("package", "com.google.android.youtube").put("label", "YouTube")
+
+    @Test
+    fun theUserOpensTheAppAndTheRunGoesOnWhenItIsOpen() {
+        val opener = FakeOpener()
+        core = coreWith(opener)
+        command(begin(), openYouTube)
+        assertEquals(listOf("com.google.android.youtube/YouTube"), opener.asked)
+        assertEquals(emptyList<String>(), launcher.opened)
+        assertFalse(ui.events.any { it.startsWith("acting") }) // never "Opening YouTube" before a yes
+        sched.advance(120_000)
+        assertTrue(results().isEmpty())
+        opener.done!!(Outcome.DONE, null)
+        sched.advance(2_000)
+        assertEquals("DONE", ended().first)
+    }
+
+    @Test
+    fun whyTheAppDidNotOpenIsToldToTheServer() {
+        val opener = FakeOpener()
+        core = coreWith(opener)
+        command(begin(), openYouTube)
+        opener.done!!(Outcome.REFUSED, "app_not_installed")
+        assertEquals("REFUSED" to "app_not_installed", ended())
+    }
+
+    @Test
+    fun settingsAreStillOpenedForTheUser() {
+        val opener = FakeOpener()
+        core = coreWith(opener)
+        command(begin(), step("open_app").put("package", "com.android.settings"))
+        assertEquals(listOf("app:com.android.settings"), launcher.opened)
+        assertTrue(opener.asked.isEmpty())
+    }
+
+    @Test
+    fun withTheSettingOffTheAppIsOpenedAsBefore() {
+        command(begin(), openYouTube)
+        assertEquals(listOf("app:com.google.android.youtube"), launcher.opened)
+        assertTrue(ui.events.any { it.startsWith("acting") })
+    }
+
+    @Test
+    fun stopAlsoEndsTheWaitForTheApp() {
+        val opener = FakeOpener()
+        core = coreWith(opener)
+        command(begin(), openYouTube)
+        core.stop()
+        assertTrue(opener.cancelled > 0)
+        opener.done!!(Outcome.DONE, null)
+        sched.advance(5_000)
+        assertTrue(results().isEmpty())
+    }
+
+    @Test
+    fun theHomeScreenStaysOnThePhone() {
+        screenNow = home
+        core = coreWith(FakeOpener()) { it == home.packageName }
+        begin()
+        val screen = sent.first().getJSONObject("screen")
+        assertEquals(0, screen.getJSONArray("elements").length())
+        assertEquals(home.packageName, screen.getString("package"))
+    }
 }

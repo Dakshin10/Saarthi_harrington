@@ -14,6 +14,7 @@ import android.content.Context
  * - `actionModeStatus` → {available, consent, running, shizuku}
  * - `actionSetConsent` {granted} → revoking stops any run and clears action state
  * - `actionSetOldGuide` {old} → Boolean: guide with the old engine, or on this loop (default)
+ * - `actionSetGuideUserOpensApps` {on} → Boolean: in Guide the user opens the app, or Saarthi does
  * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent, mode?} → Boolean; mode "guide" needs no consent
  * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
  */
@@ -48,6 +49,7 @@ class ActionModeHooks : ModeHooks {
                 "serviceConnected" to (host != null),
                 "consent" to (ctx?.let { ActionConsent.granted(it) } ?: false),
                 "guideLoop" to (ctx?.let { GuideEngine.usesActionLoop(it) } ?: false),
+                "guideUserOpensApps" to (ctx?.let { GuideEngine.userOpensApps(it) } ?: false),
                 "running" to (controller?.running ?: false),
                 "shizuku" to (ctx?.let { ShizukuControlHost(it).availability().name } ?: "UNKNOWN"),
             )
@@ -62,6 +64,12 @@ class ActionModeHooks : ModeHooks {
                 val c = ctx ?: return false
                 controller?.stop()
                 GuideEngine.useOld(c, args["old"] == true)
+                true
+            }
+            "actionSetGuideUserOpensApps" -> {
+                val c = ctx ?: return false
+                controller?.stop()
+                GuideEngine.letUserOpenApps(c, args["on"] == true)
                 true
             }
             "actionStart" -> controller?.start(args) ?: false

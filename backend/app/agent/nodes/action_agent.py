@@ -59,15 +59,16 @@ from app.agent.action_settings import (
     switch_name,
 )
 from app.agent.action_text_size import match_text_size, open_text_size_step, text_size_next
-from app.agent.action_understanding import understand
+from app.agent.action_understanding import forget, understand, understand_meanwhile, understood
 from app.agent.action_wording import (
     app_name,
     messaging_sentence,
     setting_sentence,
     step_sentence,
 )
+from app.agent.action_youtube import VIDEO_RUNG, youtube_next
 from app.agent.guide_checks import is_only_unnamed_button, person_not_listed, results_shown
-from app.agent.guide_wording import guide_sentence
+from app.agent.guide_wording import guide_app_name, guide_sentence
 from app.agent.guide_wording import say as guide_say
 from app.agent.intent_fidelity import extract_direction
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
@@ -153,11 +154,18 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
     }
 
 
+def _named(step: WireStep) -> WireStep:
+    """An app to open carries its name: the user is asked for it, and may not have it."""
+    if step.action != "open_app" or step.label:
+        return step
+    return step.model_copy(update={"label": guide_app_name(step.package)})
+
+
 def _command(run: ActionRun, snap: ScreenSnapshot, rung: str, steps: list[WireStep],
              speech: str | None = None) -> dict[str, Any]:
     """[speech] is the model's own sentence; other rungs get a sentence made for the step."""
     if run.mode == "guide":
-        steps = steps[:1]
+        steps = [_named(steps[0])]
         speech = guide_sentence(steps[0].model_dump(), snap, run.language)
         run.asked_at = time.time()
     elif speech is None:
@@ -783,6 +791,23 @@ def _slider_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[s
     return _command(run, snap, "recipe", [move.step])
 
 
+def _youtube_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
+    """Guide mode: a YouTube search step by step; None hands over to the next rung."""
+    move = youtube_next(run, snap) if run.mode == "guide" else None
+    if move is None:
+        return None
+    if move.kind == "playing":
+        return _done(run, "done", "video_opened", run.language)
+    if move.step is None:
+        return _done(run, "done", "videos_shown", run.language,
+                     speech=guide_say("choose_video", run.language))
+    cmd = _command(run, snap, "recipe", [move.step])
+    if move.kind == "video":
+        run.pending_rung = VIDEO_RUNG
+        cmd["action_run"] = run.model_dump()
+    return cmd
+
+
 def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
     """A sum pressed on the phone's calculator; None hands over to the next rung."""
     keys = None if run.sum_off else match_sum(run.goal)
@@ -902,6 +927,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                       or _notes_rung(run, snap, first=False)
                       or _sum_rung(run, snap, first=False)) is not None:
         return own
+    if not first and (tube := _youtube_rung(run, snap)) is not None:
+        return tube
     if not first and (move := _messaging_rung(run, snap, first=False)) is not None:
         return move
     if not first and (calling := _calling_rung(run, snap, first=False)) is not None:
@@ -963,6 +990,21 @@ def _only_waited(run: ActionRun) -> bool:
     return len(last) == _GUIDE_WAITS and all(s["action"] == "wait" for s in last)
 
 
+def _restated(run: ActionRun, goal: str) -> ActionRun:
+    return run if goal == run.goal else run.model_copy(update={"goal": goal, "spoken": run.goal})
+
+
+def _phone_refused(run: ActionRun, why: str) -> dict[str, Any]:
+    """The phone did not do the step. A missing app ends quietly, with its name."""
+    if why in ("app_not_installed", "app_store_page"):
+        name = str((run.pending_steps or [{}])[0].get("label") or "")
+        return _done(run, "stopped", why, run.language,
+                     speech=guide_say(why, run.language, x=name))
+    # Only the phone's own safety check is a refusal; an app that will not open is a failure.
+    ended = "refused" if why.startswith("local_veto") else "failed"
+    return _done(run, ended, f"phone_veto:{why}", run.language)
+
+
 async def action_agent_node(state: SessionState) -> dict[str, Any]:
     """Entry for ACTION_START / ACTION_RESULT / ACTION_CONTROL events in action mode."""
     settings = get_settings()
@@ -982,11 +1024,15 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             return _done(run, "failed", "no_screen", run.language)
         run.signatures.append(_signature(snap))
         if not rung_knows(run.goal, local_day(event), run.language):
-            goal = await understand(run.goal, run.language)
-            if is_refused_intent(goal):
+            app = named_app_for(run.goal) if run.mode == "guide" else None
+            if app is not None and app != snap.package:
+                # The user opens the app meanwhile, so she does not wait for the model.
+                run.understanding = True
+                understand_meanwhile(run.run_id, understand(run.goal, run.language))
+                return _command(run, snap, "intent", [WireStep(action="open_app", package=app)])
+            run = _restated(run, await understand(run.goal, run.language))
+            if is_refused_intent(run.goal):
                 return _refuse(run)
-            if goal != run.goal:
-                run = run.model_copy(update={"goal": goal, "spoken": run.goal})
         return await _next_decision(run, snap, event, first=True)
 
     if run is None:
@@ -998,6 +1044,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             return {}
         command = event.get("command")
         if command == "STOP":
+            forget(run.run_id)
             return _done(run, "stopped", "user_stop", lang)
         if command == "STEER":
             text = str(event.get("text") or "").strip()
@@ -1025,6 +1072,15 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     if event.get("run_id") != run.run_id or event.get("command_id") != run.pending_command_id:
         log.info("action_result_ignored", reason="stale_command_id")
         return {}
+    if run.understanding:
+        run.understanding = False
+        if event.get("outcome") == "REFUSED":
+            forget(run.run_id)  # the app did not open: nothing is left to work out
+            return _phone_refused(run, str(event.get("reason_code") or "unknown"))
+        goal = await understood(run.run_id) or await understand(run.goal, lang)
+        run = _restated(run, goal)
+        if is_refused_intent(run.goal):
+            return _refuse(run)
     outcome = event.get("outcome")
     executed = int(event.get("executed") or 0)
     if outcome == "UNKNOWN":
@@ -1036,9 +1092,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         why = str(event.get("reason_code") or "unknown")
         if why == "open_intent_failed" and snap is not None and _opened_settings_page(run):
             return _open_main_settings(run, snap)
-        # Only the phone's own safety check is a refusal; an app that will not open is a failure.
-        ended = "refused" if why.startswith("local_veto") else "failed"
-        return _done(run, ended, f"phone_veto:{why}", lang)
+        return _phone_refused(run, why)
     # DONE (possibly a partial chunk) or INVALID (stale / unknown target): record what ran.
     for step in run.pending_steps[:executed]:
         run.executed.append({

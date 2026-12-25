@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.agent.action_settings import switch_name
-from app.agent.action_wording import open_sentence, step_sentence
+from app.agent.action_wording import app_name, open_sentence, step_sentence
 from app.agent.schemas import Element, ScreenSnapshot
 
 # NEEDS NATIVE REVIEW: every line except English.
@@ -123,6 +123,33 @@ TEXT: dict[str, dict[str, str]] = {
         "te": "ఈ పేజీలో నేను దారి చూపలేను. దయచేసి ఇక్కడ జాగ్రత్తగా ఉండండి.",
         "ml": "ഈ പേജിൽ എനിക്ക് വഴി കാണിക്കാനാവില്ല. ദയവായി ഇവിടെ ശ്രദ്ധിക്കൂ.",
     },
+    "choose_video": {
+        "en": "Here are the videos. Tap the one you want to see.",
+        "ta": "வீடியோக்கள் இதோ. நீங்கள் பார்க்க விரும்புவதைத் தொடுங்கள்.",
+        "ta_mixed": "Videos idho. Neenga paaka virumbaradha thodunga.",
+        "hi": "ये रहे वीडियो। जो देखना हो उस पर टैप करें।",
+        "kn": "ವೀಡಿಯೊಗಳು ಇಲ್ಲಿವೆ. ನೀವು ನೋಡಬೇಕಾದುದನ್ನು ಒತ್ತಿ.",
+        "te": "వీడియోలు ఇవిగో. మీరు చూడాలనుకున్నది నొక్కండి.",
+        "ml": "വീഡിയോകൾ ഇതാ. കാണേണ്ടത് അമർത്തൂ.",
+    },
+    "app_not_installed": {
+        "en": "Okay. {x} is not on this phone, so I stopped here.",
+        "ta": "சரி. {x} இந்த ஃபோனில் இல்லை, அதனால் இங்கே நிறுத்திவிட்டேன்.",
+        "ta_mixed": "Sari. {x} indha phone-la illa, adhanaala inga niruthitten.",
+        "hi": "ठीक है। {x} इस फ़ोन में नहीं है, इसलिए मैं यहीं रुक गया।",
+        "kn": "ಸರಿ. {x} ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಲ್ಲ, ಆದ್ದರಿಂದ ಇಲ್ಲಿಗೆ ನಿಲ್ಲಿಸಿದೆ.",
+        "te": "సరే. {x} ఈ ఫోన్‌లో లేదు, అందుకే ఇక్కడ ఆపాను.",
+        "ml": "ശരി. {x} ഈ ഫോണിൽ ഇല്ല, അതിനാൽ ഇവിടെ നിർത്തി.",
+    },
+    "app_store_page": {
+        "en": "This is the page for {x}. Install it only if you want it.",
+        "ta": "இது {x} பக்கம். உங்களுக்கு வேண்டுமானால் மட்டும் இன்ஸ்டால் செய்யுங்கள்.",
+        "ta_mixed": "Idhu {x} page. Ungalukku venumna mattum install pannunga.",
+        "hi": "यह {x} का पेज है। चाहिए तभी इंस्टॉल करें।",
+        "kn": "ಇದು {x} ಪುಟ. ನಿಮಗೆ ಬೇಕಿದ್ದರೆ ಮಾತ್ರ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ.",
+        "te": "ఇది {x} పేజీ. మీకు కావాలంటేనే ఇన్‌స్టాల్ చేయండి.",
+        "ml": "ഇത് {x} പേജാണ്. വേണമെങ്കിൽ മാത്രം ഇൻസ്റ്റാൾ ചെയ്യൂ.",
+    },
     "unproven": {
         "en": "I cannot tell if this is finished. Please look at the screen.",
         "ta": "இது முடிந்ததா என்று எனக்குத் தெரியவில்லை. திரையைப் பாருங்கள்.",
@@ -143,7 +170,17 @@ _APPS = {
     "com.google.android.calendar": "Calendar",
     "com.google.android.dialer": "Phone",
     "com.google.android.contacts": "Contacts",
+    "com.google.android.apps.photos": "Photos",
+    "com.google.android.apps.nbu.files": "Files",
+    "com.google.android.keep": "Notes",
+    "com.samsung.android.app.notes": "Samsung Notes",
+    "com.android.camera2": "Camera",
 }
+
+
+def guide_app_name(package: str | None) -> str | None:
+    """What the user is told the app is called, when the phone has no name for it."""
+    return _APPS.get(package or "") or app_name(package)
 
 
 def say(code: str, language: str, **values: str) -> str:

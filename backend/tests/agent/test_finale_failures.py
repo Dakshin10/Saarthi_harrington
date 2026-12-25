@@ -177,8 +177,7 @@ def youtube(sig: str, *els: Element, keyboard: bool = False) -> dict[str, Any]:
 
 
 async def test_the_results_page_ends_the_search(monkeypatch: pytest.MonkeyPatch) -> None:
-    prompts = scripted(monkeypatch, {"action": "tap", "element_id": "e31"},
-                       {"action": "tap", "element_id": "e34"})
+    prompts = scripted(monkeypatch)
     home = youtube("home", at("e31", "Search", ICON, (0.8, 0.04, 0.9, 0.09)),
                    at("e32", "Old Tamil songs, 3 hours", OTHER, (0.0, 0.3, 1.0, 0.5)))
     ideas = youtube("ideas", at("e33", "old tamil songs", FIELD, (0.1, 0.04, 0.8, 0.09)),
@@ -190,7 +189,7 @@ async def test_the_results_page_ends_the_search(monkeypatch: pytest.MonkeyPatch)
     state = await result(state, ideas)
     assert only_step(state)["element_id"] == "e34", "typed is not yet searched"
     assert directive(await result(state, found))["reason_code"] == "results_shown"
-    assert len(prompts) == 2
+    assert prompts == [], "the way through YouTube's search is known without the model"
 
 
 # --- G22, G7, G13, G21: straight to the page --------------------------------------------------

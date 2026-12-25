@@ -268,6 +268,8 @@ class ActionRun(BaseModel):
     setting_off: bool = False
     sum_off: bool = False
     notes_off: bool = False
+    # Guide mode: the request is still being worked out while the user opens the app.
+    understanding: bool = False
     # Switches the model pressed, by name, so that none is pressed twice.
     pending_switch: str | None = None
     pressed_switches: list[str] = Field(default_factory=list)

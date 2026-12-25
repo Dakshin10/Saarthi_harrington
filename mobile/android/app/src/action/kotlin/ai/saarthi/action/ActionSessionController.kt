@@ -6,6 +6,7 @@ import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ActionUi
 import ai.saarthi.action.core.Aim
+import ai.saarthi.action.core.AppOpening
 import ai.saarthi.action.core.ChatPrivacy
 import ai.saarthi.action.core.ChosenRows
 import ai.saarthi.action.core.ConfirmAnswer
@@ -24,6 +25,7 @@ import ai.saarthi.action.core.SnapshotView
 import ai.saarthi.action.core.TorchControl
 import ai.saarthi.action.core.ViewElement
 import ai.saarthi.action.core.textOrNull
+import ai.saarthi.action.exec.AndroidAppList
 import ai.saarthi.action.exec.AndroidIntentLauncher
 import ai.saarthi.action.exec.AndroidTorch
 import ai.saarthi.action.exec.ChosenRowReader
@@ -32,6 +34,7 @@ import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.GroundRequest
 import ai.saarthi.mode.ModeHost
 import ai.saarthi.screen.RedactedElement
+import ai.saarthi.voice.RecorderGuideMic
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -65,6 +68,16 @@ object ActionConsent {
 object GuideEngine {
     private const val PREFS = "saarthi_guide_engine"
     private const val KEY = "old_guide"
+    private const val USER_OPENS_APPS = "guide_user_opens_apps"
+    private const val USER_OPENS_APPS_DEFAULT = false
+
+    /** In Guide the user opens the app; off means Saarthi opens it, as before. */
+    fun userOpensApps(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(USER_OPENS_APPS, USER_OPENS_APPS_DEFAULT)
+
+    fun letUserOpenApps(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(USER_OPENS_APPS, on) }
+    }
 
     fun usesActionLoop(context: Context): Boolean = !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
 
@@ -159,6 +172,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private val chosenRows = ChosenRowReader(service)
     private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, HandlerScheduler(main))
     private var guided = false
+    private var opening: AppOpening? = null
+    private var openingTalk: AppOpeningTalk? = null
 
     /** Guide mode: the step is being asked again, so its sentence is said again. */
     private var sayAgain = false
@@ -199,6 +214,9 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             }
         }
         val launcher = AndroidIntentLauncher(service)
+        val apps = AndroidAppList(service, launcher)
+        val asksUser = guided && GuideEngine.userOpensApps(service)
+        opening = if (asksUser) appOpening(screen, apps, ov, scheduler) else null
         val c = ActionRunCore(
             executor = if (guided) guideExecutor(screen, scheduler) else executor,
             screen = screen,
@@ -216,6 +234,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             torch = if (guided) TorchControl { _, result -> result(false) } else AndroidTorch(service, main),
             log = ::log,
             guided = guided,
+            opener = opening,
+            keepsPrivate = { asksUser && apps.isHome(it) },
         )
         core = c
         ov.showRun("")
@@ -229,8 +249,19 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     /** Asks the user for every step. It is given no way to send input except going Home at the start. */
     private fun guideExecutor(screen: ScreenSource, scheduler: Scheduler): ActionExecutor {
         val guide = GuideExecutor(baseExecutor, screen, Pointer(), scheduler, GuideTorchWatch(service, main))
-        host.observeUser { event -> main.post { guide.onUserEvent(event) } }
+        host.observeUser { event ->
+            main.post {
+                guide.onUserEvent(event)
+                opening?.onUserEvent(event)
+            }
+        }
         return AvoidOverlayExecutor(guide, { overlay }, HandlerScheduler(main))
+    }
+
+    private fun appOpening(screen: ScreenSource, apps: AndroidAppList, ov: ActionOverlay, scheduler: Scheduler): AppOpening {
+        val talk = AppOpeningTalk(host, ov, language, main, RecorderGuideMic()) { core?.stop() }
+        openingTalk = talk
+        return AppOpening(screen, baseExecutor::canControl, apps, talk, scheduler).also { talk.opening = it }
     }
 
     private inner class Pointer : GuidePointer {
@@ -260,6 +291,9 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         }
         // The old run must not wake up again: its timers and answers belong to nobody now.
         c?.abandon()
+        openingTalk?.quiet()
+        openingTalk = null
+        opening = null
         host.observeUser(null)
         overlay?.hideAll()
         overlay = null

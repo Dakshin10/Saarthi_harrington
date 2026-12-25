@@ -44,7 +44,9 @@ def results_shown(run: ActionRun, snap: ScreenSnapshot) -> bool:
     typed them or tapped them, and the keyboard must be gone.
     """
     found = match_search(run.goal)
-    if found is None or snap.package != found["package"] or snap.keyboard_visible:
+    if found is None or found.get("play"):
+        return False  # a video is still to be chosen
+    if snap.package != found["package"] or snap.keyboard_visible:
         return False
     words = _plain(str(found["query"]))
     last = next((s for s in reversed(run.executed) if s["action"] != "wait"), None)

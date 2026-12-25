@@ -46,6 +46,7 @@ object IntentPlans {
     /** Opens the dialer only. ACTION_CALL, which places the call, must never appear here. */
     const val ACTION_DIAL = "android.intent.action.DIAL"
     const val ACTION_SEARCH = "android.intent.action.SEARCH"
+    const val ACTION_PLAY = "android.media.action.MEDIA_PLAY_FROM_SEARCH"
     const val ACTION_VIEW = "android.intent.action.VIEW"
     const val EXTRA_QUERY = "query"
     const val YOUTUBE = "com.google.android.youtube"
@@ -165,12 +166,12 @@ object IntentPlans {
         return IntentPlan(ACTION_DIAL, data = "tel:$number")
     }
 
-    /** Opens the results page for the user's own words. */
+    /** Opens the results page for the user's own words, or plays the best match when asked to. */
     fun search(spec: Map<String, Any?>): IntentPlan? {
         val query = (spec["query"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_QUERY } ?: return null
         val encoded = URLEncoder.encode(query, "UTF-8")
         return when (spec["package"]) {
-            YOUTUBE -> IntentPlan(ACTION_SEARCH, extras = mapOf(EXTRA_QUERY to query), packageName = YOUTUBE)
+            YOUTUBE -> IntentPlan(if (spec["play"] == true) ACTION_PLAY else ACTION_SEARCH, extras = mapOf(EXTRA_QUERY to query), packageName = YOUTUBE)
             MAPS -> IntentPlan(ACTION_VIEW, data = "geo:0,0?q=$encoded", packageName = MAPS)
             CHROME -> IntentPlan(ACTION_VIEW, data = "https://www.google.com/search?q=$encoded", packageName = CHROME)
             PLAY_STORE -> IntentPlan(ACTION_VIEW, data = "market://search?q=$encoded", packageName = PLAY_STORE)

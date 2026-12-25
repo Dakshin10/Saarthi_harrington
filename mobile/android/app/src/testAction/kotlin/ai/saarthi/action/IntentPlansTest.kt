@@ -152,6 +152,8 @@ class IntentPlansTest {
         assertEquals(IntentPlans.PLAY_STORE, store.packageName)
         val tube = planOf("kind" to "SEARCH", "package" to IntentPlans.YOUTUBE, "query" to words)!!
         assertEquals(words, tube.extras[IntentPlans.EXTRA_QUERY])
+        val play = planOf("kind" to "SEARCH", "package" to IntentPlans.YOUTUBE, "query" to words, "play" to true)!!
+        assertEquals(listOf(IntentPlans.ACTION_PLAY, IntentPlans.YOUTUBE, words), listOf(play.action, play.packageName, play.extras[IntentPlans.EXTRA_QUERY]))
         assertNull(planOf("kind" to "SEARCH", "package" to "com.evil", "query" to "x"))
         assertNull(planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to " "))
         assertNull(planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to "x".repeat(101)))

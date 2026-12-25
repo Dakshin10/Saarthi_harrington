@@ -2,7 +2,7 @@
 
 - DIAL: the phone's dialer with the number typed in. The user presses the call button.
 - SEARCH: the results page of YouTube, Google Maps, the Play Store or the web for the user's own
-  words.
+  words. With "play", the YouTube video itself.
 
 Both only open a page. Whole sentences must match: a longer request goes to the model.
 """
@@ -66,10 +66,46 @@ def match_dial(goal: str) -> dict[str, Any] | None:
 def match_search(goal: str) -> dict[str, Any] | None:
     text = " ".join(goal.split()).strip(" .?!")
     if _MORE.search(text.lower()):
-        return None
+        return _match_video(text)  # "open YouTube and play ..." is one request
     for names, package in _APPS:
         for pattern in _PATTERNS:
             m = re.fullmatch(pattern.replace("{app}", names), text, re.IGNORECASE)
             if m and 0 < len(m.group("q")) <= MAX_QUERY:
                 return {"kind": "SEARCH", "package": package, "query": m.group("q").strip()}
+    return _match_video(text)
+
+
+# "Open Stranger Things video": a title to look up on YouTube and play. NEEDS NATIVE REVIEW: every
+# word but the English, Tamil and Hindi ones.
+_PLAY = r"(?:play|watch|open|show(?: me)?|put on|start)"
+_TUBE = _APPS[1][0]
+_ON_TUBE = rf"(?: (?:on|in|from) (?:the )?(?:{_TUBE})(?: app)?)?"
+_THING = r"(?:trailers?|songs?|movies?|episodes?)"
+_VIDEO_PATTERNS = (
+    _POLITE + _PLAY + r" (?:the |a )?(?P<q>.+?) videos?" + _ON_TUBE,
+    _POLITE + _PLAY + r" (?:the |a )?(?P<q>.+? " + _THING + r")" + _ON_TUBE,
+    _POLITE + r"(?:play|watch) (?P<q>.+?) (?:on|in|from) (?:the )?(?:" + _TUBE + r")(?: app)?",
+    _POLITE + r"(?:open|go to|start) (?:the )?(?:" + _TUBE + r")(?: app)?(?: and| then|,)* "
+    r"(?:play|watch) (?P<q>.+?)(?: videos?)?",
+    r"(?P<q>.+?) (?:video|வீடியோவை|வீடியோ) (?:podu|podunga|kaattu|open pannu|play pannu|"
+    r"open pannunga|play pannunga|போடு|போடுங்க|போடுங்கள்|காட்டு|திற|திறங்கள்|ப்ளே பண்ணு)",
+    r"(?P<q>.+?)(?: का| की| के| ka| ki)? (?:video|वीडियो|विडियो) (?:chalao|lagao|dikhao|kholo|"
+    r"चलाओ|चलाइए|लगाओ|दिखाओ|खोलो|खोलिए)",
+    r"(?P<q>.+?) (?:video|ವೀಡಿಯೊ|ವಿಡಿಯೋ) (?:haaku|ಹಾಕು|ಹಾಕಿ|ತೋರಿಸು|ತೋರಿಸಿ|ತೆರೆಯಿರಿ|ಪ್ಲೇ ಮಾಡಿ)",
+    r"(?P<q>.+?) (?:video|వీడియో) (?:pettu|పెట్టు|పెట్టండి|చూపించు|చూపించండి|తెరవండి|ప్లే చేయండి)",
+    r"(?P<q>.+?) (?:video|വീഡിയോ) (?:vekku|വെക്കൂ|കാണിക്കൂ|തുറക്കൂ|പ്ലേ ചെയ്യൂ)",
+)
+# A video on the phone or in a chat, one that is already open, or no title at all.
+_NOT_A_TITLE = re.compile(
+    r"\b(?:my|our|this|that|last|first|next|gallery|camera|photos?|whats ?app|facebook|instagram|"
+    r"telegram|status|calls?|recorded|downloaded|sent|and)\b|^(?:an?|the|some|any|new|music|"
+    r"(?:the |a |some )?(?:songs?|videos?|movies?|music|trailers?|episodes?))$", re.IGNORECASE)
+
+
+def _match_video(text: str) -> dict[str, Any] | None:
+    for pattern in _VIDEO_PATTERNS:
+        m = re.fullmatch(pattern, text, re.IGNORECASE)
+        query = m.group("q").strip() if m else ""
+        if query and len(query) <= MAX_QUERY and not _NOT_A_TITLE.search(query):
+            return {"kind": "SEARCH", "package": YOUTUBE, "query": query, "play": True}
     return None

@@ -114,6 +114,10 @@ class ActionRunCore(
     private val log: (event: String, fields: Map<String, Any?>) -> Unit = { _, _ -> },
     /** Guide mode: the user does every step, so steps have no time limit and no confirm card. */
     private val guided: Boolean = false,
+    /** Guide mode: the user opens the app; null opens it for them. Settings are always opened. */
+    private val opener: AppOpener? = null,
+    /** Screens whose content stays on the phone (the home screen): only the package is sent. */
+    private val keepsPrivate: (String) -> Boolean = { false },
 ) {
     enum class State {
         IDLE,
@@ -199,10 +203,19 @@ class ActionRunCore(
                 .put("vision_consent", visionConsent)
                 .put("local_date", localDate ?: JSONObject.NULL)
                 .put("utc_offset_minutes", utcOffsetMinutes ?: JSONObject.NULL)
-                .put("screen", ActionWire.snapshotJson(view)),
+                .put("screen", wireScreen(view)),
         )
         armServerTimeout()
         log("action_start_sent", mapOf("elements" to view.elements.size))
+    }
+
+    private fun wireScreen(view: SnapshotView): JSONObject =
+        ActionWire.snapshotJson(if (keepsPrivate(view.packageName)) view.copy(elements = emptyList()) else view)
+
+    /** Ends whatever the phone or the user is in the middle of. */
+    private fun releaseInputs() {
+        executor.releaseAll()
+        opener?.cancel()
     }
 
     /** The backend could not be reached. The run ends now; nothing more is tapped. */
@@ -213,7 +226,7 @@ class ActionRunCore(
     private fun fail(reasonCode: String) {
         epoch++
         cancelTimers()
-        executor.releaseAll()
+        releaseInputs()
         state = State.DONE
         ui.failed(reasonCode)
     }
@@ -238,7 +251,7 @@ class ActionRunCore(
     fun stop() {
         val wasActive = state.isActive
         epoch++
-        executor.releaseAll()
+        releaseInputs()
         prompter.dismiss()
         cancelTimers()
         state = State.STOPPED
@@ -257,7 +270,7 @@ class ActionRunCore(
         val wasActive = state.isActive
         epoch++
         cancelTimers()
-        executor.releaseAll()
+        releaseInputs()
         state = State.STOPPED
         currentCommandId = null
         if (wasActive && id != null) {
@@ -384,9 +397,17 @@ class ActionRunCore(
         state = State.EXECUTING
         if (steps.any { it.intent?.optString("kind") in ASKS_LATER }) ui.willAsk()
         // After a "yes" the caption is the question that was just answered: not shown again.
-        if (cmd.commandId in confirmed) ui.acting("", "") else ui.acting(cmd.captionText, cmd.speechText)
+        // The user opens the app: the opener has its own words, and nothing says "Opening" yet.
+        when {
+            openedByUser(steps.firstOrNull()) -> Unit
+            cmd.commandId in confirmed -> ui.acting("", "")
+            else -> ui.acting(cmd.captionText, cmd.speechText)
+        }
         runStep(cmd, steps, planned, 0, epoch)
     }
+
+    private fun openedByUser(step: ActStep?): Boolean =
+        opener != null && step?.action == StepAction.OPEN_APP && step.packageName != SETTINGS_PACKAGE
 
     private fun runStep(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView, i: Int, myEpoch: Int) {
         if (myEpoch != epoch || state != State.EXECUTING) return
@@ -447,7 +468,7 @@ class ActionRunCore(
         timers += cancelTimeout
         val warning = cmd.warning || cmd.requiresConfirm || LocalActionSafety.check(freshStep, fresh) is LocalActionSafety.Verdict.Confirm
         executor.aim(Aim(freshStep.action, aimedAt(target, freshStep, fresh), fresh, warning))
-        perform(target, fresh) { outcome, reason ->
+        perform(target, freshStep, fresh) { outcome, reason ->
             if (answered || myEpoch != epoch) return@perform
             answered = true
             cancelTimeout()
@@ -472,7 +493,7 @@ class ActionRunCore(
         return view.element(id ?: step.elementId)
     }
 
-    private fun perform(target: ActionCommandMapper.Target, fresh: SnapshotView, done: (Outcome, String?) -> Unit) {
+    private fun perform(target: ActionCommandMapper.Target, step: ActStep, fresh: SnapshotView, done: (Outcome, String?) -> Unit) {
         val plain: (Outcome) -> Unit = { done(it, null) }
         when (target) {
             is ActionCommandMapper.Target.Tap -> {
@@ -492,8 +513,11 @@ class ActionRunCore(
             is ActionCommandMapper.Target.Swipe -> executor.swipe(target.x1, target.y1, target.x2, target.y2, plain)
             ActionCommandMapper.Target.Back -> executor.globalBack(plain)
             ActionCommandMapper.Target.Home -> executor.globalHome(plain)
-            is ActionCommandMapper.Target.OpenApp ->
+            is ActionCommandMapper.Target.OpenApp -> if (openedByUser(step)) {
+                opener?.begin(target.packageName, step.label, done)
+            } else {
                 done(if (launcher.openApp(target.packageName)) Outcome.DONE else Outcome.REFUSED, "open_app_failed")
+            }
             is ActionCommandMapper.Target.OpenIntent ->
                 done(if (launcher.openIntent(target.spec)) Outcome.DONE else Outcome.REFUSED, "open_intent_failed")
             is ActionCommandMapper.Target.Torch -> torch.set(target.on) { changed ->
@@ -560,7 +584,7 @@ class ActionRunCore(
                 .put("executed", executed)
                 .put("reason_code", reason ?: JSONObject.NULL)
                 .put("confirm", confirm?.wire ?: JSONObject.NULL)
-                .put("screen", view?.let(ActionWire::snapshotJson) ?: JSONObject.NULL)
+                .put("screen", view?.let(::wireScreen) ?: JSONObject.NULL)
             results[cmd.commandId] = msg
             if (results.size > MAX_REMEMBERED) results.remove(results.keys.first())
             currentCommandId = null
@@ -627,6 +651,7 @@ class ActionRunCore(
         const val WAITING_MS = 3_500L
         /** Intents that only fill something in: the user is asked before it is sent or saved. */
         private val ASKS_LATER = setOf("SEND_TEXT", "OPEN_CALENDAR_EVENT")
+        private const val SETTINGS_PACKAGE = "com.android.settings"
         private const val PREPARE_POLL_MS = 200L
         private const val PREPARE_TIMEOUT_MS = 4_000L
         private const val MAX_REMEMBERED = 32
