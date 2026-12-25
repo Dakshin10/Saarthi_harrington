@@ -163,6 +163,11 @@ def format_compact_element_line(el: Element) -> str:
     return f"{el.id}|{el.role.value}|{label}|{flags}|{bounds}"
 
 
+def format_compact_elements(elements: list[Element]) -> str:
+    """The chosen nodes, one per line, inside an untrusted data fence."""
+    return wrap_untrusted_ui_block("\n".join(format_compact_element_line(el) for el in elements))
+
+
 def format_compact_snapshot(
     snapshot: ScreenSnapshot,
     *,
@@ -170,6 +175,5 @@ def format_compact_snapshot(
     max_items: int = 32,
 ) -> str:
     """Serialize shortlisted snapshot nodes inside an untrusted data fence."""
-    kept = shortlist_elements(list(snapshot.elements), goal=goal, max_items=max_items)
-    lines = [format_compact_element_line(el) for el in kept]
-    return wrap_untrusted_ui_block("\n".join(lines))
+    return format_compact_elements(
+        shortlist_elements(list(snapshot.elements), goal=goal, max_items=max_items))

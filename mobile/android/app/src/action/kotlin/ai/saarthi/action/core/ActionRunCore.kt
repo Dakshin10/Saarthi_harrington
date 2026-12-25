@@ -210,7 +210,11 @@ class ActionRunCore(
     }
 
     private fun wireScreen(view: SnapshotView): JSONObject =
-        ActionWire.snapshotJson(if (keepsPrivate(view.packageName)) view.copy(elements = emptyList()) else view)
+        if (keepsPrivate(view.packageName)) {
+            ActionWire.snapshotJson(view.copy(elements = emptyList(), truncated = false))
+        } else {
+            ActionWire.snapshotJson(view, executor.hasMoreBelow())
+        }
 
     /** Ends whatever the phone or the user is in the middle of. */
     private fun releaseInputs() {

@@ -5,11 +5,14 @@ from app.agent.action_schemas import ActionRun
 from app.agent.nodes.vision_fallback import is_tree_sparse
 from app.agent.prompts.sanitization import (
     UNTRUSTED_DATA_RULE,
-    format_compact_snapshot,
+    format_compact_elements,
     sanitize_untrusted_text,
+    shortlist_elements,
 )
-from app.agent.schemas import ScreenSnapshot
+from app.agent.schemas import Element, ScreenSnapshot
 from app.agent.spoken_language import language_label
+
+_MAX_LISTED = 40
 
 SYSTEM_PREFIX = (
     "You are Saarthi's action agent. You operate an Android phone for an elderly user in India, "
@@ -67,10 +70,23 @@ def vision_may_help(run: ActionRun, snap: ScreenSnapshot) -> bool:
     return nameless or is_tree_sparse(snap)
 
 
+_NOT_ALL_LISTED = "Some items on this page are not listed."
+
+
+def _all_listed(snap: ScreenSnapshot, listed: list[Element]) -> bool:
+    if snap.truncated:
+        return False
+    shown = {e.id for e in listed}
+    return all(e.id in shown for e in snap.elements
+               if e.visible and (e.text or e.desc or "").strip())
+
+
 def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) -> str:
     done_lines = [f"{s.get('action')}:{s.get('label', '')[:40]}" for s in run.executed[-5:]]
     steer = [sanitize_untrusted_text(s, max_len=120) for s in run.steering[-3:]]
     err = f"\nPREVIOUS ATTEMPT ERROR: {retry_error}. Fix it." if retry_error else ""
+    listed = shortlist_elements(list(snap.elements), goal=run.goal, max_items=_MAX_LISTED)
+    more = "" if _all_listed(snap, listed) else f"{_NOT_ALL_LISTED}\n"
     own = (f"User's own words: {sanitize_untrusted_text(run.spoken, max_len=300)}\n"
            if run.spoken else "")
     return (
@@ -85,6 +101,6 @@ def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) 
         f"User corrections (latest last): {steer}\n"
         f"Vision available: {vision_may_help(run, snap)}\n"
         f"Elements (id|role|text|flags|[l,t,r,b]):\n"
-        f"{format_compact_snapshot(snap, goal=run.goal, max_items=40)}"
+        f"{more}{format_compact_elements(listed)}"
         f"{err}"
     )

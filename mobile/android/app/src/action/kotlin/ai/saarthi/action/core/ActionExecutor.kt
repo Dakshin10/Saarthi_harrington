@@ -52,6 +52,9 @@ interface ActionExecutor {
     /** False only when the page is known to have nothing more that way. */
     fun canScroll(down: Boolean): Boolean = true
 
+    /** True when a list on the page says that there is more below. Told to the server. */
+    fun hasMoreBelow(): Boolean = false
+
     /** Waits until the user switched the torch. Only guide mode does; it switches nothing itself. */
     fun awaitTorch(on: Boolean, done: (Outcome) -> Unit) = done(Outcome.REFUSED)
 

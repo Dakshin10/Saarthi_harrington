@@ -41,6 +41,8 @@ data class SnapshotView(
     /** Structural screen signature (loop detection on the server). */
     val signature: String? = null,
     val imeVisible: Boolean = false,
+    /** The page has more items than [elements]. */
+    val truncated: Boolean = false,
 ) {
     private val byId: Map<String, ViewElement> = elements.associateBy { it.id }
 
@@ -204,7 +206,7 @@ object ActionWire {
     }.getOrNull()
 
     /** Element list in the backend's ScreenSnapshot shape (ids, roles, labels, bounds only). */
-    fun snapshotJson(view: SnapshotView): JSONObject {
+    fun snapshotJson(view: SnapshotView, canScrollDown: Boolean = false): JSONObject {
         val els = JSONArray()
         for (e in view.elements) {
             els.put(
@@ -229,6 +231,8 @@ object ActionWire {
             .put("sensitive", view.sensitive)
             .put("screen_signature", view.signature ?: JSONObject.NULL)
             .put("keyboard_visible", view.imeVisible)
+            .put("truncated", view.truncated)
+            .put("can_scroll_down", canScrollDown)
             .put("elements", els)
     }
 

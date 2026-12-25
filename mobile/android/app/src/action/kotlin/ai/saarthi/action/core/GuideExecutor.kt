@@ -75,6 +75,8 @@ class GuideExecutor(
 
     override fun leaveSaarthi(done: (Outcome) -> Unit) = hands.globalHome(done)
 
+    override fun hasMoreBelow(): Boolean = hands.hasMoreBelow()
+
     override fun aim(aim: Aim) {
         this.aim = aim
     }

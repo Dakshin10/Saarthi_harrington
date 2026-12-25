@@ -469,6 +469,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         sensitiveReason = c.sensitiveReason,
         signature = c.snapshot.signature,
         imeVisible = c.snapshot.imeVisible,
+        truncated = c.snapshot.truncated,
     )
 
     /** Teach-back steps in the guide's step format: the user taps each one; nothing is automated. */

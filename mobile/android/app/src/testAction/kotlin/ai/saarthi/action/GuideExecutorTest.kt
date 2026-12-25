@@ -230,6 +230,8 @@ class GuideExecutorTest {
         assertFalse(ScrollRoom.has(listOf(pages, top), down = false))
         assertTrue(ScrollRoom.has(listOf(pages, top), down = true))
         assertTrue("no list known: it can only be tried", ScrollRoom.has(listOf(pages), down = false))
+        assertTrue(ScrollRoom.known(listOf(pages, top), down = true))
+        assertFalse("nothing says that there is more", ScrollRoom.known(listOf(pages), down = true))
     }
 
     @Test

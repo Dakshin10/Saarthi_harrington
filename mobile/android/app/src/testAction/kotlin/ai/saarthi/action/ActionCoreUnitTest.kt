@@ -290,6 +290,15 @@ class ActionWireTest {
     }
 
     @Test
+    fun snapshotJsonTellsWhatIsNotOnThePage() {
+        val page = view("s", "com.x", el("e0", "A"))
+        val whole = ActionWire.snapshotJson(page, canScrollDown = false)
+        assertFalse(whole.getBoolean("truncated") || whole.getBoolean("can_scroll_down"))
+        val part = ActionWire.snapshotJson(page.copy(truncated = true), canScrollDown = true)
+        assertTrue(part.getBoolean("truncated") && part.getBoolean("can_scroll_down"))
+    }
+
+    @Test
     fun snapshotJsonHasNoPixelBounds() {
         val json = ActionWire.snapshotJson(view("s", "com.x", el("e0", "A")))
         val e = json.getJSONArray("elements").getJSONObject(0)

@@ -80,6 +80,11 @@ class AccessibilityActionExecutor(
         return ScrollRoom.has(ScrollReader.read(root), down)
     }
 
+    override fun hasMoreBelow(): Boolean {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return false
+        return ScrollRoom.known(ScrollReader.read(root), down = true)
+    }
+
     override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) {
         reason = null
         val myTurn = turn
