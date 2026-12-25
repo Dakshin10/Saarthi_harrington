@@ -1,13 +1,15 @@
 package ai.saarthi.action.exec
 
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.TextFields
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.annotation.RequiresApi
 
 /**
  * Types into the focused field.
@@ -20,39 +22,51 @@ import androidx.annotation.RequiresApi
  * A one-line field (a search box, a name) gets the new text instead of what was there; a longer
  * field (a note) keeps its text and the new text is added.
  *
+ * DONE means the words were read back from the app.
+ *
  * Never types into a password field, whatever the server asked. Typed text is never logged.
  */
 class ActionTypist(private val service: AccessibilityService) {
-    /** Set by the service's onCreateInputMethod (API 33+). */
-    @Volatile
-    var inputMethod: Any? = null
+    private val handler = Handler(Looper.getMainLooper())
 
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun createInputMethod(): InputMethod = InputMethod(service).also { inputMethod = it }
+    /** Android makes this itself before the service is connected, so it is read when needed. */
+    private fun keyboard(): InputMethod? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) service.inputMethod else null
 
-    /** A text field has the focus, so [type] has somewhere to go. */
+    /** Why the last text was refused: a reason code, never the text. */
+    var refusal: String? = null
+        private set
+
+    private fun refuse(why: String, done: (Outcome) -> Unit) {
+        refusal = why
+        done(Outcome.REFUSED)
+    }
+
+    /** A text field has the focus. Without one, [type] can only use the open keyboard. */
     fun hasField(): Boolean = focusedField() != null
 
     fun type(text: String, done: (Outcome) -> Unit) {
+        refusal = null
         val field = focusedField()
         if (field == null) {
-            done(Outcome.REFUSED)
+            typeWithoutField(text, done)
             return
         }
         if (field.isPassword) {
-            done(Outcome.REFUSED) // passwords are the user's to type
+            refuse("type_password_field", done) // passwords are the user's to type
             return
         }
         val existing = field.text?.toString().takeUnless { field.isShowingHintText }.orEmpty()
         val replace = !field.isMultiLine
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val connection = (inputMethod as? InputMethod)?.currentInputConnection
+            val connection = keyboardFor(field.packageName)?.currentInputConnection
             if (connection != null) {
                 val ok = runCatching {
-                    if (replace && existing.isNotEmpty()) connection.setSelection(0, existing.length)
+                    // The tap may have put the cursor in the middle of a note.
+                    if (existing.isNotEmpty()) connection.setSelection(if (replace) 0 else existing.length, existing.length)
                     connection.commitText(text, 1, null)
                 }.isSuccess
-                done(if (ok) Outcome.DONE else Outcome.REFUSED)
+                if (ok) confirm(text, ::fieldText, done) else refuse("type_commit_failed", done)
                 return
             }
         }
@@ -63,7 +77,55 @@ class ActionTypist(private val service: AccessibilityService) {
             )
         }
         val ok = runCatching { field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }.getOrDefault(false)
-        done(if (ok) Outcome.DONE else Outcome.REFUSED)
+        if (ok) confirm(text, ::fieldText, done) else refuse("type_set_text_failed", done)
+    }
+
+    /** Sending the words proves nothing: they count once the app shows them. */
+    private fun confirm(text: String, shown: () -> String?, done: (Outcome) -> Unit, triesLeft: Int = PROOF_TRIES) {
+        handler.postDelayed({
+            when {
+                TextFields.shows(runCatching(shown).getOrNull(), text) -> done(Outcome.DONE)
+                triesLeft == 0 -> refuse("type_not_confirmed", done)
+                else -> confirm(text, shown, done, triesLeft - 1)
+            }
+        }, PROOF_POLL_MS)
+    }
+
+    private fun fieldText(): String? = focusedField()?.takeUnless { it.isShowingHintText }?.text?.toString()
+
+    /**
+     * Samsung Notes draws its own page: the focus stays on the page around the text, which is not a
+     * field, while the keyboard is connected to it. The words are added at the cursor.
+     */
+    private fun typeWithoutField(text: String, done: (Outcome) -> Unit) {
+        val keyboard = openKeyboard()
+        if (keyboard == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            refuse(noFieldReason(), done)
+            return
+        }
+        val ok = runCatching { keyboard.currentInputConnection?.commitText(text, 1, null) }.getOrNull() != null
+        val beforeCursor = { keyboard.currentInputConnection?.getSurroundingText(text.length, 0, 0)?.text?.toString() }
+        if (ok) confirm(text, beforeCursor, done) else refuse("type_commit_failed", done)
+    }
+
+    /** The keyboard's connection, when an app is waiting for plain text (never a password). */
+    private fun openKeyboard(): InputMethod? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val page = runCatching { service.rootInActiveWindow?.packageName }.getOrNull()
+        val keyboard = keyboardFor(page) ?: return null
+        if (!keyboard.currentInputStarted || keyboard.currentInputConnection == null) return null
+        return keyboard.takeIf { TextFields.keyboardTakesText(it.currentInputEditorInfo?.inputType) }
+    }
+
+    /** The keyboard, only while it is connected to [app]: it may still belong to the page before. */
+    private fun keyboardFor(app: CharSequence?): InputMethod? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || app == null) return null
+        return keyboard()?.takeIf { it.currentInputEditorInfo?.packageName == app.toString() }
+    }
+
+    private fun noFieldReason(): String {
+        val focused = runCatching { service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        return if (focused == null) "type_no_focus" else "type_focus_not_editable"
     }
 
     fun sendKey(keyCode: Int, done: (Outcome) -> Unit) {
@@ -73,7 +135,7 @@ class ActionTypist(private val service: AccessibilityService) {
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val connection = (inputMethod as? InputMethod)?.currentInputConnection
+            val connection = keyboardFor(field.packageName)?.currentInputConnection
             if (connection != null) {
                 val ok = runCatching {
                     connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
@@ -88,4 +150,9 @@ class ActionTypist(private val service: AccessibilityService) {
 
     private fun focusedField(): AccessibilityNodeInfo? =
         runCatching { service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()?.takeIf { it.isEditable }
+
+    private companion object {
+        const val PROOF_TRIES = 8
+        const val PROOF_POLL_MS = 150L
+    }
 }

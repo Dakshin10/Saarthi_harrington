@@ -19,11 +19,6 @@ interface ModeHooks {
 
     fun onServiceDestroyed() {}
 
-    /**
-     * The service's own input connection on Android 13+ (type without switching keyboards).
-     * Returns an `android.accessibilityservice.InputMethod`, or null to keep the platform default.
-     */
-    fun createInputMethod(): Any? = null
 
     /**
      * A call from Flutter on the `ai.saarthi/host` channel that this flavor handles

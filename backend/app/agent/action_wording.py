@@ -236,6 +236,8 @@ def step_sentence(step: dict[str, Any], language: str) -> str | None:
             return _say("set_timer", language)
         if kind == "SET_ALARM":
             return _say("set_alarm", language)
+        if kind == "SET_TORCH":
+            return setting_sentence("Torch", "on" if intent.get("on") else "off", language)
         if kind == "DIAL":
             return _say("open", language, x="Phone")
         if kind == "SEARCH":

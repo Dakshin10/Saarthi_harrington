@@ -60,6 +60,8 @@ class ActionDecision(BaseModel):
         "back",
         "home",
         "open_app",
+        "slider_up",
+        "slider_down",
         "wait",
         "ask_user",
         "done",
@@ -88,6 +90,8 @@ WireStepAction = Literal[
     "home",
     "open_app",
     "open_intent",
+    "slider_up",
+    "slider_down",
     "wait",
     "vision_tap",
 ]

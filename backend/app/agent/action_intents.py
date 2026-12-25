@@ -3,6 +3,7 @@
 - OPEN_CALENDAR_EVENT: CalendarContract ACTION_INSERT with title, date, time (or all-day).
 - SET_TIMER: AlarmClock ACTION_SET_TIMER with a length in seconds.
 - SET_ALARM: AlarmClock ACTION_SET_ALARM with an hour and minute (the next time the clock shows it).
+- SET_TORCH: the phone switches its own torch and reports the state it saw.
 - DIAL and SEARCH: see action_lookups.py.
 
 Dates are resolved against the phone's local date (sent with `action_start`), never the
@@ -18,9 +19,10 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.agent.action_lookups import match_dial, match_search
+from app.agent.action_settings import match_torch
 
 # Nothing is left to do once these have opened: no Save to press.
-FINISHED_KINDS = frozenset({"SET_TIMER", "SET_ALARM", "DIAL", "SEARCH"})
+FINISHED_KINDS = frozenset({"SET_TIMER", "SET_ALARM", "SET_TORCH", "DIAL", "SEARCH"})
 
 _MONTHS: dict[str, int] = {
     "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3, "april": 4, "apr": 4,
@@ -380,5 +382,8 @@ def match_intent(text: str, today: date, language: str = "en") -> IntentMatch | 
     spec = match_dial(text) or match_search(text)
     if spec is not None:
         return IntentMatch(spec["kind"], spec=spec)
+    torch = match_torch(text)
+    if torch is not None:
+        return IntentMatch("SET_TORCH", spec={"kind": "SET_TORCH", "on": torch == "on"})
     return (match_timer(text, language) or match_alarm(text, today, language)
             or match_calendar(text, today, language))

@@ -37,6 +37,12 @@ interface ActionExecutor {
     /** Types into the focused field. Refuses password fields. */
     fun typeText(text: String, done: (Outcome) -> Unit)
 
+    /**
+     * Moves the slider inside [slider]'s row one step, through accessibility, never by a swipe. DONE
+     * only when the slider's own value changed the asked way. Refused by hands that cannot see it.
+     */
+    fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) = done(Outcome.REFUSED)
+
     fun key(key: ActionKey, done: (Outcome) -> Unit)
 
     fun globalBack(done: (Outcome) -> Unit)

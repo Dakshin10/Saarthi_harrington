@@ -46,7 +46,7 @@ class ActionOverlay(
     /** Guide mode: the user works in the other app, so it is never veiled. */
     private val guided: Boolean = false,
     private val onStop: () -> Unit,
-) : ConfirmPrompter {
+) : ConfirmPrompter, MovableOverlay {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val kit = OverlayKit(service)
     private val cards = ActionCards(kit, language)
@@ -142,7 +142,7 @@ class ActionOverlay(
     }
 
     /** True when (x, y) would land under the dock or on the Stop button. */
-    fun covers(x: Float, y: Float): Boolean = under(dock, x, y) || under(stop, x, y)
+    override fun covers(x: Float, y: Float): Boolean = under(dock, x, y) || under(stop, x, y)
 
     private fun under(view: View?, x: Float, y: Float): Boolean {
         if (view == null || !view.isAttachedToWindow || view.visibility != View.VISIBLE) return false
@@ -152,7 +152,7 @@ class ActionOverlay(
     }
 
     /** Moves the dock and Stop to the other end of the screen, so the user can see what is tapped. */
-    fun moveAside() {
+    override fun moveAside() {
         val view = dock ?: return
         val lp = view.layoutParams as? LayoutParams ?: return
         dockOnTop = !dockOnTop

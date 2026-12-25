@@ -257,7 +257,7 @@ def action_step_verdict(
     if screen_sensitive:
         return "refuse", "sensitive_screen"
     acts_on_screen = action in ("tap", "long_press", "type_text", "vision_tap", "scroll_up",
-                                "scroll_down")
+                                "scroll_down", "slider_up", "slider_down")
     if acts_on_screen and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
         return "refuse", "deny_package"
     if action == "open_app" and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
@@ -275,7 +275,7 @@ def action_step_verdict(
             return "refuse", "secret_field"
         if typed_text and is_refused_intent(typed_text):
             return "refuse", "refused_text"
-    if action in ("tap", "long_press", "vision_tap") and text:
+    if action in ("tap", "long_press", "vision_tap", "slider_up", "slider_down") and text:
         if role == "edit_text" and _any_term(text, _ACTION_SECRET_FIELD_TERMS):
             return "refuse", "secret_field"
         if _any_term(text, _ACTION_CALL_LABELS):

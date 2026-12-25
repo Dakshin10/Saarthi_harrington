@@ -141,6 +141,19 @@ def _split_verb(text: str) -> str:
                   r"\1turn \3 \2", text)
 
 
+_TORCH = ("torch light", "torchlight", "torch", "flash light", "flashlight", "டார்ச் லைட்", "டார்ச்",
+          "टॉर्च", "ಟಾರ್ಚ್", "టార్చ్", "ടോർച്ച്")
+
+
+def match_torch(goal: str) -> Literal["on", "off"] | None:
+    """Only "torch on" or "torch off", in which every word is understood."""
+    rest = _cut(_split_verb(_norm(goal)), _TORCH)
+    if rest is None:
+        return None
+    direction, left = _cut_direction(rest)
+    return direction if _only(left, _FILLER) else None
+
+
 def match_setting(goal: str) -> SettingGoal | None:
     text = _split_verb(_norm(goal))
     for topic in _TOPICS:

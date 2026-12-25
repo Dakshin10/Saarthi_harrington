@@ -29,6 +29,9 @@ object ActionCommandMapper {
         data object Back : Target()
         data object Home : Target()
         data class OpenApp(val packageName: String) : Target()
+        /** Switches the phone's own torch. */
+        data class Torch(val on: Boolean) : Target()
+        data class Slide(val row: ViewElement, val up: Boolean) : Target()
         data class OpenIntent(val spec: Map<String, Any?>) : Target()
         data class Wait(val millis: Long) : Target()
         /** Vision rung: the point is resolved later by [resolveVisionPoint]. */
@@ -67,8 +70,15 @@ object ActionCommandMapper {
             StepAction.OPEN_INTENT -> {
                 val spec = step.intent ?: return Target.Reject("no_intent")
                 val map = spec.keys().asSequence().associateWith { k -> spec.opt(k).takeUnless { it == JSONObject.NULL } }
+                if (map["kind"] == "SET_TORCH") {
+                    return (map["on"] as? Boolean)?.let { Target.Torch(it) } ?: Target.Reject("torch_without_state")
+                }
                 if (map["kind"] !in INTENT_KINDS) return Target.Reject("intent_not_allowed")
                 Target.OpenIntent(map)
+            }
+            StepAction.SLIDER_UP, StepAction.SLIDER_DOWN -> {
+                val row = view.element(step.elementId)?.takeIf { it.visible } ?: return Target.Reject("unknown_element")
+                Target.Slide(row, up = step.action == StepAction.SLIDER_UP)
             }
             StepAction.WAIT -> Target.Wait(WAIT_MS)
             StepAction.VISION_TAP -> {

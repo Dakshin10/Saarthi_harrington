@@ -116,7 +116,7 @@ object LocalActionSafety {
             labelBanned(step.text)?.let { return Verdict.Refuse("banned_text") }
         }
         val touches = step.action == StepAction.TAP || step.action == StepAction.LONG_PRESS ||
-            step.action == StepAction.VISION_TAP
+            step.action == StepAction.VISION_TAP || step.action == StepAction.SLIDER_UP || step.action == StepAction.SLIDER_DOWN
         if (touches) {
             if (el?.isEditable == true && isSecretField(label)) return Verdict.Refuse("secret_field")
             if (isCallLabel(label)) return Verdict.Refuse("call_button")

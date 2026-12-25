@@ -21,6 +21,11 @@ import uuid
 from typing import Any
 
 from app.agent.action_apps import named_app_for, only_opens
+from app.agent.action_brightness import (
+    brightness_next,
+    match_brightness,
+    open_brightness_step,
+)
 from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
 from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
 from app.agent.action_intents import FINISHED_KINDS, IntentMatch, match_intent
@@ -410,6 +415,14 @@ def validate_action_decision(
                 return None, "type_text needs text"
             return WireStep(action="type_text", element_id=el.id, text=text, risk=risk,  # type: ignore[arg-type]
                             label=_label(el)), None
+        if action in ("slider_up", "slider_down"):
+            el, err = _resolve_target(el_id, by_id)
+            if el is None:
+                return None, err
+            if not _label(el):
+                return None, _NO_LABEL.format(el_id)
+            return WireStep(action=action, element_id=el.id, risk=risk,  # type: ignore[arg-type]
+                            label=_label(el)), None
         if action in ("scroll_up", "scroll_down", "back", "home", "wait"):
             return WireStep(action=action, risk=risk), None  # type: ignore[arg-type]
         if action == "open_app":
@@ -512,6 +525,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                  model=settings.action_step_model or "default")
         decision, steps, err = validate_action_decision(raw, snap, vision_ok=vision_ok)
         if decision is None:
+            continue
+        if run.mode == "guide" and decision.action in ("slider_up", "slider_down"):
+            err = "the user moves sliders herself: choose what she should tap"
             continue
         if decision.action == "done":
             err = _not_proven(run, decision, snap) if run.mode == "guide" else None
@@ -649,6 +665,25 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
     return _command(run, snap, "recipe", [move.step], say)
 
 
+def _brightness_rung(run: ActionRun, snap: ScreenSnapshot, *,
+                     first: bool) -> dict[str, Any] | None:
+    """Moves the brightness slider once; None hands over to the next rung."""
+    # In guide mode Saarthi moves nothing.
+    way = None if run.setting_off or run.mode == "guide" else match_brightness(run.goal)
+    if way is None:
+        return None
+    if first:
+        return _command(run, snap, "recipe", [open_brightness_step()])
+    move = brightness_next(way, snap, run.executed)
+    if move is None or (move.step is None and move.kind != "done"):
+        run.setting_off = True
+        log.info("action_brightness_miss", step=run.step_count)
+        return None
+    if move.step is None:
+        return _done(run, "done", "slider_moved", run.language)
+    return _command(run, snap, "recipe", [move.step])
+
+
 def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
     """A sum pressed on the phone's calculator; None hands over to the next rung."""
     keys = None if run.sum_off else match_sum(run.goal)
@@ -702,7 +737,8 @@ def _bounds_itself(run: ActionRun) -> bool:
     """Rungs that stay on one screen on purpose and count their own steps."""
     return (not run.sum_off and match_sum(run.goal) is not None) or (
         not run.setting_off and run.recipe_plan is None
-        and (match_setting(run.goal) is not None or match_text_size(run.goal) is not None))
+        and (match_setting(run.goal) is not None or match_text_size(run.goal) is not None
+             or match_brightness(run.goal) is not None))
 
 
 async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
@@ -726,6 +762,7 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                                       label=_intent_label(match.kind, match.spec))])
         plan = recipe_plan_for(run.goal)
         if plan is None and (opening := _setting_rung(run, snap, first=True)
+                             or _brightness_rung(run, snap, first=True)
                              or _sum_rung(run, snap, first=True)) is not None:
             return opening
         if plan is None and (sending := _messaging_rung(run, snap, first=True)) is not None:
@@ -752,6 +789,7 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             if open_step is not None:
                 return _command(run, snap, "recipe", [open_step])
     if not first and (own := _setting_rung(run, snap, first=False)
+                      or _brightness_rung(run, snap, first=False)
                       or _sum_rung(run, snap, first=False)) is not None:
         return own
     if not first and (move := _messaging_rung(run, snap, first=False)) is not None:

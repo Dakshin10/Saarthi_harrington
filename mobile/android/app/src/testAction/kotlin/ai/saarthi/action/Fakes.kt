@@ -27,6 +27,9 @@ class FakeActionExecutor(
     var controllable = true
     var released = 0
     val pending = mutableListOf<(Outcome) -> Unit>()
+    override var reason: String? = null
+
+    override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) = answer("slide(${slider.label},$up)", done)
 
     private fun answer(call: String, done: (Outcome) -> Unit) {
         calls += call

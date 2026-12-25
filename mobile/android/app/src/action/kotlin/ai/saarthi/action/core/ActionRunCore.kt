@@ -59,6 +59,11 @@ interface IntentLauncher {
     fun openIntent(spec: Map<String, Any?>): Boolean
 }
 
+/** Switches the torch. Answers true only when the phone reported the asked state. */
+fun interface TorchControl {
+    fun set(on: Boolean, result: (Boolean) -> Unit)
+}
+
 /** Vision rung: grounds a described target to a normalized point (null when it cannot). */
 fun interface VisionGrounder {
     fun ground(description: String, view: SnapshotView, result: (Pair<Float, Float>?) -> Unit)
@@ -104,6 +109,8 @@ class ActionRunCore(
     private val nextSeq: () -> Int,
     private val grounder: VisionGrounder = VisionGrounder { _, _, result -> result(null) },
     private val teachBack: TeachBackPlayer = TeachBackPlayer { _, _ -> },
+    /** Guide mode is given none: there the user switches the torch. */
+    private val torch: TorchControl = TorchControl { _, result -> result(false) },
     private val log: (event: String, fields: Map<String, Any?>) -> Unit = { _, _ -> },
     /** Guide mode: the user does every step, so steps have no time limit and no confirm card. */
     private val guided: Boolean = false,
@@ -488,6 +495,10 @@ class ActionRunCore(
                 done(if (launcher.openApp(target.packageName)) Outcome.DONE else Outcome.REFUSED, "open_app_failed")
             is ActionCommandMapper.Target.OpenIntent ->
                 done(if (launcher.openIntent(target.spec)) Outcome.DONE else Outcome.REFUSED, "open_intent_failed")
+            is ActionCommandMapper.Target.Torch -> torch.set(target.on) { changed ->
+                done(if (changed) Outcome.DONE else Outcome.REFUSED, "torch_not_confirmed")
+            }
+            is ActionCommandMapper.Target.Slide -> executor.slide(target.row, target.up, plain)
             is ActionCommandMapper.Target.Wait -> timers += scheduler.post(target.millis) { done(Outcome.DONE, null) }
             is ActionCommandMapper.Target.NeedsGrounding -> {
                 if (!visionConsent) {

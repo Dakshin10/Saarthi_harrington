@@ -21,9 +21,11 @@ import ai.saarthi.action.core.Scheduler
 import ai.saarthi.action.core.ScreenSource
 import ai.saarthi.action.core.SnapshotFreshness
 import ai.saarthi.action.core.SnapshotView
+import ai.saarthi.action.core.TorchControl
 import ai.saarthi.action.core.ViewElement
 import ai.saarthi.action.core.textOrNull
 import ai.saarthi.action.exec.AndroidIntentLauncher
+import ai.saarthi.action.exec.AndroidTorch
 import ai.saarthi.action.exec.ChosenRowReader
 import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.GroundRequest
@@ -81,33 +83,62 @@ class HandlerScheduler(private val handler: Handler) : Scheduler {
     }
 }
 
+/** Saarthi's own windows, as far as a tap has to know them. */
+interface MovableOverlay {
+    fun covers(x: Float, y: Float): Boolean
+
+    fun moveAside()
+}
+
 /**
  * Keeps Saarthi's own windows out of the way: before a tap that would land under them they move to
- * the other end of the screen, and the tap waits until they have moved.
+ * the other end of the screen, and the tap waits until they have moved. Stop cancels a waiting tap.
  */
 class AvoidOverlayExecutor(
     private val inner: ActionExecutor,
-    private val overlay: () -> ActionOverlay?,
-    private val handler: Handler,
+    private val overlay: () -> MovableOverlay?,
+    private val clock: Scheduler,
 ) : ActionExecutor by inner {
-    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) = clear(x, y) { inner.tap(x, y, done) }
+    private var turn = 0
 
-    override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) = clear(x, y) { inner.longPress(x, y, done) }
+    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) =
+        clear(covered(x, y), done) { inner.tap(x, y, done) }
+
+    override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) =
+        clear(covered(x, y), done) { inner.longPress(x, y, done) }
+
+    override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) {
+        val (left, top, right, bottom) = slider.boundsNorm
+        // The handle is pressed wherever it stands, so the whole row has to be free.
+        val anywhere = (0..ROW_POINTS).any { i ->
+            val x = (left + (right - left) * i / ROW_POINTS) * screenWidth
+            (0..2).any { j -> covered(x, (top + (bottom - top) * j / 2) * screenHeight) }
+        }
+        clear(anywhere, done) { inner.slide(slider, up, done) }
+    }
 
     override fun key(key: ActionKey, done: (Outcome) -> Unit) = inner.key(key, done)
 
-    private fun clear(x: Float, y: Float, then: () -> Unit) {
-        val o = overlay()
-        if (o == null || !o.covers(x, y)) {
+    override fun releaseAll() {
+        turn++
+        inner.releaseAll()
+    }
+
+    private fun covered(x: Float, y: Float): Boolean = overlay()?.covers(x, y) == true
+
+    private fun clear(covered: Boolean, done: (Outcome) -> Unit, then: () -> Unit) {
+        if (!covered) {
             then()
             return
         }
-        o.moveAside()
-        handler.postDelayed(then, MOVE_MS)
+        val myTurn = turn
+        overlay()?.moveAside()
+        clock.post(MOVE_MS) { if (myTurn == turn) then() else done(Outcome.REFUSED) }
     }
 
     private companion object {
         const val MOVE_MS = 120L
+        const val ROW_POINTS = 8
     }
 }
 
@@ -125,7 +156,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private var lastArgs: Map<String, Any?> = emptyMap()
     private var lastSpeech = ""
     private val chosenRows = ChosenRowReader(service)
-    private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, main)
+    private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, HandlerScheduler(main))
     private var guided = false
 
     /** Guide mode: the step is being asked again, so its sentence is said again. */
@@ -181,6 +212,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
                 if (sid == null) result(null) else host.groundOnScreen(GroundRequest(description, goal, language, backendUrl, jwt, sid), result)
             },
             teachBack = { steps, lang -> host.startGuidedReplay(guideSteps(steps), lang, goal) },
+            torch = if (guided) TorchControl { _, result -> result(false) } else AndroidTorch(service, main),
             log = ::log,
             guided = guided,
         )
@@ -197,7 +229,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private fun guideExecutor(screen: ScreenSource, scheduler: Scheduler): ActionExecutor {
         val guide = GuideExecutor(baseExecutor, screen, Pointer(), scheduler)
         host.observeUser { event -> main.post { guide.onUserEvent(event) } }
-        return AvoidOverlayExecutor(guide, { overlay }, main)
+        return AvoidOverlayExecutor(guide, { overlay }, HandlerScheduler(main))
     }
 
     private inner class Pointer : GuidePointer {

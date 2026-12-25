@@ -8,8 +8,10 @@ import ai.saarthi.action.core.ActionWire
 import ai.saarthi.action.core.LocalActionSafety
 import ai.saarthi.action.core.LocalActionSafety.Verdict
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.SliderMove
 import ai.saarthi.action.core.SnapshotFreshness
 import ai.saarthi.action.core.StepAction
+import ai.saarthi.action.core.TextFields
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -19,6 +21,66 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+class SliderMoveTest {
+    @Test
+    fun oneMoveIsAFifthOfTheSliderAndStaysInside() {
+        assertEquals(60f, SliderMove.target(0f, 100f, 40f, up = true)!!, 0.01f)
+        assertEquals(20f, SliderMove.target(0f, 100f, 40f, up = false)!!, 0.01f)
+        assertEquals(100f, SliderMove.target(0f, 100f, 95f, up = true)!!, 0.01f)
+    }
+
+    @Test
+    fun aSliderAtItsEndOrWithoutARangeHasNowhereToGo() {
+        assertNull(SliderMove.target(0f, 100f, 100f, up = true))
+        assertNull(SliderMove.target(0f, 0f, 0f, up = true))
+        assertNull(SliderMove.target(0f, 100f, Float.NaN, up = true))
+    }
+
+    @Test
+    fun theHandleIsPressedWhereItStandsAndNeverOutsideTheSlider() {
+        assertEquals(150f, SliderMove.handleX(100f, 200f, 0f, 10f, 5f), 0.01f)
+        assertEquals(105f, SliderMove.handleX(100f, 200f, 0f, 10f, 0f), 0.01f)
+        assertEquals(195f, SliderMove.handleX(100f, 200f, 0f, 10f, 10f), 0.01f)
+    }
+
+    @Test
+    fun aBrightnessThatWasNotSavedDoesNotCount() {
+        assertTrue(SliderMove.saved(before = 97, after = 148, up = true))
+        assertFalse(SliderMove.saved(before = 97, after = 97, up = true))
+        assertFalse(SliderMove.saved(before = 97, after = 148, up = false))
+        assertFalse(SliderMove.saved(before = 97, after = null, up = true))
+    }
+
+    @Test
+    fun aPageWithoutAFocusedFieldTakesOnlyPlainTextFromTheKeyboard() {
+        assertTrue(TextFields.keyboardTakesText(0x4001)) // Samsung Notes
+        assertTrue(TextFields.keyboardTakesText(0x20001)) // many lines
+        for (secret in listOf(0x81, 0x91, 0xE1, 0x12)) assertFalse(TextFields.keyboardTakesText(secret))
+        assertFalse(TextFields.keyboardTakesText(0)) // no text wanted
+        assertFalse(TextFields.keyboardTakesText(2)) // a number: PINs look like this
+        assertFalse(TextFields.keyboardTakesText(null))
+    }
+
+    @Test
+    fun typedWordsCountOnlyWhenTheFieldShowsThem() {
+        assertTrue(TextFields.shows("eggs, Buy milk", "buy milk"))
+        assertTrue(TextFields.shows("98765 43210", "9876543210")) // the app may space a number
+        assertTrue(TextFields.shows("\u0baa\u0bbe\u0bb2\u0bcd \u0bb5\u0bbe\u0b99\u0bcd\u0b95\u0bc1", "\u0baa\u0bbe\u0bb2\u0bcd"))
+        assertFalse(TextFields.shows("buy", "buy milk"))
+        assertFalse(TextFields.shows("", "buy milk"))
+        assertFalse(TextFields.shows(null, "buy milk"))
+        assertFalse(TextFields.shows("hello", "!!")) // signs are compared as they are
+        assertTrue(TextFields.shows("hello!!", "!!"))
+    }
+
+    @Test
+    fun onlyAChangeInTheAskedDirectionCounts() {
+        assertTrue(SliderMove.moved(40f, 60f, up = true))
+        assertFalse(SliderMove.moved(40f, 40f, up = true))
+        assertFalse(SliderMove.moved(40f, 60f, up = false))
+    }
+}
 
 class ActionCommandMapperTest {
     private val v = view(

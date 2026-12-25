@@ -5,10 +5,12 @@ import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.LocalActionSafety
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.ViewElement
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -28,11 +30,15 @@ import android.view.KeyEvent
 class AccessibilityActionExecutor(
     private val service: AccessibilityService,
     private val typist: ActionTypist,
+    private val sliders: SliderMover = SliderMover(service),
 ) : ActionExecutor {
     private val handler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var turn = 0
+
+    override var reason: String? = null
+        private set
 
     override val screenWidth: Int get() = service.resources.displayMetrics.widthPixels
     override val screenHeight: Int get() = service.resources.displayMetrics.heightPixels
@@ -44,7 +50,8 @@ class AccessibilityActionExecutor(
         return !LocalActionSafety.isDeniedPackage(pkg)
     }
 
-    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) = stroke(point(x, y), TAP_MS, done)
+    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) =
+        stroke(point(x, y), TAP_MS, done)
 
     override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) = stroke(point(x, y), LONG_PRESS_MS, done)
 
@@ -58,7 +65,46 @@ class AccessibilityActionExecutor(
         stroke(path, SWIPE_MS, done)
     }
 
+    override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) {
+        reason = null
+        val myTurn = turn
+        val row = Rect(
+            (slider.boundsNorm[0] * screenWidth).toInt(), (slider.boundsNorm[1] * screenHeight).toInt(),
+            (slider.boundsNorm[2] * screenWidth).toInt(), (slider.boundsNorm[3] * screenHeight).toInt(),
+        )
+        val problem = sliders.move(row, up, isBrightness = slider.label.equals("brightness", ignoreCase = true))
+        if (problem != null) {
+            reason = problem
+            post(done, Outcome.REFUSED)
+            return
+        }
+        val handle = sliders.handle()
+        if (handle == null) {
+            reason = "slider_lost"
+            post(done, Outcome.REFUSED)
+            return
+        }
+        tap(handle.x, handle.y) { pressed ->
+            if (pressed == Outcome.DONE) awaitMoved(myTurn, MOVED_TRIES, done) else done(pressed)
+        }
+    }
+
+    private fun awaitMoved(myTurn: Int, triesLeft: Int, done: (Outcome) -> Unit) {
+        handler.postDelayed({
+            when {
+                myTurn != turn -> done(Outcome.REFUSED)
+                sliders.moved() -> done(Outcome.DONE)
+                triesLeft == 0 -> {
+                    reason = "slider_not_moved"
+                    done(Outcome.REFUSED)
+                }
+                else -> awaitMoved(myTurn, triesLeft - 1, done)
+            }
+        }, FOCUS_POLL_MS)
+    }
+
     override fun typeText(text: String, done: (Outcome) -> Unit) {
+        reason = null
         typeWhenFocused(text, turn, FOCUS_TRIES, done)
     }
 
@@ -67,7 +113,10 @@ class AccessibilityActionExecutor(
         when {
             myTurn != turn -> post(done, Outcome.REFUSED)
             typist.hasField() || triesLeft == 0 ->
-                typist.type(text) { outcome -> post(done, if (myTurn == turn) outcome else Outcome.REFUSED) }
+                typist.type(text) { outcome ->
+                    reason = typist.refusal
+                    post(done, if (myTurn == turn) outcome else Outcome.REFUSED)
+                }
             else -> handler.postDelayed({ typeWhenFocused(text, myTurn, triesLeft - 1, done) }, FOCUS_POLL_MS)
         }
     }
@@ -98,6 +147,7 @@ class AccessibilityActionExecutor(
     }
 
     private fun stroke(path: Path?, durationMs: Long, done: (Outcome) -> Unit) {
+        reason = null
         if (path == null) {
             post(done, Outcome.INVALID)
             return
@@ -122,13 +172,17 @@ class AccessibilityActionExecutor(
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
+                        reason = "gesture_cancelled"
                         once(Outcome.REFUSED)
                     }
                 },
                 handler,
             )
         }.getOrDefault(false)
-        if (!accepted) post(once, Outcome.REFUSED)
+        if (!accepted) {
+            reason = "gesture_not_accepted"
+            post(once, Outcome.REFUSED)
+        }
     }
 
     private fun point(x: Float, y: Float): Path? {
@@ -154,5 +208,6 @@ class AccessibilityActionExecutor(
         const val SWIPE_MS = 320L
         const val FOCUS_TRIES = 8
         const val FOCUS_POLL_MS = 150L
+        const val MOVED_TRIES = 8
     }
 }

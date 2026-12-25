@@ -6,7 +6,6 @@ import ai.saarthi.action.exec.ActionTypist
 import ai.saarthi.mode.ModeHooks
 import ai.saarthi.mode.ModeHost
 import android.content.Context
-import android.os.Build
 
 /**
  * Action flavor entry point, reached from the accessibility service and the Flutter bridge.
@@ -23,7 +22,6 @@ class ActionModeHooks : ModeHooks {
 
     private var host: ModeHost? = null
     private var appContext: Context? = null
-    private var typist: ActionTypist? = null
     private var controller: ActionSessionController? = null
 
     override fun attachAppContext(context: Context) {
@@ -33,21 +31,13 @@ class ActionModeHooks : ModeHooks {
     override fun onServiceConnected(host: ModeHost) {
         this.host = host
         if (appContext == null) appContext = host.service.applicationContext
-        val t = ActionTypist(host.service)
-        typist = t
-        controller = ActionSessionController(host, AccessibilityActionExecutor(host.service, t))
+        controller = ActionSessionController(host, AccessibilityActionExecutor(host.service, ActionTypist(host.service)))
     }
 
     override fun onServiceDestroyed() {
         controller?.stop()
         controller = null
         host = null
-        typist = null
-    }
-
-    override fun createInputMethod(): Any? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        return typist?.createInputMethod()
     }
 
     override fun handleBridgeCall(method: String, args: Map<String, Any?>): Any? {

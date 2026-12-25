@@ -465,11 +465,6 @@ class SaarthiAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Lets a flavor supply the service's input connection (Android 13+); the guide flavor keeps the default. */
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    override fun onCreateInputMethod(): android.accessibilityservice.InputMethod =
-        (modeHooks.createInputMethod() as? android.accessibilityservice.InputMethod) ?: super.onCreateInputMethod()
-
     /**
      * Read-only redacted capture of the current app screen, built like the guide's own snapshot
      * (same node walk, Redactor and sensitive-screen check). Element bounds are normalized to the

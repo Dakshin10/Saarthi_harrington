@@ -29,6 +29,8 @@ class ActionRunCoreTest {
     private var changeScreenWhileLooking = false
     private val replays = mutableListOf<JSONArray>()
     private lateinit var core: ActionRunCore
+    private val torchAsked = mutableListOf<Boolean>()
+    private var torchWorks = true
 
     private val chat = view(
         "snap_chat", "com.whatsapp",
@@ -66,6 +68,10 @@ class ActionRunCoreTest {
                 result(grounded)
             },
             teachBack = { steps, _ -> replays += steps },
+            torch = { on, result ->
+                torchAsked += on
+                result(torchWorks)
+            },
         )
     }
 
@@ -109,6 +115,49 @@ class ActionRunCoreTest {
         assertEquals(3, r.getInt("executed"))
         assertTrue(r.getJSONObject("screen").getString("snapshot_id") != snap)
         assertEquals(ActionRunCore.State.AWAITING_SERVER, core.state)
+    }
+
+    private fun torch(on: Any?) = JSONObject().put("action", "open_intent")
+        .put("intent", JSONObject().put("kind", "SET_TORCH").put("on", on))
+
+    @Test
+    fun theTorchIsDoneOnlyWhenItsStateWasSeenToChange() {
+        core.onServerMessage(command(startRun("turn on the torch"), torch(true)))
+        sched.drain()
+        assertEquals(listOf(true), torchAsked)
+        assertEquals("DONE", result().getString("outcome"))
+        torchWorks = false
+        core.onServerMessage(command(result().getJSONObject("screen").getString("snapshot_id"), torch(false), id = "run1.c2"))
+        sched.drain()
+        assertEquals("REFUSED", result().getString("outcome"))
+        assertEquals("torch_not_confirmed", result().getString("reason_code"))
+        assertTrue(launcher.opened.isEmpty())
+    }
+
+    @Test
+    fun aTorchStepWithoutOnOrOffIsRejected() {
+        core.onServerMessage(command(startRun("torch"), torch("yes")))
+        sched.drain()
+        assertEquals("INVALID", result().getString("outcome"))
+        assertTrue(torchAsked.isEmpty())
+    }
+
+    @Test
+    fun aSliderIsMovedThroughItsRowAndNeverSwiped() {
+        core.onServerMessage(command(startRun(), JSONObject().put("action", "slider_up").put("element_id", "e2")))
+        sched.drain()
+        assertEquals(listOf("slide(Attach,true)"), exec.calls)
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun theExactReasonOfARefusedInputIsReported() {
+        exec.outcomes += listOf(Outcome.DONE, Outcome.REFUSED)
+        exec.reason = "type_no_focus"
+        val type = JSONObject().put("action", "type_text").put("element_id", "e0").put("text", "buy milk")
+        core.onServerMessage(command(startRun(), type))
+        sched.drain()
+        assertEquals("type_no_focus", result().getString("reason_code"))
     }
 
     @Test

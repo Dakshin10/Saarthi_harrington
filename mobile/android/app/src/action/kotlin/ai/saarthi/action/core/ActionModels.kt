@@ -56,6 +56,8 @@ enum class StepAction(val wire: String) {
     HOME("home"),
     OPEN_APP("open_app"),
     OPEN_INTENT("open_intent"),
+    SLIDER_UP("slider_up"),
+    SLIDER_DOWN("slider_down"),
     WAIT("wait"),
     VISION_TAP("vision_tap"),
     ;
