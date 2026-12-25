@@ -81,7 +81,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm import budget
 from app.nav.fingerprint import compute_fuzzy_fingerprint
-from app.safety.policy import is_refused_intent
+from app.safety.policy import FINAL_BUTTON, is_refused_intent
 
 log = get_logger(__name__)
 
@@ -382,8 +382,10 @@ def _is_unmarked_button(el: Element) -> bool:
     """Some apps draw a button without marking it clickable (Rapido: "Where do you want to go?").
 
     The phone presses its place on the screen, so the mark is not needed when it has a name.
+    The button that books is let through whatever its role: the safety check stops there politely.
     """
-    return (el.role.value in ("button", "image_button", "edit_text")
+    return ((el.role.value in ("button", "image_button", "edit_text")
+             or FINAL_BUTTON.search(_label(el)) is not None)
             and el.clickable_ancestor_id is None and bool(_label(el)))
 
 
@@ -460,7 +462,8 @@ def validate_action_decision(
 
     steps: list[WireStep] = []
     if decision.action in ("tap", "long_press") and not decision.element_id:
-        if decision.target_description and vision_ok:
+        final = not guided and FINAL_BUTTON.search(decision.target_description or "") is not None
+        if decision.target_description and (vision_ok or final):
             steps.append(WireStep(action="vision_tap", risk=decision.risk,
                                   target_description=decision.target_description,
                                   label=decision.target_description))

@@ -1,5 +1,8 @@
 package ai.saarthi.action
 
+import ai.saarthi.action.core.ActStep
+import ai.saarthi.action.core.LocalActionSafety
+import ai.saarthi.action.core.StepAction
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ConfirmAnswer
 import ai.saarthi.action.core.ConfirmDetails
@@ -322,6 +325,27 @@ class ActionRunCoreTest {
         sched.advance(6_000)
         core.onServerMessage(command(snap, tap(id)))
         sched.drain()
+    }
+
+    private fun check(label: String, guided: Boolean = false) = LocalActionSafety.check(
+        ActStep(StepAction.TAP, elementId = "e0"), view("s", "in.ride", el("e0", label, role = "button", row = 0)), guided,
+    )
+
+    @Test
+    fun theLastButtonIsNeverPressedAndGuideWarns() {
+        for (label in listOf("Book Bike", "Book ride", "Request ride", "Confirm booking", "Place order", "Book Uber Go car")) {
+            assertEquals(label, LocalActionSafety.Verdict.Refuse("final_button"), check(label))
+            assertEquals(label, LocalActionSafety.Verdict.Confirm("final_button"), check(label, guided = true))
+        }
+        assertEquals(LocalActionSafety.Verdict.Refuse("banned_label"), check("Pay ₹499", guided = true))
+    }
+
+    @Test
+    fun otherConfirmButtonsAskAndOrdinaryOnesDoNot() {
+        assertEquals(LocalActionSafety.Verdict.Confirm("label:confirm"), check("Confirm location"))
+        for (label in listOf("Bookmarks", "Bike", "Your orders", "Facebook")) {
+            assertEquals(label, LocalActionSafety.Verdict.Allow, check(label))
+        }
     }
 
     @Test

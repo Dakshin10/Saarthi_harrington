@@ -327,7 +327,7 @@ class ActionRunCore(
         var confirmReason = cmd.confirmReason
         val kept = mutableListOf<ActStep>()
         for ((i, step) in (if (guided) cmd.steps.take(1) else cmd.steps).withIndex()) {
-            when (val v = LocalActionSafety.check(step, planned)) {
+            when (val v = LocalActionSafety.check(step, planned, guided)) {
                 is LocalActionSafety.Verdict.Refuse -> {
                     if (i == 0) {
                         finish(cmd, Outcome.REFUSED, 0, "local_veto:${v.reason}")
@@ -452,7 +452,7 @@ class ActionRunCore(
         } else {
             step
         }
-        when (val v = LocalActionSafety.check(freshStep, fresh)) {
+        when (val v = LocalActionSafety.check(freshStep, fresh, guided)) {
             is LocalActionSafety.Verdict.Refuse -> {
                 finish(cmd, Outcome.REFUSED, i, "local_veto:${v.reason}")
                 return

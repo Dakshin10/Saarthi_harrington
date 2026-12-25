@@ -97,10 +97,13 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
             model_risk=str(step.get("risk") or "none"),
             screen_sensitive=is_sens and action not in _NO_SCREEN_ACTIONS,
         )
+        if reason == "final_button" and run.mode == "guide":
+            verdict = "confirm"  # the user presses it: a ring with a warning
         if verdict == "refuse":
             if i == 0:
-                speech = msg("call_button", lang) if reason == "call_button" else None
-                outcome = "done" if reason == "call_button" else "refused"
+                left_to_user = reason in ("call_button", "final_button")
+                speech = msg(reason, lang) if left_to_user else None
+                outcome = "done" if left_to_user else "refused"
                 return _done(run, outcome, f"veto:{reason}", lang, speech=speech, chip_list=[])
             break
         if verdict == "confirm":

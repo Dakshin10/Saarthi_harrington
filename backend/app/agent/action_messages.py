@@ -57,6 +57,17 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "ఈ అడుగు నేను చేయను. కావాలంటే మీరే చేయండి.",
         "ml": "ഈ ഘട്ടം ഞാൻ ചെയ്യില്ല. വേണമെങ്കിൽ നിങ്ങൾ തന്നെ ചെയ്യൂ.",
     },
+    # NEEDS NATIVE REVIEW: every line except English.
+    "final_button": {
+        "en": "I stopped here. Please check everything, then press the last button yourself.",
+        "ta": "இங்கே நிறுத்திவிட்டேன். எல்லாவற்றையும் சரிபார்த்து, கடைசி பட்டனை நீங்களே அழுத்துங்கள்.",
+        "ta_mixed": "Inga niruthitten. Ellaam check pannitu, kadaisi button-a neengale "
+                    "press pannunga.",
+        "hi": "मैं यहीं रुक गया। सब कुछ जाँचकर आख़िरी बटन आप ख़ुद दबाएँ।",
+        "kn": "ಇಲ್ಲಿಗೆ ನಿಲ್ಲಿಸಿದೆ. ಎಲ್ಲವನ್ನೂ ಪರಿಶೀಲಿಸಿ, ಕೊನೆಯ ಬಟನ್ ನೀವೇ ಒತ್ತಿ.",
+        "te": "ఇక్కడ ఆపాను. అన్నీ సరిచూసుకుని, చివరి బటన్ మీరే నొక్కండి.",
+        "ml": "ഇവിടെ നിർത്തി. എല്ലാം പരിശോധിച്ച് അവസാന ബട്ടൺ നിങ്ങൾ തന്നെ അമർത്തൂ.",
+    },
     "call_button": {
         "en": "The number is ready. Press the green call button yourself.",
         "ta": "எண் தயார். பச்சை அழைப்பு பொத்தானை நீங்களே அழுத்துங்கள்.",

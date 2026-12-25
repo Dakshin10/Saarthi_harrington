@@ -62,10 +62,26 @@ object LocalActionSafety {
         "send", "delete", "remove", "install", "uninstall", "update", "save",
         "post", "share", "submit", "block", "report", "screen lock", "lock screen",
         "fingerprint", "password", "security", "sign out", "log out", "logout", "allow",
-        "turn off", "disable",
+        "turn off", "disable", "confirm",
         "அனுப்பு", "நீக்கு", "சேமி",
         "भेजें", "हटाएँ", "सहेजें",
     )
+
+    /**
+     * The button that books or orders (mirrors backend FINAL_BUTTON). Action never presses it, not
+     * even after a "yes"; in Guide the user presses it, after a warning.
+     */
+    private val FINAL_BUTTON = Regex(
+        """\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b""" +
+            """|\brequest\s+(?:\w+\s+){0,2}(?:ride|bike|auto|cab|car|taxi|trip|uber\w*)\b""" +
+            """|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase)\b""" +
+            """|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request) now\b""" +
+            """|\b(?:slide|swipe) to (?:book|order|confirm|request)\b|\btap to (?:book|order)\b""" +
+            """|बुक करें|ऑर्डर करें|புக் செய்|ஆர்டர் செய்""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun isFinalButton(label: String?): Boolean = label != null && FINAL_BUTTON.containsMatchIn(label)
 
     sealed class Verdict {
         data object Allow : Verdict()
@@ -96,7 +112,7 @@ object LocalActionSafety {
         label != null && SECRET_FIELD_TERMS.any { containsTerm(label, it) }
 
     /** Verdict for one step on the snapshot it was planned on. */
-    fun check(step: ActStep, view: SnapshotView): Verdict {
+    fun check(step: ActStep, view: SnapshotView, guided: Boolean = false): Verdict {
         if (view.sensitive) return Verdict.Refuse("sensitive_screen:${view.sensitiveReason ?: "unknown"}")
         if (step.action != StepAction.HOME && step.action != StepAction.BACK && step.action != StepAction.WAIT &&
             step.action != StepAction.OPEN_APP && step.action != StepAction.OPEN_INTENT &&
@@ -120,6 +136,9 @@ object LocalActionSafety {
         if (touches) {
             if (el?.isEditable == true && isSecretField(label)) return Verdict.Refuse("secret_field")
             if (isCallLabel(label)) return Verdict.Refuse("call_button")
+            if (isFinalButton(label)) {
+                return if (guided) Verdict.Confirm("final_button") else Verdict.Refuse("final_button")
+            }
             labelNeedsConfirm(label)?.let { return Verdict.Confirm("label:$it") }
         }
         if (step.risk == "medium" || step.risk == "high") return Verdict.Confirm("risk_${step.risk}")

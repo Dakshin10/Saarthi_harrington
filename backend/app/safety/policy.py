@@ -217,10 +217,21 @@ _ACTION_CALL_LABELS = frozenset([
 # Asked aloud and on a card before the step runs.
 _ACTION_CONFIRM_LABELS = frozenset([
     "send", "delete", "remove", "install", "uninstall", "update", "save", "post", "share",
-    "submit", "block", "report", "screen lock", "lock screen", "fingerprint", "password",
+    "submit", "confirm", "block", "report", "screen lock", "lock screen", "fingerprint", "password",
     "security", "permission", "allow", "turn off", "disable",
     "அனுப்பு", "நீக்கு", "சேமி", "भेजें", "हटाएँ", "सहेजें",
 ])
+
+# The button that books or orders (mirrored in the phone's LocalActionSafety). Action never presses
+# it, not even after a "yes"; in Guide the user presses it, after a warning.
+FINAL_BUTTON = re.compile(
+    r"\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b"
+    r"|\brequest\s+(?:\w+\s+){0,2}(?:ride|bike|auto|cab|car|taxi|trip|uber\w*)\b"
+    r"|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase)\b"
+    r"|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request) now\b"
+    r"|\b(?:slide|swipe) to (?:book|order|confirm|request)\b|\btap to (?:book|order)\b"
+    r"|बुक करें|ऑर्डर करें|புக் செய்|ஆர்டர் செய்",
+    re.IGNORECASE)
 
 # Field labels where Saarthi never types or taps.
 _ACTION_SECRET_FIELD_TERMS = frozenset([
@@ -280,6 +291,8 @@ def action_step_verdict(
             return "refuse", "secret_field"
         if _any_term(text, _ACTION_CALL_LABELS):
             return "refuse", "call_button"
+        if FINAL_BUTTON.search(text):
+            return "refuse", "final_button"
         if _any_term(text, _SECURITY_SETTINGS_TERMS):
             return "confirm", "security_setting"
         if _any_term(text, _ACTION_CONFIRM_LABELS):
