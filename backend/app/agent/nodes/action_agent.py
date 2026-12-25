@@ -16,6 +16,7 @@ Logs carry reason codes, counts and timings only: never screen text, goal text o
 from __future__ import annotations
 
 import inspect
+import re
 import time
 import uuid
 from typing import Any
@@ -42,6 +43,7 @@ from app.agent.action_messaging import (
 )
 from app.agent.action_notes import match_note, notes_next, open_notes_step
 from app.agent.action_prompt import SYSTEM_PREFIX, build_prompt, vision_may_help
+from app.agent.action_rides import ride_options_shown
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
     ActionChunkStep,
@@ -568,7 +570,16 @@ def _guide_finds(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
                  speech=messaging_sentence("no_person", run.language, who, to_self=False))
 
 
+def _asks_to_book(run: ActionRun, decision: ActionDecision) -> bool:
+    """"Should I book it?": Action never books, so it must not offer to."""
+    return run.mode == "action" and any(
+        FINAL_BUTTON.search(t) for t in (decision.say or "", *decision.options))
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
+    if run.mode == "action" and ride_options_shown(run.goal, snap):
+        return _done(run, "done", "ride_options", run.language,
+                     speech=msg("ride_options", run.language), chip_list=[])
     if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
         return _done(run, "done", "switch_set", run.language)
     if choice_as_asked(run.goal, snap):
@@ -606,6 +617,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             if attempt == 0 and _asks_before_starting(run, snap):
                 err = _NEEDLESS_QUESTION
                 continue
+            if _asks_to_book(run, decision):
+                return _done(run, "done", "final_button", run.language,
+                             speech=msg("final_button", run.language), chip_list=[])
             q = lint_speech_text(decision.say or msg("failed", run.language))
             return _done(run, "ask_user", "model_ask_user", run.language, speech=q,
                          chip_list=[o for o in decision.options if o.strip()][:3])

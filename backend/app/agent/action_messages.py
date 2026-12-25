@@ -68,6 +68,16 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "ఇక్కడ ఆపాను. అన్నీ సరిచూసుకుని, చివరి బటన్ మీరే నొక్కండి.",
         "ml": "ഇവിടെ നിർത്തി. എല്ലാം പരിശോധിച്ച് അവസാന ബട്ടൺ നിങ്ങൾ തന്നെ അമർത്തൂ.",
     },
+    # NEEDS NATIVE REVIEW: every line except English.
+    "ride_options": {
+        "en": "Here are the rides and their prices. Please choose one and book it yourself.",
+        "ta": "பயணங்களும் விலைகளும் இங்கே உள்ளன. ஒன்றைத் தேர்ந்தெடுத்து நீங்களே பதிவு செய்யுங்கள்.",
+        "ta_mixed": "Ride-um vilaiyum inga irukku. Onna select panni neengale book pannunga.",
+        "hi": "यहाँ सवारियाँ और उनके दाम हैं। एक चुनकर आप ख़ुद बुक कीजिए।",
+        "kn": "ಸವಾರಿಗಳು ಮತ್ತು ಅವುಗಳ ಬೆಲೆ ಇಲ್ಲಿವೆ. ಒಂದನ್ನು ಆರಿಸಿ ನೀವೇ ಬುಕ್ ಮಾಡಿ.",
+        "te": "రైడ్‌లు, వాటి ధరలు ఇక్కడ ఉన్నాయి. ఒకటి ఎంచుకుని మీరే బుక్ చేయండి.",
+        "ml": "യാത്രകളും അവയുടെ നിരക്കും ഇവിടെയുണ്ട്. ഒന്ന് തിരഞ്ഞെടുത്ത് നിങ്ങൾ തന്നെ ബുക്ക് ചെയ്യൂ.",
+    },
     "call_button": {
         "en": "The number is ready. Press the green call button yourself.",
         "ta": "எண் தயார். பச்சை அழைப்பு பொத்தானை நீங்களே அழுத்துங்கள்.",
