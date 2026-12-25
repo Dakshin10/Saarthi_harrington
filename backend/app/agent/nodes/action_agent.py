@@ -496,12 +496,19 @@ def _asks_before_starting(run: ActionRun, snap: ScreenSnapshot) -> bool:
     return not run.executed and "launcher" in snap.package
 
 
+def _without_app(goal: str, package: str) -> str:
+    """"Show my orders on Zomato" switches nothing on: "on" belongs to the name of the open app."""
+    return re.sub(r"\bon (?:the )?(\w{3,})",
+                  lambda m: " " if m.group(1).lower() in package.lower() else m.group(0),
+                  goal, flags=re.IGNORECASE)
+
+
 def _not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -> str | None:
     """Guide mode: why the model's "done" is not accepted, or None when the screen shows it."""
     proof = next((e for e in snap.elements if e.id == decision.element_id and e.visible), None)
     if proof is None:
         return "done needs the element_id of the element on this screen that proves it"
-    direction = extract_direction(run.goal)
+    direction = extract_direction(_without_app(run.goal, snap.package))
     if direction not in ("on", "off"):
         return None
     switch = proof if proof.checked is not None else _switch_beside(proof, snap)
