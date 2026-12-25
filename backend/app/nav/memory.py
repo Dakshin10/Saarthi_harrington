@@ -37,6 +37,7 @@ from app.db.models import (
 from app.integrations.embedder import get_embedder
 from app.integrations.groq_client import GroqRateLimitedError, embed_text
 from app.llm import get_llm_client
+from app.llm.budget import no_budget
 from app.nav.fingerprint import compute_fuzzy_fingerprint, jaccard_similarity
 from app.nav.ingest import detect_pii_reason
 from app.nav.labeller import _fallback_descriptions, lint_descriptions_dict
@@ -661,7 +662,8 @@ def enqueue_explore_page(
         finally:
             _EXPLORE_INFLIGHT.discard(dedup_key)
 
-    task = loop.create_task(_runner())
+    with no_budget():  # it runs on after the request that started it
+        task = loop.create_task(_runner())
     _EXPLORE_TASKS.add(task)
     task.add_done_callback(_EXPLORE_TASKS.discard)
     return True

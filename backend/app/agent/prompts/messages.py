@@ -305,6 +305,36 @@ MESSAGE_CATALOGUE: dict[str, dict[str, dict[str, str]]] = {
             "caption": "ക്വിക്ക് ഗൈഡ് രീതി.",
         },
     },
+    "too_slow_honest": {  # NEEDS NATIVE REVIEW: ta, ta_mixed, hi, kn, te, ml
+        "ta_mixed": {
+            "speech": "Idhukku romba neram aagudhu. Konjam kalichu thirumba kelunga.",
+            "caption": "This is taking too long. Please ask me again.",
+        },
+        "ta": {
+            "speech": "இதற்கு அதிக நேரம் ஆகிறது. சற்று நேரத்தில் மீண்டும் கேளுங்கள்.",
+            "caption": "அதிக நேரம் ஆகிறது. மீண்டும் கேளுங்கள்.",
+        },
+        "en": {
+            "speech": "This is taking too long right now. Please ask me again.",
+            "caption": "This is taking too long. Please ask me again.",
+        },
+        "hi": {
+            "speech": "इसमें बहुत समय लग रहा है। कृपया थोड़ी देर में फिर पूछें।",
+            "caption": "बहुत समय लग रहा है। कृपया फिर पूछें।",
+        },
+        "kn": {
+            "speech": "ಇದಕ್ಕೆ ತುಂಬಾ ಸಮಯ ಆಗುತ್ತಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಕೇಳಿ.",
+            "caption": "ತುಂಬಾ ಸಮಯ ಆಗುತ್ತಿದೆ. ಮತ್ತೆ ಕೇಳಿ.",
+        },
+        "te": {
+            "speech": "దీనికి చాలా సమయం పడుతోంది. దయచేసి మళ్ళీ అడగండి.",
+            "caption": "చాలా సమయం పడుతోంది. మళ్ళీ అడగండి.",
+        },
+        "ml": {
+            "speech": "ഇതിന് ഒരുപാട് സമയം എടുക്കുന്നു. ദയവായി വീണ്ടും ചോദിക്കൂ.",
+            "caption": "ഒരുപാട് സമയം എടുക്കുന്നു. വീണ്ടും ചോദിക്കൂ.",
+        },
+    },
     "rate_limited_honest": {
         "ta_mixed": {
             "speech": "Helper ippo busy-a irukku. Konjam neram kalichu thirumba kelunga.",

@@ -63,6 +63,7 @@ from app.agent.schemas import Element, ScreenSnapshot
 from app.agent.state import SessionState
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.llm import budget
 from app.nav.fingerprint import compute_fuzzy_fingerprint
 from app.safety.policy import is_refused_intent
 
@@ -461,6 +462,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     vision_ok = vision_may_help(run, snap)
     err: str | None = None
     for attempt in range(2):
+        if attempt and budget.is_low():
+            return _done(run, "failed", "out_of_time", run.language)
         prompt = build_prompt(run, snap, err)
         started = time.perf_counter()
         raw = await _invoke_model(prompt)

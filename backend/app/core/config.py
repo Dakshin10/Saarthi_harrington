@@ -217,6 +217,11 @@ class Settings(BaseSettings):
     gemini_fallback_model: str = ""
     # Share of the time limit the main model may use before the switch.
     gemini_main_model_share: float = 0.55
+    # After one timeout of the main model, the other one goes first for this long.
+    gemini_main_rest_seconds: float = 300.0
+    # Every model call of one request together (app/llm/budget.py). The phone waits 15 s in guide
+    # mode and 30 s in action mode.
+    request_budget_seconds: float = 12.0
     # Google Search grounding (visual_research): text-only, opt-in, billed per query.
     gemini_search_enabled: bool = False
     # Below this model confidence a found target is reported as not found.

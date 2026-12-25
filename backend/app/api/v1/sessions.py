@@ -82,6 +82,7 @@ from app.db.models import (
 )
 from app.db.models import Session as DbSession
 from app.integrations.groq_client import GroqRateLimitedError, call_groq_structured
+from app.llm.budget import request_budget
 from app.llm.factory import llm_configured
 from app.llm.groq import get_turn_usage, reset_turn_usage
 from app.nav.freshness import check_version_staleness, record_consented_field_outcome
@@ -754,7 +755,8 @@ async def handle_event(
                 )
             )
             cp_row = cp_res.scalar_one_or_none()
-            response = await _run_agent(session_id, install_id, body, cp_row, db)
+            with request_budget(settings.request_budget_seconds):
+                response = await _run_agent(session_id, install_id, body, cp_row, db)
 
     db_sess.last_event_seq = body.event_seq
     db_sess.last_response_json = response.model_dump_json()
@@ -953,7 +955,8 @@ async def _run_action_agent(
         state.snapshot = msg.screen.model_dump() if msg.screen is not None else None
 
     reset_turn_usage()
-    out = await _GRAPH.ainvoke(state)
+    with request_budget(get_settings().request_budget_seconds):
+        out = await _GRAPH.ainvoke(state)
     new_state = SessionState.model_validate(out)
     run = new_state.action_run or {}
     if run.get("status") in ("done", "stopped", "failed"):
@@ -1417,7 +1420,10 @@ async def session_stream(
                                 )
                             )
                             cp_row = cp_res.scalar_one_or_none()
-                            resp = await _run_agent(session_id, install_id, event, cp_row, db)
+                            with request_budget(settings.request_budget_seconds):
+                                resp = await _run_agent(
+                                    session_id, install_id, event, cp_row, db
+                                )
                     finally:
                         ws_done.set()
                         if filler_task is not None:

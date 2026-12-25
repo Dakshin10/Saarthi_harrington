@@ -29,6 +29,7 @@ from app.agent.nodes.plan_candidates import (
     seed_id,
 )
 from app.agent.plan_choice import PlanCandidate, PlanSource, choose_plan
+from app.agent.prompts.messages import get_message
 from app.agent.prompts.system_v1 import SYSTEM_PROMPT_V1
 from app.agent.prompts.teaching import synthesize_why_text
 from app.agent.schemas import (
@@ -51,6 +52,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_factory
 from app.integrations.groq_client import GroqRateLimitedError, call_groq_structured
+from app.llm import budget
 from app.nav.app_map import has_app_map, is_nav_chrome_label, plan_from_app_map
 from app.nav.fallbacks import (
     get_quick_settings_tile_hints,
@@ -567,6 +569,18 @@ def _plan_ends_with_nav_chrome(plan: Plan | None) -> bool:
     return False
 
 
+def _out_of_time(state: SessionState) -> dict[str, Any]:
+    """The request's time is used up: say so, instead of starting a planner that cannot finish."""
+    said = get_message("too_slow_honest", state.prefs.language)
+    log.info("plan_out_of_time")
+    return {
+        "gemini_calls": state.gemini_calls,
+        "directive": SpeakDirective(
+            speech_text=said["speech"], caption_text=said["caption"]
+        ).model_dump(),
+    }
+
+
 async def plan_node(state: SessionState) -> dict[str, Any]:
     """Every plan leaves here, stored or written by the model, so the goal check is set here."""
     out = await _plan_for(state)
@@ -627,6 +641,9 @@ async def _plan_for(state: SessionState) -> dict[str, Any]:
             return ready
         route_hints = await _route_hints(chosen)
 
+    if budget.is_low():
+        return _out_of_time(state)
+
     # Layer 1.5: Crawled app map (real controls of the real app; route computed, not guessed)
     if app_pkg is not None and goal_text and has_app_map(app_pkg):
         map_result = await plan_from_app_map(
@@ -650,6 +667,9 @@ async def _plan_for(state: SessionState) -> dict[str, Any]:
                     "nav_destination_id": map_plan.recipe_id,
                     "gemini_calls": state.gemini_calls + 1,
                 }
+
+    if budget.is_low():
+        return _out_of_time(state)
 
     # Layer 3 + Intent Planner:
     # Read the compact app graph summary once, then run Layer 3 (grounded graph planner) and the
@@ -770,6 +790,9 @@ async def _plan_for(state: SessionState) -> dict[str, Any]:
         elif app_pkg == "com.android.settings":
             subtask_hints = get_settings_search_fallback_hints(goal_text)
 
+    if budget.is_low():
+        return _out_of_time(state)
+
     combined_hints = list(state.high_level_plan) or subtask_hints
     if state.snapshot is not None:
         return {
@@ -839,6 +862,9 @@ async def _plan_for(state: SessionState) -> dict[str, Any]:
                 chips=build_grounded_confirm_chips(state.prefs.language),
             ).model_dump(),
         }
+
+    if budget.is_low():
+        return _out_of_time(state)
 
     prompt = (
         f"Create a step-by-step Plan JSON for the user's task.\n"
