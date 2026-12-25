@@ -54,6 +54,7 @@ internal class RunDockView(private val kit: OverlayKit, private val language: St
     /** The last word of the run, as a pill. Sparkles when the task is done. */
     fun showEnd(line: String, success: Boolean) {
         pillWords.setPadding(0, 0, kit.dp(16), 0)
+        pillText.maxLines = MAX_END_LINES
         pillFlower.setMood(if (success) FlowerArt.Mood.DONE else FlowerArt.Mood.IDLE)
         setText(pillText, line)
         slideIn(pill)
@@ -104,6 +105,7 @@ internal class RunDockView(private val kit: OverlayKit, private val language: St
         private const val PILL_HEIGHT_DP = 88
         private const val STOP_ROOM_DP = 78
         private const val MAX_LINES = 2
+        private const val MAX_END_LINES = 4 // what is left for the user to do is never cut off
         private const val ENTER_MS = 320L
     }
 }
