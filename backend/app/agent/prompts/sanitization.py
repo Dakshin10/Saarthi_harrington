@@ -56,6 +56,9 @@ _GOAL_STOPWORDS = frozenset(
 )
 
 
+_SEARCH_RE = re.compile(r"\bsearch\b|खोज|தேட")
+
+
 def sanitize_untrusted_text(value: str | None, *, max_len: int = 80) -> str:
     """Strip delimiter breakout tokens, pipes, newlines, and excess whitespace."""
     if not value:
@@ -78,6 +81,18 @@ def _goal_keywords(goal: str) -> set[str]:
     return {t for t in tokens if len(t) >= 3 and t not in _GOAL_STOPWORDS}
 
 
+def _is_named(el: Element) -> bool:
+    return bool(f"{el.text or ''}{el.desc or ''}".strip())
+
+
+def _spoken_for(elements: list[Element]) -> set[str]:
+    """Nameless boxes that a named item inside them already stands for: a tap on it reaches them."""
+    reached = {el.clickable_ancestor_id for el in elements if _is_named(el)}
+    return {el.id for el in elements
+            if el.id in reached and not _is_named(el) and not el.scrollable and el.checked is None
+            and el.role.value != "edit_text"}
+
+
 def shortlist_elements(
     elements: list[Element],
     *,
@@ -88,15 +103,20 @@ def shortlist_elements(
     if len(elements) <= 25 or len(elements) <= max_items:
         return list(elements)
 
+    dropped = _spoken_for(elements)
     goal_kws = _goal_keywords(goal)
     scored: list[tuple[int, int, Element]] = []
     for idx, el in enumerate(elements):
         label = f"{el.text or ''} {el.desc or ''}".strip().lower()
         if not el.visible and not el.clickable and not el.scrollable:
             continue
+        if el.id in dropped:
+            continue
         score = 0
-        if el.clickable:
+        if el.clickable or el.clickable_ancestor_id in dropped:
             score += 3
+        if el.role.value == "edit_text" or _SEARCH_RE.search(label):
+            score += 5
         if el.scrollable:
             score += 2
         if label:
