@@ -5,15 +5,20 @@ import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ActionUi
+import ai.saarthi.action.core.Aim
 import ai.saarthi.action.core.ChatPrivacy
 import ai.saarthi.action.core.ChosenRows
 import ai.saarthi.action.core.ConfirmAnswer
 import ai.saarthi.action.core.ConfirmPrompt
 import ai.saarthi.action.core.ConfirmPrompter
+import ai.saarthi.action.core.GuideExecutor
+import ai.saarthi.action.core.GuideLauncher
+import ai.saarthi.action.core.GuidePointer
 import ai.saarthi.action.core.MessageEdit
 import ai.saarthi.action.core.Outcome
 import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.Scheduler
+import ai.saarthi.action.core.ScreenSource
 import ai.saarthi.action.core.SnapshotFreshness
 import ai.saarthi.action.core.SnapshotView
 import ai.saarthi.action.core.ViewElement
@@ -47,6 +52,21 @@ object ActionConsent {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             if (granted) putBoolean(KEY, true) else clear()
         }
+    }
+}
+
+/**
+ * Which Guide the app uses: the action loop (default) or the old one. To switch back:
+ * `actionSetOldGuide {old: true}` over the bridge, or "old_guide" in this preferences file.
+ */
+object GuideEngine {
+    private const val PREFS = "saarthi_guide_engine"
+    private const val KEY = "old_guide"
+
+    fun usesActionLoop(context: Context): Boolean = !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+
+    fun useOld(context: Context, old: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY, old) }
     }
 }
 
@@ -95,7 +115,7 @@ class AvoidOverlayExecutor(
  * One "Do it for me" run on the phone: wires [ActionRunCore] to the screen, the overlay, speech,
  * the intent launcher and the backend. Logs reason codes only.
  */
-class ActionSessionController(private val host: ModeHost, baseExecutor: ActionExecutor) {
+class ActionSessionController(private val host: ModeHost, private val baseExecutor: ActionExecutor) {
     private val service = host.service
     private val main = Handler(Looper.getMainLooper())
     private var overlay: ActionOverlay? = null
@@ -106,12 +126,18 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
     private var lastSpeech = ""
     private val chosenRows = ChosenRowReader(service)
     private val executor = AvoidOverlayExecutor(baseExecutor, { overlay }, main)
+    private var guided = false
+
+    /** Guide mode: the step is being asked again, so its sentence is said again. */
+    private var sayAgain = false
 
     val running: Boolean
         get() = core?.state?.isActive == true
 
     fun start(args: Map<String, Any?>): Boolean {
-        if (!ActionConsent.granted(service)) return false
+        // Consent is for tapping and typing; in guide mode the user does both herself.
+        val guide = args["mode"] == "guide"
+        if (!guide && !ActionConsent.granted(service)) return false
         val goal = (args["goal"] as? String)?.trim()?.take(400).orEmpty()
         val backendUrl = args["backendUrl"] as? String
         val jwt = args["deviceJwt"] as? String
@@ -121,8 +147,10 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         lastArgs = args
         lastSpeech = ""
         stop(silent = true)
+        guided = guide
+        sayAgain = false
 
-        val ov = ActionOverlay(service, language, Editing()) { main.post { core?.stop() } }
+        val ov = ActionOverlay(service, language, Editing(), guided) { main.post { core?.stop() } }
         overlay = ov
         val seq = AtomicInteger(0)
         val l = ActionBackendLink(
@@ -132,18 +160,21 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
             onFailure = { code -> main.post { core?.onLinkFailure(code) } },
         )
         link = l
+        val scheduler = HandlerScheduler(main)
+        val screen = ScreenSource {
+            host.captureScreen()?.let(::toView)?.also {
+                if (it.sensitive) log("action_screen_sensitive", mapOf("reason" to (it.sensitiveReason ?: "otp_or_secret")))
+            }
+        }
+        val launcher = AndroidIntentLauncher(service)
         val c = ActionRunCore(
-            executor = executor,
-            screen = {
-                host.captureScreen()?.let(::toView)?.also {
-                    if (it.sensitive) log("action_screen_sensitive", mapOf("reason" to (it.sensitiveReason ?: "otp_or_secret")))
-                }
-            },
+            executor = if (guided) guideExecutor(screen, scheduler) else executor,
+            screen = screen,
             link = { l.send(it) },
             prompter = SpokenPrompter(ov),
             ui = Ui(),
-            launcher = AndroidIntentLauncher(service),
-            scheduler = HandlerScheduler(main),
+            launcher = if (guided) GuideLauncher(launcher) else launcher,
+            scheduler = scheduler,
             nextSeq = { seq.incrementAndGet() },
             grounder = { description, _, result ->
                 val sid = l.sessionId
@@ -151,6 +182,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
             },
             teachBack = { steps, lang -> host.startGuidedReplay(guideSteps(steps), lang, goal) },
             log = ::log,
+            guided = guided,
         )
         core = c
         ov.showRun("")
@@ -159,6 +191,28 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         // The link sends in order on one thread, so the session opens while the phone leaves Saarthi.
         l.open(uiLocale = "${if (language == "ta_mixed") "ta" else language}-IN")
         return c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes)
+    }
+
+    /** Asks the user for every step. It is given no way to send input except going Home at the start. */
+    private fun guideExecutor(screen: ScreenSource, scheduler: Scheduler): ActionExecutor {
+        val guide = GuideExecutor(baseExecutor, screen, Pointer(), scheduler)
+        host.observeUser { event -> main.post { guide.onUserEvent(event) } }
+        return AvoidOverlayExecutor(guide, { overlay }, main)
+    }
+
+    private inner class Pointer : GuidePointer {
+        override fun ring(aim: Aim) {
+            aim.element?.let { overlay?.showRing(it.boundsNorm, aim.warning) }
+        }
+
+        override fun clear() {
+            sayAgain = true
+            overlay?.hideRing()
+        }
+
+        override fun hint() {
+            if (lastSpeech.isNotBlank()) host.speak(lastSpeech, language)
+        }
     }
 
     /**
@@ -173,6 +227,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         }
         // The old run must not wake up again: its timers and answers belong to nobody now.
         c?.abandon()
+        host.observeUser(null)
         overlay?.hideAll()
         overlay = null
         link?.close()
@@ -236,7 +291,8 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
     private inner class Ui : ActionUi {
         override fun acting(caption: String, speech: String) {
             overlay?.showRun(caption)
-            if (speech.isBlank() || speech == lastSpeech) return // the same line twice is noise
+            if (speech.isBlank() || (speech == lastSpeech && !sayAgain)) return // the same line twice is noise
+            sayAgain = false
             lastSpeech = speech
             host.speak(speech, language)
         }
@@ -256,10 +312,11 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         }
 
         override fun ripple(x: Float, y: Float) {
-            overlay?.ripple(x, y)
+            if (!guided) overlay?.ripple(x, y)
         }
 
         override fun done(done: ActDone) {
+            host.observeUser(null)
             if (done.speechText.isNotBlank()) host.speak(done.speechText, language)
             if (done.chips.isEmpty()) {
                 overlay?.finish(done.captionText.ifBlank { done.speechText }, success = done.outcome == "done")
@@ -285,6 +342,7 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         }
 
         override fun stopped(speech: String) {
+            host.observeUser(null)
             overlay?.finish(speech, success = false)
             host.speak(speech, language)
             // Give the STOP message a moment to leave before the link closes.
@@ -292,7 +350,9 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         }
 
         override fun failed(reasonCode: String) {
-            val line = FAILED[language] ?: FAILED.getValue("en")
+            host.observeUser(null)
+            val lines = if (guided) GUIDE_FAILED else FAILED
+            val line = lines[language] ?: lines.getValue("en")
             overlay?.finish(line, success = false)
             host.speak(line, language)
             closeLinkLater(1_000)
@@ -363,6 +423,16 @@ class ActionSessionController(private val host: ModeHost, baseExecutor: ActionEx
         const val TAG = "SaarthiAction"
         const val TEACH_BACK_WINDOW_MS = 120_000L
         const val OFFER_MS = 25_000L
+        // NEEDS NATIVE REVIEW: every line except English.
+        val GUIDE_FAILED = mapOf(
+            "en" to "I could not find the next step. Please ask me again.",
+            "ta" to "அடுத்த படி கிடைக்கவில்லை. மீண்டும் கேளுங்கள்.",
+            "ta_mixed" to "Adutha step kidaikkala. Thirumba kelunga.",
+            "hi" to "मुझे अगला कदम नहीं मिला। कृपया फिर से पूछें।",
+            "kn" to "ಮುಂದಿನ ಹಂತ ಸಿಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಕೇಳಿ.",
+            "te" to "తర్వాతి అడుగు దొరకలేదు. దయచేసి మళ్ళీ అడగండి.",
+            "ml" to "അടുത്ത ഘട്ടം കണ്ടെത്താനായില്ല. ദയവായി വീണ്ടും ചോദിക്കൂ.",
+        )
         val FAILED = mapOf(
             "en" to "I could not finish this. Shall I guide you instead?",
             "ta" to "இதை என்னால் முடிக்க முடியவில்லை. உங்களுக்கு வழிகாட்டட்டுமா?",

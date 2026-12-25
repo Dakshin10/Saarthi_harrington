@@ -261,11 +261,16 @@ class ConversationController implements VoiceSessionHost {
   Future<VoiceReply> _backendReply(String text, VoiceReplyProgress progress) async {
     progress.onBackendStart();
     await SaarthiBridge.stopActiveGuidance();
+    if (ActionMode.available.value) await SaarthiBridge.actionStop(silent: true);
     _lastUtterance = text;
     _userRequest = _askedBack && _userRequest != null ? '$_userRequest ($text)' : text;
+    final answersOldGuide = _askedBack;
     _askedBack = false;
     // Saarthi never presses a call button, so a WhatsApp call is always shown, not done.
     if (ActionMode.active && !_whatsAppCall.hasMatch(text)) return _actionReply(text);
+    if (ActionMode.guideLoop && !answersOldGuide && !_whatsAppCall.hasMatch(text) && !_justAsks(text)) {
+      return _guideReply(text);
+    }
     final plan = await api.sendUtterance(text, language);
     _askedBack = plan.steps.isEmpty && plan.chips.isNotEmpty;
     return _replyForPlan(plan, text);
@@ -288,6 +293,26 @@ class ConversationController implements VoiceSessionHost {
         launchNeedsPermission: true,
         failureSentence: () => _hasServer ? null : voiceNothingDoneOffline(language),
       );
+
+  /// Guide mode on the action loop. If it cannot start, or no server was ever reached, the old guide does it.
+  VoiceReply _guideReply(String goal) => VoiceReply(
+        sentence: ActionModeDisclosure.startingGuide(language),
+        launch: () async {
+          if (!_hasServer) await api.prewarmSession(language);
+          if (_hasServer && await ActionMode.startGuide(goal, language.code, api.activeBase, api.deviceJwt)) return true;
+          return _guideInstead(goal);
+        },
+        launchNeedsPermission: true,
+      );
+
+  /// A question to answer in words, not a task to show ("what is the time in London").
+  static bool _justAsks(String text) => _question.hasMatch(text) && !_howTo.hasMatch(text);
+
+  static final RegExp _question = RegExp(
+    r"^\s*(what|who|whom|whose|why|when|which|tell me|is|are|am|was|were|does|did|hello|hi|hey|thanks?|thank you)\b|\?\s*$",
+    caseSensitive: false,
+  );
+  static final RegExp _howTo = RegExp(r'\bhow (do|can|to|should)\b|\bwhere\b|\bshow me\b|\b(can|could) you\b', caseSensitive: false);
 
   bool get _hasServer => api.activeBase != null && api.deviceJwt != null;
 

@@ -14,7 +14,8 @@ import android.os.Build
  * Bridge methods (channel `ai.saarthi/host`):
  * - `actionModeStatus` → {available, consent, running, shizuku}
  * - `actionSetConsent` {granted} → revoking stops any run and clears action state
- * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent} → Boolean
+ * - `actionSetOldGuide` {old} → Boolean: guide with the old engine, or on this loop (default)
+ * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent, mode?} → Boolean; mode "guide" needs no consent
  * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
  */
 class ActionModeHooks : ModeHooks {
@@ -56,6 +57,7 @@ class ActionModeHooks : ModeHooks {
                 "available" to true,
                 "serviceConnected" to (host != null),
                 "consent" to (ctx?.let { ActionConsent.granted(it) } ?: false),
+                "guideLoop" to (ctx?.let { GuideEngine.usesActionLoop(it) } ?: false),
                 "running" to (controller?.running ?: false),
                 "shizuku" to (ctx?.let { ShizukuControlHost(it).availability().name } ?: "UNKNOWN"),
             )
@@ -66,10 +68,16 @@ class ActionModeHooks : ModeHooks {
                 ActionConsent.set(c, granted)
                 true
             }
+            "actionSetOldGuide" -> {
+                val c = ctx ?: return false
+                controller?.stop()
+                GuideEngine.useOld(c, args["old"] == true)
+                true
+            }
             "actionStart" -> controller?.start(args) ?: false
             "actionAgain" -> controller?.startAgain(args) ?: false
             "actionStop" -> {
-                controller?.stop()
+                controller?.stop(silent = args["silent"] == true)
                 true
             }
             "actionSteer" -> {

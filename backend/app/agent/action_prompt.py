@@ -44,6 +44,17 @@ SYSTEM_PREFIX = (
 )
 
 
+GUIDE_RULES = (
+    "GUIDE MODE: the user does every step herself; you only choose the next one.\n"
+    "- One step only: leave `then` empty.\n"
+    "- Choose the element she should tap. Its text must be what she can read on the screen.\n"
+    "- Choose scroll_down when the target is not on the screen yet.\n"
+    "- For done, set element_id to the element on this screen that proves the goal is complete "
+    "(the switch in the asked position, the saved entry, the page she asked for). Without such an "
+    "element the goal is not complete.\n"
+)
+
+
 def vision_may_help(run: ActionRun, snap: ScreenSnapshot) -> bool:
     """Gemini may look at the screen when the list of elements cannot name everything on it."""
     if not run.vision_consent:
@@ -62,6 +73,7 @@ def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) 
     return (
         f"Goal: {sanitize_untrusted_text(run.goal, max_len=300)}\n"
         f"{own}"
+        f"{GUIDE_RULES if run.mode == 'guide' else ''}"
         f"Language: {language_label(run.language)}. Everything the user reads or hears is in this "
         "language, even when the request has words from another one.\n"
         f"App package: {snap.package}\n"

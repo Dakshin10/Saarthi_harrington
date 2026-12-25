@@ -124,6 +124,7 @@ class SaarthiBridge {
     required String? backendUrl,
     required String? deviceJwt,
     required bool visionConsent,
+    bool guide = false,
   }) async {
     try {
       return await _channel.invokeMethod<bool>('actionStart', {
@@ -132,6 +133,7 @@ class SaarthiBridge {
             'backendUrl': backendUrl,
             'deviceJwt': deviceJwt,
             'visionConsent': visionConsent,
+            'mode': guide ? 'guide' : 'action',
           }) ??
           false;
     } catch (_) {
@@ -139,9 +141,10 @@ class SaarthiBridge {
     }
   }
 
-  static Future<void> actionStop() async {
+  /// [silent]: ends the run without saying "Stopped", because something new begins.
+  static Future<void> actionStop({bool silent = false}) async {
     try {
-      await _channel.invokeMethod<bool>('actionStop');
+      await _channel.invokeMethod<bool>('actionStop', {'silent': silent});
     } catch (_) {}
   }
 

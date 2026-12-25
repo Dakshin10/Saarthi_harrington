@@ -23,7 +23,7 @@ from typing import Any
 from app.agent.action_apps import named_app_for, only_opens
 from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
 from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
-from app.agent.action_intents import FINISHED_KINDS, match_intent
+from app.agent.action_intents import FINISHED_KINDS, IntentMatch, match_intent
 from app.agent.action_known import local_day, recipe_plan_for, rung_knows
 from app.agent.action_messages import msg
 from app.agent.action_messaging import (
@@ -55,6 +55,9 @@ from app.agent.action_wording import (
     setting_sentence,
     step_sentence,
 )
+from app.agent.guide_wording import guide_sentence
+from app.agent.guide_wording import say as guide_say
+from app.agent.intent_fidelity import extract_direction
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
 from app.agent.person_names import fits_name
@@ -70,6 +73,9 @@ from app.safety.policy import is_refused_intent
 log = get_logger(__name__)
 
 _SEARCH_RETRIES = 3
+_GUIDE_UNSHOWN = 6  # steps in a row that the phone could not show
+_GUIDE_WAITS = 4  # looks in a row at a screen that is still loading
+USER_TAPPED_OTHER = "user_tapped_other"
 
 ACTION_EVENTS = frozenset({"ACTION_START", "ACTION_RESULT", "ACTION_CONTROL"})
 
@@ -105,8 +111,11 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
     run.reason_code = reason
     run.pending_command_id = None
     run.pending_steps = []
-    text = speech or msg(outcome if outcome in ("done", "stopped", "refused") else "failed",
-                         language)
+    code = outcome if outcome in ("done", "stopped", "refused") else "failed"
+    if run.mode == "guide" and code in ("refused", "failed"):
+        text = speech or guide_say(code, language)
+    else:
+        text = speech or msg(code, language)
     log.info(
         "action_run_end",
         outcome=outcome,
@@ -135,7 +144,11 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
 def _command(run: ActionRun, snap: ScreenSnapshot, rung: str, steps: list[WireStep],
              speech: str | None = None) -> dict[str, Any]:
     """[speech] is the model's own sentence; other rungs get a sentence made for the step."""
-    if speech is None:
+    if run.mode == "guide":
+        steps = steps[:1]
+        speech = guide_sentence(steps[0].model_dump(), snap, run.language)
+        run.asked_at = time.time()
+    elif speech is None:
         speech = step_sentence(steps[0].model_dump(), run.language) or msg("acting", run.language)
     run.command_seq += 1
     run.pending_command_id = f"{run.run_id}.c{run.command_seq}"
@@ -145,7 +158,8 @@ def _command(run: ActionRun, snap: ScreenSnapshot, rung: str, steps: list[WireSt
     run.pending_requires_confirm = False
     run.status = "awaiting_result"
     run.rungs[rung] = run.rungs.get(rung, 0) + 1
-    text = lint_speech_text(speech) if speech else ""
+    # Guide lines name what is on the screen, or the words to type: they are never shortened.
+    text = speech if run.mode == "guide" else lint_speech_text(speech) if speech else ""
     return {
         "action_run": run.model_dump(),
         "phase": "guiding",
@@ -437,6 +451,29 @@ def _asks_before_starting(run: ActionRun, snap: ScreenSnapshot) -> bool:
     return not run.executed and "launcher" in snap.package
 
 
+def _not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -> str | None:
+    """Guide mode: why the model's "done" is not accepted, or None when the screen shows it."""
+    proof = next((e for e in snap.elements if e.id == decision.element_id and e.visible), None)
+    if proof is None:
+        return "done needs the element_id of the element on this screen that proves it"
+    direction = extract_direction(run.goal)
+    if direction not in ("on", "off"):
+        return None
+    switch = proof if proof.checked is not None else _switch_beside(proof, snap)
+    if switch is None:
+        return "for an on/off goal, done needs the element_id of the switch itself"
+    if switch.checked != (direction == "on"):
+        return f"the switch '{_label(proof)}' does not show what the goal asks yet"
+    return None
+
+
+def _switch_beside(el: Element, snap: ScreenSnapshot) -> Element | None:
+    """The switch on the same line as this label."""
+    middle = (el.bounds_norm[1] + el.bounds_norm[3]) / 2
+    return next((e for e in snap.elements if e.visible and e.checked is not None
+                 and e.bounds_norm[1] <= middle <= e.bounds_norm[3]), None)
+
+
 def _stop_at_switch(
     run: ActionRun, steps: list[WireStep], snap: ScreenSnapshot
 ) -> tuple[list[WireStep], str | None, str | None]:
@@ -449,7 +486,8 @@ def _stop_at_switch(
         name = switch_name(step.element_id, snap) if step.action == "tap" else None
         if name is None:
             continue
-        if name not in run.pressed_switches:
+        # In guide mode the user may have pressed it twice: the screen decides, not the count.
+        if name not in run.pressed_switches or run.mode == "guide":
             return steps[: i + 1], name, None
         return steps[:i], None, None if i else _SECOND_PRESS.format(name)
     return steps, None, None
@@ -461,6 +499,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     settings = get_settings()
     vision_ok = vision_may_help(run, snap)
     err: str | None = None
+    unproven = False
     for attempt in range(2):
         if attempt and budget.is_low():
             return _done(run, "failed", "out_of_time", run.language)
@@ -475,6 +514,10 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         if decision is None:
             continue
         if decision.action == "done":
+            err = _not_proven(run, decision, snap) if run.mode == "guide" else None
+            if err is not None:
+                unproven = True
+                continue
             return _done(run, "done", "model_done", run.language)
         if decision.action == "ask_user":
             if attempt == 0 and _asks_before_starting(run, snap):
@@ -488,6 +531,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             continue
         rung = "vision" if steps and steps[0].action == "vision_tap" else "tree"
         return _command(run, snap, rung, steps, decision.say or msg("acting", run.language))
+    if unproven:
+        return _done(run, "failed", "done_not_proven", run.language,
+                     speech=guide_say("unproven", run.language))
     return _done(run, "failed", "model_invalid", run.language)
 
 
@@ -497,12 +543,16 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
 def _start_run(state: SessionState, event: dict[str, Any]) -> ActionRun:
     goal = str(event.get("goal") or state.transcript or "").strip()
     language = str(event.get("language") or state.prefs.language or "en")
+    guided = event.get("mode") == "guide"
     return ActionRun(
+        mode="guide" if guided else "action",
+        # WhatsApp's "Send to..." list comes with the message filled in: that is doing it for her.
+        messaging_off=guided,
         run_id=f"run_{uuid.uuid4().hex[:10]}",
         goal=goal,
         language=language,
         # The phone's current choice; /vision/ground checks the stored consent again.
-        vision_consent=bool(event.get("vision_consent")),
+        vision_consent=bool(event.get("vision_consent")) and not guided,
         started_at=time.time(),
     )
 
@@ -588,6 +638,9 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
         return None
     if move.kind == "done":
         return _done(run, "done", "setting_done", run.language)
+    if move.kind == "unsure" and run.mode == "guide" and goal is not None:
+        # The user has not changed it, or changed it back: ask again, claim nothing.
+        move = setting_next(goal, snap, []) or move
     if move.kind == "unsure" or move.step is None:
         return _done(run, "failed", "switch_not_confirmed", run.language,
                      speech=msg("unknown", run.language))
@@ -604,6 +657,10 @@ def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str,
     if first:
         return _command(run, snap, "recipe", [WireStep(action="open_app", package=CALCULATOR)])
     pressed = sum(1 for s in run.executed if s["action"] == "tap")
+    if pressed >= len(keys) and run.mode == "guide":
+        # The display is hidden from us, and the user may have pressed a key twice.
+        return _done(run, "failed", "sum_not_checked", run.language,
+                     speech=guide_say("unproven", run.language))
     if pressed >= len(keys):
         return _done(run, "done", "sum_done", run.language)
     steps = next_keys(keys, pressed, snap)
@@ -627,6 +684,20 @@ def _open_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str
     return _done(run, "done", "app_opened", run.language)
 
 
+_GUIDE_APPS = {
+    "SET_ALARM": "com.google.android.deskclock",
+    "SET_TIMER": "com.google.android.deskclock",
+    "OPEN_CALENDAR_EVENT": "com.google.android.calendar",
+    "DIAL": "com.google.android.dialer",
+}
+
+
+def _guide_opening(match: IntentMatch) -> WireStep | None:
+    """The app where the user does herself what the intent would have done for her."""
+    package = _GUIDE_APPS.get(match.kind) or (match.spec or {}).get("package")
+    return WireStep(action="open_app", package=str(package)) if package else None
+
+
 def _bounds_itself(run: ActionRun) -> bool:
     """Rungs that stay on one screen on purpose and count their own steps."""
     return (not run.sum_off and match_sum(run.goal) is not None) or (
@@ -644,6 +715,9 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             if match.question:
                 return _done(run, "ask_user", "intent_needs_detail", run.language,
                              speech=match.question, chip_list=match.options)
+            if run.mode == "guide" and (guide_open := _guide_opening(match)) is not None:
+                return _command(run, snap, "intent", [guide_open])
+        if match is not None and run.mode == "action":
             run.intent_used = True
             run.intent_kind = match.kind
             run.intent_spec = match.spec
@@ -725,6 +799,20 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
     if not settings.action_mode_enabled:
         return _done(run, "failed", "action_mode_disabled", run.language)
     return await _tree_rung(run, snap)
+
+
+def _counts_as_invalid(run: ActionRun, event: dict[str, Any], snap: ScreenSnapshot | None) -> bool:
+    """In guide mode only a step that fails again on an unchanged screen is a fault of ours."""
+    if run.mode == "action":
+        return True
+    if event.get("reason_code") == USER_TAPPED_OTHER:
+        return False
+    return snap is None or _signature(snap) == run.seen_signature
+
+
+def _only_waited(run: ActionRun) -> bool:
+    last = run.executed[-_GUIDE_WAITS:]
+    return len(last) == _GUIDE_WAITS and all(s["action"] == "wait" for s in last)
 
 
 async def action_agent_node(state: SessionState) -> dict[str, Any]:
@@ -809,30 +897,51 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             "rung": str(run.pending_rung or ""),
         })
     run.step_count += executed
+    if run.mode == "guide":
+        run.waited_seconds += max(0.0, time.time() - run.asked_at)
+        waits = sum(step.get("action") == "wait" for step in run.pending_steps[:executed])
+        run.step_count -= waits
     if run.pending_switch and executed and executed == len(run.pending_steps):
         run.pressed_switches = [*run.pressed_switches, run.pending_switch]
     run.pending_switch = None
     run.pending_command_id = None
     run.status = "running"
     if outcome == "INVALID":
-        run.invalid_streak += 1
+        run.invalid_streak += 1 if _counts_as_invalid(run, event, snap) else 0
         if str(event.get("reason_code") or "") == "vision_not_grounded":
             run.vision_consent = False  # vision cannot help in this run: choose a named element
-        if run.invalid_streak >= 3:
+        wrong_tap = event.get("reason_code") == USER_TAPPED_OTHER
+        run.unshown_steps = 0 if wrong_tap else run.unshown_steps + 1
+        if wrong_tap and match_sum(run.goal) is not None:
+            # A wrong key is on the display now: begin again at "clear".
+            run.executed = [s for s in run.executed if s["action"] != "tap"]
+        if run.invalid_streak >= 3 or (run.mode == "guide"
+                                       and run.unshown_steps >= _GUIDE_UNSHOWN):
             return _done(run, "failed", "invalid_repeated", lang)
     else:
         run.invalid_streak = 0
+        run.unshown_steps = 0
     if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed:
         # The app is open and nothing is left to press, whether or not its screen can be read.
         speech = msg("call_button", lang) if run.intent_kind == "DIAL" else None
         return _done(run, "done", "intent_done", lang, speech=speech)
     if snap is None:
         return _done(run, "failed", "no_screen", lang)
-    if run.step_count >= settings.action_step_budget and not _bounds_itself(run):
+    guided = run.mode == "guide"
+    if guided and run.step_count >= settings.guide_step_budget:
         return _done(run, "failed", "step_budget", lang, speech=msg("budget", lang))
-    if run.started_at and time.time() - run.started_at > settings.action_run_wall_clock_seconds:
+    if guided and _only_waited(run):
+        return _done(run, "failed", "still_loading", lang)
+    if not guided and run.step_count >= settings.action_step_budget and not _bounds_itself(run):
+        return _done(run, "failed", "step_budget", lang, speech=msg("budget", lang))
+    spent = time.time() - run.started_at - run.waited_seconds
+    if run.started_at and spent > settings.action_run_wall_clock_seconds:
         return _done(run, "failed", "wall_clock", lang, speech=msg("budget", lang))
     sig = _signature(snap)
+    run.seen_signature = sig
+    if guided and not (executed and run.executed[-1]["action"] != "wait"):
+        # The user is still finding the place, or the page is loading: not a loop.
+        return await _next_decision(run, snap, event, first=False)
     run.signatures = [*run.signatures, sig][-10:]
     limit = settings.action_loop_repeat_limit
     if parse_call_goal(run.goal) or parse_message_goal(run.goal):

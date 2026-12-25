@@ -105,6 +105,8 @@ class ActionRunCore(
     private val grounder: VisionGrounder = VisionGrounder { _, _, result -> result(null) },
     private val teachBack: TeachBackPlayer = TeachBackPlayer { _, _ -> },
     private val log: (event: String, fields: Map<String, Any?>) -> Unit = { _, _ -> },
+    /** Guide mode: the user does every step, so steps have no time limit and no confirm card. */
+    private val guided: Boolean = false,
 ) {
     enum class State {
         IDLE,
@@ -157,7 +159,7 @@ class ActionRunCore(
             begin(view)
         } else {
             // Started from Saarthi itself: go Home, then wait until another app's screen can be read.
-            executor.globalHome { }
+            executor.leaveSaarthi { }
             awaitScreen(scheduler.nowMs() + PREPARE_TIMEOUT_MS, epoch, begin)
         }
         return true
@@ -185,6 +187,7 @@ class ActionRunCore(
                 .put("type", "action_start")
                 .put("seq", nextSeq())
                 .put("goal", goal)
+                .put("mode", if (guided) "guide" else "action")
                 .put("language", language)
                 .put("vision_consent", visionConsent)
                 .put("local_date", localDate ?: JSONObject.NULL)
@@ -295,14 +298,15 @@ class ActionRunCore(
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
             return
         }
-        if (SnapshotFreshness.isStale(planned, scheduler.nowMs()) && !stillShowing(planned)) {
+        // A guided step touches nothing, and its control is looked up again before it is shown.
+        if (!guided && SnapshotFreshness.isStale(planned, scheduler.nowMs()) && !stillShowing(planned)) {
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
             return
         }
-        var needsConfirm = cmd.requiresConfirm
+        var needsConfirm = cmd.requiresConfirm && !guided
         var confirmReason = cmd.confirmReason
         val kept = mutableListOf<ActStep>()
-        for ((i, step) in cmd.steps.withIndex()) {
+        for ((i, step) in (if (guided) cmd.steps.take(1) else cmd.steps).withIndex()) {
             when (val v = LocalActionSafety.check(step, planned)) {
                 is LocalActionSafety.Verdict.Refuse -> {
                     if (i == 0) {
@@ -313,7 +317,7 @@ class ActionRunCore(
                 }
                 is LocalActionSafety.Verdict.Confirm -> {
                     if (i == 0) {
-                        needsConfirm = true
+                        needsConfirm = !guided
                         confirmReason = confirmReason ?: v.reason
                         kept += step
                     }
@@ -383,6 +387,11 @@ class ActionRunCore(
             finish(cmd, Outcome.DONE, i, null)
             return
         }
+        if (guided && usableScreen() == null) {
+            // Locked, or back in Saarthi: the user is waited for.
+            timers += scheduler.post(GUIDE_POLL_MS) { runStep(cmd, steps, planned, i, myEpoch) }
+            return
+        }
         if (!executor.canControl()) {
             finish(cmd, Outcome.REFUSED, i, "cannot_control")
             return
@@ -411,7 +420,7 @@ class ActionRunCore(
                 finish(cmd, Outcome.REFUSED, i, "local_veto:${v.reason}")
                 return
             }
-            is LocalActionSafety.Verdict.Confirm -> if (!(i == 0 && cmd.commandId in confirmed)) {
+            is LocalActionSafety.Verdict.Confirm -> if (!guided && !(i == 0 && cmd.commandId in confirmed)) {
                 // The fresh screen needs a "yes" this chunk did not get: stop and let the server ask.
                 finish(cmd, if (i == 0) Outcome.INVALID else Outcome.DONE, i, "confirm_needed")
                 return
@@ -421,7 +430,7 @@ class ActionRunCore(
         val target = ActionCommandMapper.resolve(freshStep, fresh)
         var answered = false
         val limit = if (target is ActionCommandMapper.Target.NeedsGrounding) VISION_STEP_TIMEOUT_MS else STEP_TIMEOUT_MS
-        val cancelTimeout = scheduler.post(limit) {
+        val cancelTimeout = if (guided) ({}) else scheduler.post(limit) {
             if (!answered && myEpoch == epoch) {
                 answered = true
                 executor.releaseAll()
@@ -429,6 +438,8 @@ class ActionRunCore(
             }
         }
         timers += cancelTimeout
+        val warning = cmd.warning || cmd.requiresConfirm || LocalActionSafety.check(freshStep, fresh) is LocalActionSafety.Verdict.Confirm
+        executor.aim(Aim(freshStep.action, aimedAt(target, freshStep, fresh), fresh, warning))
         perform(target, fresh) { outcome, reason ->
             if (answered || myEpoch != epoch) return@perform
             answered = true
@@ -437,9 +448,20 @@ class ActionRunCore(
                 Outcome.DONE -> {
                     timers += scheduler.post(STEP_GAP_MS) { runStep(cmd, steps, planned, i + 1, myEpoch) }
                 }
-                else -> finish(cmd, outcome, i, reason ?: "executor_${outcome.name.lowercase()}")
+                else -> finish(cmd, outcome, i, reason ?: executor.reason ?: "executor_${outcome.name.lowercase()}")
             }
         }
+    }
+
+    /** The control the tap lands on: the button around a label, when the label itself is not one. */
+    private fun aimedAt(target: ActionCommandMapper.Target, step: ActStep, view: SnapshotView): ViewElement? {
+        val id = when (target) {
+            is ActionCommandMapper.Target.Tap -> target.elementId
+            is ActionCommandMapper.Target.LongPress -> target.elementId
+            is ActionCommandMapper.Target.TypeInto -> target.elementId
+            else -> return null
+        }
+        return view.element(id ?: step.elementId)
     }
 
     private fun perform(target: ActionCommandMapper.Target, fresh: SnapshotView, done: (Outcome, String?) -> Unit) {
@@ -505,11 +527,12 @@ class ActionRunCore(
         cancelTimers()
         state = State.AWAITING_SERVER
         val myEpoch = epoch
-        val settle = if (executed > 0) SETTLE_MS else 0L
+        // The user tapped something else: its page needs the same moment to open.
+        val settle = if (executed > 0 || (guided && reason == GuideExecutor.USER_TAPPED_OTHER)) SETTLE_MS else 0L
         fun send(looksLeft: Int) {
             if (myEpoch != epoch || state != State.AWAITING_SERVER) return
-            val view = screen.capture()
-            if (view == null && looksLeft > 0) {
+            val view = if (guided) usableScreen() else screen.capture()
+            if (view == null && (looksLeft > 0 || guided)) {
                 // The step opened another app and its window is not up yet.
                 timers += scheduler.post(LOOK_AGAIN_MS) { send(looksLeft - 1) }
                 return
@@ -581,6 +604,7 @@ class ActionRunCore(
 
         /** Reading the screen, blurring it and Gemini's answer (the phone waits up to 16 s for that). */
         const val VISION_STEP_TIMEOUT_MS = 24_000L
+        private const val GUIDE_POLL_MS = 1_000L
         const val STEP_GAP_MS = 350L
         /** Extra looks for a screen that cannot be read yet, under a second in all. */
         const val LOOKS = 3

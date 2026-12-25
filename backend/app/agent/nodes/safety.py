@@ -66,6 +66,7 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     from app.agent.action_messaging import parse_message_goal
     from app.agent.action_schemas import ActionRun
     from app.agent.action_wording import confirm_details, confirm_question
+    from app.agent.guide_wording import guide_warning
     from app.agent.nodes.action_agent import _done
     from app.agent.schemas import ScreenSnapshot
 
@@ -111,6 +112,14 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
     if not kept:
         return _done(run, "refused", "veto:empty", lang)
     run.pending_steps = kept
+    if confirm_reason is not None and run.mode == "guide":
+        # She presses Send or Save herself: ring it with a warning, no card.
+        directive.update(steps=kept, warning=True, reason=confirm_reason)
+        if kept[0].get("action") in ("tap", "long_press"):
+            shown = ScreenSnapshot.model_validate(snap) if snap else None
+            said = guide_warning(kept[0], shown, lang)
+            directive.update(speech_text=said, caption_text=said)
+        return {"directive": directive, "action_run": run.model_dump()}
     directive["steps"] = kept
     if confirm_reason is not None:
         run.pending_requires_confirm = True

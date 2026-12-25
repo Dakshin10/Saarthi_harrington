@@ -43,6 +43,8 @@ class ActionOverlay(
     private val service: AccessibilityService,
     private val language: String,
     private val editing: MessageEditing,
+    /** Guide mode: the user works in the other app, so it is never veiled. */
+    private val guided: Boolean = false,
     private val onStop: () -> Unit,
 ) : ConfirmPrompter {
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -55,6 +57,7 @@ class ActionOverlay(
     private var dockOnTop = false
     private var stop: StopButtonView? = null
     private var card: FlowerCardView? = null
+    private var ring: GuideRingView? = null
 
     private fun text(key: OverlayText.Key) = OverlayText.get(key, language)
 
@@ -82,7 +85,7 @@ class ActionOverlay(
 
     private fun render(line: String?) {
         // Windows lie in the order they are added: the veil first, below everything else.
-        showVeil(if (steps.worthListing) VEIL_RUN else 0f)
+        if (!guided) showVeil(if (steps.worthListing) VEIL_RUN else 0f)
         val view = dock ?: RunDockView(kit, language).also(::addDock)
         if (stop == null) addStop()
         view.showRun(steps, line)
@@ -176,6 +179,20 @@ class ActionOverlay(
         }
         if (runCatching { wm.addView(dot, lp) }.isFailure) return
         dot.animate().scaleX(1.8f).scaleY(1.8f).alpha(0f).setDuration(RIPPLE_MS).withEndAction { remove(dot) }.start()
+    }
+
+    /** Marks the control the user should tap; [boundsNorm] is left, top, right, bottom from 0 to 1. */
+    fun showRing(boundsNorm: List<Float>, warning: Boolean) {
+        val view = ring ?: GuideRingView(service).also {
+            if (runCatching { wm.addView(it, coverParams()) }.isFailure) return
+            ring = it
+        }
+        view.mark(boundsNorm, if (warning) kit.palette.danger else kit.palette.accent)
+    }
+
+    fun hideRing() {
+        ring?.let(::remove)
+        ring = null
     }
 
     /** The last word of the run, as a pill that goes away by itself. */
@@ -283,7 +300,8 @@ class ActionOverlay(
     }
 
     fun hideAll() {
-        listOfNotNull(card, stop, dock, veil).forEach(::remove)
+        listOfNotNull(card, stop, dock, veil, ring).forEach(::remove)
+        ring = null
         card = null
         stop = null
         dock = null
@@ -304,18 +322,20 @@ class ActionOverlay(
             alpha = 0f
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val lp = params(touchable = false).apply {
-            width = LayoutParams.MATCH_PARENT
-            height = LayoutParams.MATCH_PARENT
-            flags = flags or LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                fitInsetsTypes = 0
-                layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            }
-        }
-        if (runCatching { wm.addView(view, lp) }.isFailure) return null
+        if (runCatching { wm.addView(view, coverParams()) }.isFailure) return null
         veil = view
         return view
+    }
+
+    /** The whole screen, edges included; touches go through. */
+    private fun coverParams() = params(touchable = false).apply {
+        width = LayoutParams.MATCH_PARENT
+        height = LayoutParams.MATCH_PARENT
+        flags = flags or LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            fitInsetsTypes = 0
+            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
     }
 
     private fun remove(view: View) {

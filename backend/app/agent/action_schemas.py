@@ -17,6 +17,9 @@ from app.agent.schemas import ScreenSnapshot
 
 RiskLevel = Literal["none", "low", "medium", "high"]
 
+# "guide": the same loop, but the user does every step herself (docs/ACTION_MODE_PLAN.md).
+RunMode = Literal["action", "guide"]
+
 ModelStepAction = Literal[
     "tap",
     "long_press",
@@ -129,6 +132,8 @@ class ActStepMsg(BaseModel):
     rung: Literal["intent", "recipe", "tree", "vision"]
     steps: list[WireStep] = Field(min_length=1, max_length=MAX_CHUNK_STEPS)
     requires_confirm: bool = False
+    # Guide mode: the user presses Send or Save herself; the phone rings it as a warning.
+    warning: bool = False
     reason: str | None = None
     details: ConfirmDetails | None = None
     speech_text: str
@@ -176,6 +181,7 @@ class ActionStartMsg(BaseModel):
     type: Literal["action_start"] = "action_start"
     seq: int
     goal: str = Field(min_length=1, max_length=400)
+    mode: RunMode = "action"
     language: str | None = None
     vision_consent: bool = False
     # The phone's local date and UTC offset, so "tomorrow" means the user's tomorrow.
@@ -220,6 +226,7 @@ class ActionRun(BaseModel):
 
     run_id: str
     goal: str
+    mode: RunMode = "action"
     # The user's own words, when [goal] is a plainer restatement of them.
     spoken: str | None = None
     language: str = "en"
@@ -229,6 +236,12 @@ class ActionRun(BaseModel):
     step_count: int = 0
     command_seq: int = 0
     invalid_streak: int = 0
+    # Guide mode: seconds the user took for the steps, which are not run time.
+    asked_at: float = 0.0
+    waited_seconds: float = 0.0
+    seen_signature: str | None = None
+    # Steps in a row the phone could not even show; a wrong tap by the user is not one.
+    unshown_steps: int = 0
     pending_command_id: str | None = None
     pending_snapshot_id: str | None = None
     pending_steps: list[dict[str, Any]] = Field(default_factory=list)

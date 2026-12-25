@@ -101,6 +101,8 @@ data class ActCommand(
     val captionText: String,
     val confirmReason: String? = null,
     val details: ConfirmDetails? = null,
+    /** Guide mode: the user presses this herself, after checking. */
+    val warning: Boolean = false,
 )
 
 /** Terminal message for a run. */
@@ -144,6 +146,7 @@ object ActionWire {
             captionText = obj.textOrNull("caption_text").orEmpty(),
             confirmReason = obj.textOrNull("reason"),
             details = obj.optJSONObject("details")?.let(::parseDetails),
+            warning = obj.optBoolean("warning", false),
         )
     }.getOrNull()
 

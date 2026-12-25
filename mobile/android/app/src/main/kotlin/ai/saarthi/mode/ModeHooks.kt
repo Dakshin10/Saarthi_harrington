@@ -55,6 +55,9 @@ interface ModeHost {
      */
     fun groundOnScreen(request: GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) = onPoint(null)
 
+    /** Reports what the user does in other apps (never in Saarthi) until called with null. Main thread. */
+    fun observeUser(listener: ((UserEvent) -> Unit)?) {}
+
     /** Starts ordinary guide mode with the given steps JSON (the user taps every step). */
     fun startGuidedReplay(stepsJson: String, language: String, userRequest: String)
 }

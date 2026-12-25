@@ -210,6 +210,10 @@ def app_name(package: str | None) -> str | None:
     return _APP_NAMES.get(package or "")
 
 
+def open_sentence(name: str, language: str) -> str:
+    return _say("open", language, x=name)
+
+
 def setting_sentence(name: str, direction: str, language: str) -> str:
     return _say("turn_off" if direction == "off" else "turn_on", language, x=name)
 

@@ -444,6 +444,8 @@ class SaarthiAccessibilityService : AccessibilityService() {
     /** Optional flavor extension (no-op in the guide flavor). See ai.saarthi.mode.ModeHooks. */
     private val modeHooks: ai.saarthi.mode.ModeHooks = ai.saarthi.mode.ModeHooksProvider.instance
 
+    private var modeUserListener: ((ai.saarthi.mode.UserEvent) -> Unit)? = null
+
     private val modeHost = object : ai.saarthi.mode.ModeHost {
         override val service: AccessibilityService get() = this@SaarthiAccessibilityService
         override val language: String get() = this@SaarthiAccessibilityService.language
@@ -455,6 +457,9 @@ class SaarthiAccessibilityService : AccessibilityService() {
         override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
         override fun groundOnScreen(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) =
             groundForMode(request, onPoint)
+        override fun observeUser(listener: ((ai.saarthi.mode.UserEvent) -> Unit)?) {
+            modeUserListener = listener
+        }
         override fun startGuidedReplay(stepsJson: String, language: String, userRequest: String) {
             startGuidance(stepsJson = stepsJson, language = language, userRequest = userRequest)
         }
@@ -1775,6 +1780,15 @@ class SaarthiAccessibilityService : AccessibilityService() {
         cancelStepTimers()
     }
 
+    /** What the user does in other apps, for a flavor that waits for it. */
+    private fun reportToMode(event: AccessibilityEvent) {
+        val listener = modeUserListener ?: return
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg == packageName || ai.saarthi.OwnPackage.isOwn(pkg)) return
+        val (w, h) = AndroidSnapshotSource.readPhysicalScreenSize(this)
+        ai.saarthi.mode.UserEvents.of(event, w, h)?.let(listener)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event != null && (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             debugEventObserver?.invoke(event)
@@ -1788,6 +1802,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             refreshOrb(saarthiInFront = true)
         }
         scamShieldHost?.onEvent(event)
+        if (event != null) reportToMode(event)
         if (!sessionActive) return
         event ?: return
         val pkg = event.packageName?.toString().orEmpty()

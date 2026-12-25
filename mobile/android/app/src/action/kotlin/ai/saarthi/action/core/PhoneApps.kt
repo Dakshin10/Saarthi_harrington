@@ -11,6 +11,10 @@ object PhoneApps {
             "com.android.BBKClock", "com.coloros.alarmclock",
         ),
         listOf(
+            "com.google.android.calendar", "com.samsung.android.calendar", "com.android.calendar", "com.bbk.calendar",
+            "com.coloros.calendar",
+        ),
+        listOf(
             "com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer",
         ),
         listOf(

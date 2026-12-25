@@ -43,6 +43,15 @@ interface ActionExecutor {
 
     fun globalHome(done: (Outcome) -> Unit)
 
+    /** Leaves Saarthi's own screen when a run starts there. */
+    fun leaveSaarthi(done: (Outcome) -> Unit) = globalHome(done)
+
+    /** Told before each step what it is about. Only guide mode needs more than the point. */
+    fun aim(aim: Aim) = Unit
+
+    /** Why the last input was not DONE, when there is more to say than the [Outcome]. */
+    val reason: String? get() = null
+
     /**
      * Stop: invalidate every queued input (late gestures are refused) and lift anything held.
      * Safe to call at any time, from any state.
