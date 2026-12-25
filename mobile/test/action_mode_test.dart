@@ -267,6 +267,8 @@ void main() {
         await controller.reply('who is the prime minister of Japan', fromVoice: true, progress: progress);
         expect(api.planned, 1);
         expect(calls.where((c) => c.method == 'actionStop'), hasLength(1), reason: 'a waiting guide must not talk over the answer');
+        await controller.reply('What Android version is my phone?', fromVoice: true, progress: progress);
+        expect(api.planned, 1, reason: 'the phone has a page that shows it');
         await controller.reply('how do I turn on the torch?', fromVoice: true, progress: progress);
         expect(api.planned, 1);
       });

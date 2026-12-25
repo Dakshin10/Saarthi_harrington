@@ -306,7 +306,10 @@ class ConversationController implements VoiceSessionHost {
       );
 
   /// A question to answer in words, not a task to show ("what is the time in London").
-  static bool _justAsks(String text) => _question.hasMatch(text) && !_howTo.hasMatch(text);
+  static bool _justAsks(String text) => _question.hasMatch(text) && !_howTo.hasMatch(text) && !_onAPhonePage.hasMatch(text);
+
+  /// Only the phone itself knows this, and it has a page that shows it.
+  static final RegExp _onAPhonePage = RegExp(r'\bandroid version\b|\bversion of android\b', caseSensitive: false);
 
   static final RegExp _question = RegExp(
     r"^\s*(what|who|whom|whose|why|when|which|tell me|is|are|am|was|were|does|did|hello|hi|hey|thanks?|thank you)\b|\?\s*$",
