@@ -19,7 +19,7 @@ data class RedactedSnapshot(
 )
 
 data class RedactedElement(
-    val id: String,  // e0–e59, snapshot-scoped
+    val id: String,  // e0–e159, snapshot-scoped
     val text: String?,
     val contentDesc: String?,
     val viewId: String?,
@@ -32,4 +32,6 @@ data class RedactedElement(
     val clickableAncestorId: String? = null,
     val checked: Boolean? = null,
     val inList: Boolean = false,
+    /** Past the first 60: sent, but shown to the model only on a second look. */
+    val leftOut: Boolean = false,
 )

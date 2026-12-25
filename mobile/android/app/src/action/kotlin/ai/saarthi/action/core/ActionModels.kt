@@ -19,6 +19,8 @@ data class ViewElement(
     val checked: Boolean? = null,
     /** Inside a list that scrolls. A button outside it stays where it is. */
     val inList: Boolean = false,
+    /** Past the first 60: the model gets it only when it misses its target. */
+    val leftOut: Boolean = false,
 ) {
     val label: String get() = (text ?: desc).orEmpty().trim()
     val isEditable: Boolean get() = role == "edit_text"
@@ -220,6 +222,7 @@ object ActionWire {
                     .put("clickable_ancestor_id", e.clickableAncestorId ?: JSONObject.NULL)
                     .put("visible", e.visible)
                     .put("in_list", e.inList)
+                    .put("left_out", e.leftOut)
                     .put("region", region(e.boundsNorm))
                     .put("checked", e.checked ?: JSONObject.NULL)
                     .put("bounds_norm", JSONArray(e.boundsNorm.map { it.toDouble() })),

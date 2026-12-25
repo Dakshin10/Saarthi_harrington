@@ -16,6 +16,9 @@ object ScreenNormalizer {
     /** For a screen that is read on the phone only and never sent: a full app list has over 100 parts. */
     const val MAX_LOCAL_ELEMENTS = 400
     const val MAX_TEXT_LEN = 80
+
+    /** Items past the first 60 that are sent too: the model gets them when it misses its target. */
+    private const val MAX_LEFT_OUT = 100
     private const val MAX_BAR_BUTTONS = 12
     private const val MAX_SEARCH_PARTS = 8
     private val SEARCH = Regex("""\bsearch\b|खोज|தேட""", RegexOption.IGNORE_CASE)
@@ -137,6 +140,11 @@ object ScreenNormalizer {
         val (listed, around) = others.partition { it.inList }
         val leaving = identitySet((listed.asReversed() + around.asReversed() + kept.asReversed()).take(nodes.size - max))
         return nodes.filterNot { it in leaving }
+    }
+
+    private fun leftOut(nodes: List<RawNode>, first: List<RawNode>): List<RawNode> {
+        val sent = identitySet(first)
+        return nodes.filterNot { it in sent }.take(MAX_LEFT_OUT)
     }
 
     private fun identitySet(nodes: List<RawNode>): Set<RawNode> =
@@ -307,9 +315,10 @@ object ScreenNormalizer {
             val boxOf: (RawNode) -> RawNode? = { n ->
                 n.clickableAncestorId?.removePrefix("e")?.toIntOrNull()?.let(rawNodes::getOrNull)
             }
-            val capped = cap(visibleNodes, keepBars, maxElements, boxOf).let { if (keepBars) repoint(it, boxOf) else it }
+            val first = cap(visibleNodes, keepBars, maxElements, boxOf)
+            val all = if (keepBars) repoint(first + leftOut(visibleNodes, first), boxOf) else first
 
-            val elements = capped.mapIndexed { idx, node ->
+            val elements = all.mapIndexed { idx, node ->
                 val isPwd = node.isPassword || SensitiveScreenDetector.isPasswordInputType(node.role, node.inputType)
                 if (isPwd) {
                     sensitive = true
@@ -360,11 +369,12 @@ object ScreenNormalizer {
                     clickableAncestorId = node.clickableAncestorId,
                     checked = node.checked,
                     inList = node.inList,
+                    leftOut = idx >= first.size,
                 )
             }
 
             val signature = if (redactAndHash) {
-                ScreenSignature.compute(packageName, windowClass, elements)
+                ScreenSignature.compute(packageName, windowClass, elements.take(first.size))
             } else {
                 ""
             }

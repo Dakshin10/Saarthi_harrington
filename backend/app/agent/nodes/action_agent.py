@@ -42,7 +42,13 @@ from app.agent.action_messaging import (
     parse_message_goal,
 )
 from app.agent.action_notes import match_note, notes_next, open_notes_step
-from app.agent.action_prompt import SYSTEM_PREFIX, build_prompt, vision_may_help
+from app.agent.action_prompt import (
+    SYSTEM_PREFIX,
+    all_listed,
+    build_prompt,
+    choose_elements,
+    vision_may_help,
+)
 from app.agent.action_rides import ride_options_shown
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
@@ -494,7 +500,7 @@ def validate_action_decision(
                                   target_description=decision.target_description,
                                   label=decision.target_description))
             return decision, steps, None
-        return None, [], "tap needs an element_id from the Elements list"
+        return None, [], _NOT_LISTED
     first, err = to_wire(decision.action, decision.element_id, decision.text, decision.risk,
                          decision.package)
     if first is None:
@@ -584,6 +590,33 @@ def _under_floating_bar(element_id: str | None, snap: ScreenSnapshot) -> bool:
                for e in snap.elements)
 
 
+_MODEL_TRIES = 2
+_BLIND_SCROLLS = 3  # scrolls in a row that look for something nobody has seen yet
+_NOT_LISTED = "tap needs an element_id from the Elements list"
+_LOOK_AGAIN = ("your target was not among the items you got. The list now has every item of this "
+               "page: choose from it, or leave element_id empty again")
+_TRY_ANOTHER_WAY = ("your target is not on this page, and the page has no more items. Go another "
+                    "way (back, a menu, a tab), or leave element_id empty again")
+_CANNOT_SEE = re.compile(
+    r"\b(?:can(?:no|')?t|could not|couldn't|unable to|do(?:es)? not|don't)\s+"
+    r"(?:see|find|locate|have an?|appear)\b|\bnot (?:visible|on (?:the|this) screen|available)\b",
+    re.IGNORECASE)
+
+
+def _reports_missing(decision: ActionDecision) -> bool:
+    """"I cannot see the button" is not a question: nobody but Saarthi can do something about it."""
+    if decision.action != "ask_user" or any(o.strip() for o in decision.options):
+        return False
+    return "?" not in decision.say or _CANNOT_SEE.search(decision.say) is not None
+
+
+def _may_scroll_on(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    if not snap.can_scroll_down or run.dead_scroll == "scroll_down":
+        return False
+    last = [s["action"] for s in run.executed[-_BLIND_SCROLLS:]]
+    return last != ["scroll_down"] * _BLIND_SCROLLS
+
+
 _CANNOT_SCROLL = "this page cannot scroll that way ({}): choose something else"
 
 
@@ -621,10 +654,11 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     vision_ok = vision_may_help(run, snap)
     err = _CANNOT_SCROLL.format(run.dead_scroll) if run.dead_scroll else None
     unproven = False
-    for attempt in range(2):
+    whole = False
+    for attempt in range(_MODEL_TRIES):
         if attempt and budget.is_low():
             return _done(run, "failed", "out_of_time", run.language)
-        prompt = build_prompt(run, snap, err)
+        prompt = build_prompt(run, snap, err, whole=whole)
         started = time.perf_counter()
         raw = await _invoke_model(prompt)
         run.llm_calls += 1
@@ -633,6 +667,16 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                  model=settings.action_step_model or "default")
         decision, steps, err = validate_action_decision(raw, snap, vision_ok=vision_ok,
                                                         guided=run.mode == "guide")
+        if err == _NOT_LISTED or (decision is not None and _reports_missing(decision)):
+            if not whole and not all_listed(snap, choose_elements(run, snap, whole=False)):
+                whole, err = True, _LOOK_AGAIN
+                continue
+            if _may_scroll_on(run, snap):
+                return _command(run, snap, "tree", [WireStep(action="scroll_down")])
+            if attempt == 0:
+                err = _TRY_ANOTHER_WAY
+                continue
+            return _done(run, "failed", "target_not_found", run.language)
         if decision is None:
             continue
         if run.dead_scroll and decision.action == run.dead_scroll:

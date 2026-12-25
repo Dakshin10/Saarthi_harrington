@@ -25,7 +25,7 @@ class FrontWindowTest {
         val chats = (1..70).map { node("Item $it", 0.2 + 0.008 * it, clickable = false) }
         val nodes = chats + node("More options", 0.05, clickable = true) + node("Not a button", 0.05, clickable = false)
         fun labels(keepBars: Boolean) = ScreenNormalizer
-            .normalizeAndRedact("s", "com.example.app", null, nodes, keepBars = keepBars)!!.elements.map { it.text }
+            .normalizeAndRedact("s", "com.example.app", null, nodes, keepBars = keepBars)!!.elements.filterNot { it.leftOut }.map { it.text }
         assertTrue("More options" !in labels(false))
         val kept = labels(true)
         assertEquals(ScreenNormalizer.MAX_ELEMENTS, kept.size)

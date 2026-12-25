@@ -8,8 +8,6 @@ from datetime import date
 from typing import Any
 
 import pytest
-from structlog.testing import capture_logs
-
 from app.agent import action_messages
 from app.agent.action_intents import (
     match_calendar,
@@ -25,7 +23,9 @@ from app.agent.nodes.action_agent import action_agent_node, validate_action_deci
 from app.agent.nodes.safety import safety_node
 from app.agent.schemas import Element, ElementRole, ScreenRegion, ScreenSnapshot
 from app.agent.state import SessionState
+from app.core.config import get_settings
 from app.safety.policy import action_step_verdict
+from structlog.testing import capture_logs
 
 TODAY = date(2026, 12, 18)  # a Friday
 
@@ -441,6 +441,21 @@ def test_clickable_ancestor_substitution() -> None:
 SPARSE = screen("game", "com.example.game", el("e0", None, role=ElementRole.unlabeled))
 
 
+@pytest.fixture
+def cloud_vision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "vision_cloud_enabled", True)
+
+
+async def test_vision_costs_no_step_while_the_server_has_it_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "vision_cloud_enabled", False)
+    prompts = scripted(monkeypatch, {"action": "back", "say": "Going back"})
+    await start(new_state(visual=True), "press play", SPARSE, vision_consent=True)
+    assert "Vision available: False" in prompts[0]
+
+
+@pytest.mark.usefixtures("cloud_vision")
 async def test_vision_rung_only_with_consent_and_sparse_tree(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -453,9 +468,10 @@ async def test_vision_rung_only_with_consent_and_sparse_tree(
 
     scripted(monkeypatch, reply, reply)
     st = await start(new_state(visual=True), "press play", SPARSE, vision_consent=False)
-    assert (st.directive or {})["reason_code"] == "model_invalid"
+    assert (st.directive or {})["reason_code"] == "target_not_found"
 
 
+@pytest.mark.usefixtures("cloud_vision")
 async def test_vision_may_look_at_a_screen_with_a_nameless_button(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -469,9 +485,10 @@ async def test_vision_may_look_at_a_screen_with_a_nameless_button(
     scripted(monkeypatch, reply, reply)
     named = screen("player2", "com.example.player", *shown)
     st = await start(new_state(visual=True), "press play", named, vision_consent=True)
-    assert (st.directive or {})["reason_code"] == "model_invalid"
+    assert (st.directive or {})["reason_code"] == "target_not_found"
 
 
+@pytest.mark.usefixtures("cloud_vision")
 async def test_vision_that_found_nothing_is_not_asked_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

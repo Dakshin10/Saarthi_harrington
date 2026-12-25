@@ -11,6 +11,7 @@ from app.agent.prompts.sanitization import (
 )
 from app.agent.schemas import Element, ScreenSnapshot
 from app.agent.spoken_language import language_label
+from app.core.config import get_settings
 
 _MAX_LISTED = 40
 
@@ -40,9 +41,10 @@ SYSTEM_PREFIX = (
     "open_app (Settings is com.android.settings). Never invent options.\n"
     "Press a switch at most once. Flags * and o mean on and off: when the switch already shows "
     "what the goal asks, answer done.\n"
-    "If the goal is unclear or a choice is the user's (which contact, which date), use "
-    "ask_user. If the tree has no usable element for the target, leave element_id empty and "
-    "describe the target in target_description.\n"
+    "ask_user is only for a choice that belongs to the user (which contact, which date), never to "
+    "report a missing button or that you cannot see something. If the tree has no usable element for the target, leave element_id empty and "
+    "describe the target in target_description: you then get the items that were left out, or the "
+    "page is scrolled.\n"
     "`say` is one short sentence in the user's language describing what you are doing.\n"
     f"{UNTRUSTED_DATA_RULE}"
 )
@@ -63,7 +65,7 @@ GUIDE_RULES = (
 
 def vision_may_help(run: ActionRun, snap: ScreenSnapshot) -> bool:
     """Gemini may look at the screen when the list of elements cannot name everything on it."""
-    if not run.vision_consent:
+    if not run.vision_consent or not get_settings().vision_cloud_enabled:
         return False
     nameless = any(e.visible and e.clickable and not (e.text or e.desc or "").strip()
                    for e in snap.elements)
@@ -73,20 +75,29 @@ def vision_may_help(run: ActionRun, snap: ScreenSnapshot) -> bool:
 _NOT_ALL_LISTED = "Some items on this page are not listed."
 
 
-def _all_listed(snap: ScreenSnapshot, listed: list[Element]) -> bool:
-    if snap.truncated:
+def choose_elements(run: ActionRun, snap: ScreenSnapshot, *, whole: bool) -> list[Element]:
+    """The lines Gemini gets: the best ones first; on a second look, all that the phone sent."""
+    if whole:
+        return list(snap.elements)
+    first = [e for e in snap.elements if not e.left_out]
+    return shortlist_elements(first, goal=run.goal, max_items=_MAX_LISTED)
+
+
+def all_listed(snap: ScreenSnapshot, listed: list[Element]) -> bool:
+    if snap.truncated and not any(e.left_out for e in listed):
         return False
     shown = {e.id for e in listed}
     return all(e.id in shown for e in snap.elements
                if e.visible and (e.text or e.desc or "").strip())
 
 
-def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None) -> str:
+def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None, *,
+                 whole: bool = False) -> str:
     done_lines = [f"{s.get('action')}:{s.get('label', '')[:40]}" for s in run.executed[-5:]]
     steer = [sanitize_untrusted_text(s, max_len=120) for s in run.steering[-3:]]
     err = f"\nPREVIOUS ATTEMPT ERROR: {retry_error}. Fix it." if retry_error else ""
-    listed = shortlist_elements(list(snap.elements), goal=run.goal, max_items=_MAX_LISTED)
-    more = "" if _all_listed(snap, listed) else f"{_NOT_ALL_LISTED}\n"
+    listed = choose_elements(run, snap, whole=whole)
+    more = "" if all_listed(snap, listed) else f"{_NOT_ALL_LISTED}\n"
     own = (f"User's own words: {sanitize_untrusted_text(run.spoken, max_len=300)}\n"
            if run.spoken else "")
     return (

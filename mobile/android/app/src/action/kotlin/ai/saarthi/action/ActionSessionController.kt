@@ -460,6 +460,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
                 scrollable = e.scrollable,
                 checked = e.checked,
                 inList = e.inList,
+                leftOut = e.leftOut,
             )
         }, chosenRows.read(c.snapshot.packageName, c.screenWidth, c.screenHeight)),
         screenWidth = c.screenWidth,
