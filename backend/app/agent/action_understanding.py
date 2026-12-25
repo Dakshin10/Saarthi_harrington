@@ -19,9 +19,14 @@ import unicodedata
 from collections.abc import Coroutine
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.agent.action_apps import media_app_for
+from app.agent.action_email import (
+    invents_a_number,
+    is_email_request,
+    without_guessed_address,
+)
 from app.agent.action_lookups import match_dial
 from app.agent.action_messaging import parse_message_goal
 from app.agent.action_settings import match_setting
@@ -35,6 +40,7 @@ log = get_logger(__name__)
 
 MAX_REQUEST = 300
 MAX_COMMAND = 300
+MAX_EMAIL_COMMAND = 1500  # an email with its text
 _PLACEHOLDER = re.compile(r"<[^>]*>|\b(?:APP|WORDS|TITLE|NUMBER|MESSAGE|PERSON)\b")
 _OPPOSITE = {"on": "off", "off": "on"}
 
@@ -58,6 +64,7 @@ UNDERSTAND_PREFIX = (
     "- Search for <words> on YouTube / Google Maps / Play Store / Google\n"
     "- Send \"<message>\" to <person> on WhatsApp\n"
     "- Call <number>\n"
+    "- Write an email to <address> with the subject \"<subject>\" saying \"<message>\"\n"
     "- Calculate <sum, like 12 * 5>\n"
     "Otherwise write one short command that says the result they want, for example "
     "\"Change the wallpaper in Settings\".\n"
@@ -72,6 +79,11 @@ UNDERSTAND_PREFIX = (
     "Send \"I will be late\" to amma on WhatsApp. "
     "If the words to send are not said directly (\"ask ravi if he has eaten\"), write: "
     "Message ravi on WhatsApp and ask if he has eaten.\n"
+    "- Only for an email you may word the subject and the message yourself: short and polite, in the "
+    "language the user wants, using only what the user said. No other facts, no made-up name to sign "
+    "with, no double quotes inside. Write the address only if the user said it (\"ravi at example "
+    "dot com\" is ravi@example.com); for a name alone write the name. If they did not say what the "
+    "email is about, write only: Write an email.\n"
     "- If no app is named for a message, use WhatsApp. If no app is named for a video or a song, "
     "use YouTube; for a place or a route, Google Maps; for an app to install, Play Store; "
     "for a fact, Google.\n"
@@ -90,7 +102,13 @@ class Understanding(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    command: str = Field(default="", max_length=MAX_COMMAND)
+    command: str = Field(default="", max_length=MAX_EMAIL_COMMAND)
+
+    @model_validator(mode="after")
+    def _only_an_email_is_long(self) -> Understanding:
+        if len(self.command) > MAX_COMMAND and not is_email_request(self.command):
+            raise ValueError("command too long")
+        return self
 
 
 async def call_understanding(prompt: str) -> dict[str, Any] | None:
@@ -151,6 +169,10 @@ def unfaithful(spoken: str, command: str) -> str | None:
         return "direction_flipped"
     if asked in _OPPOSITE and got not in _OPPOSITE and match_setting(command) is not None:
         return "direction_lost"  # opening the page would be called done
+    if invents_a_number(spoken, command):
+        return "number_changed"
+    if is_email_request(command):
+        return None  # nothing below is about an email's own words
     if media_app_for(spoken) is not None and media_app_for(command) != media_app_for(spoken):
         return "other_app"
     if _names_another_setting(spoken, command):
@@ -181,6 +203,7 @@ async def understand(spoken: str, language: str) -> str:
         command = " ".join(Understanding.model_validate(raw or {}).command.split())
     except ValidationError:
         command = ""
+    command = without_guessed_address(spoken, command)
     reason = "no_answer" if not command else unfaithful(spoken, command)
     log.info("action_understood", used=reason is None, reason=reason or "ok")
     return spoken if reason is not None else command

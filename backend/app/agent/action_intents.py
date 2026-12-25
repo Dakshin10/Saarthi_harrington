@@ -5,6 +5,7 @@
 - SET_ALARM: AlarmClock ACTION_SET_ALARM with an hour and minute (the next time the clock shows it).
 - SET_TORCH: the phone switches its own torch and reports the state it saw.
 - DIAL and SEARCH: see action_lookups.py.
+- WRITE_EMAIL: see action_email.py.
 
 Dates are resolved against the phone's local date (sent with `action_start`), never the
 server's clock. An ambiguous date or time returns a question instead of a guess.
@@ -18,11 +19,12 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from app.agent.action_email import match_email
 from app.agent.action_lookups import match_dial, match_search
 from app.agent.action_settings import match_torch
 
 # Nothing is left to do once these have opened: no Save to press.
-FINISHED_KINDS = frozenset({"SET_TIMER", "SET_ALARM", "SET_TORCH", "DIAL", "SEARCH"})
+FINISHED_KINDS = frozenset({"SET_TIMER", "SET_ALARM", "SET_TORCH", "DIAL", "SEARCH", "WRITE_EMAIL"})
 
 _MONTHS: dict[str, int] = {
     "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3, "april": 4, "apr": 4,
@@ -98,6 +100,15 @@ _QUESTIONS: dict[str, dict[str, tuple[str, list[str]]]] = {
         "kn": ("ಅಲಾರಂ ಎಷ್ಟು ಗಂಟೆಗೆ?", ["6 am", "7 am", "8 am"]),
         "te": ("అలారం ఎన్ని గంటలకు?", ["6 am", "7 am", "8 am"]),
         "ml": ("അലാറം എത്ര മണിക്ക്?", ["6 am", "7 am", "8 am"]),
+    },
+    "email_text": {
+        "en": ("What should the email say?", []),
+        "ta": ("மின்னஞ்சலில் என்ன எழுத வேண்டும்?", []),
+        "ta_mixed": ("Email-la enna ezhudhanum?", []),
+        "hi": ("ईमेल में क्या लिखना है?", []),
+        "kn": ("ಇಮೇಲ್‌ನಲ್ಲಿ ಏನು ಬರೆಯಬೇಕು?", []),
+        "te": ("ఈమెయిల్‌లో ఏమి రాయాలి?", []),
+        "ml": ("ഇമെയിലിൽ എന്താണ് എഴുതേണ്ടത്?", []),
     },
     "timer_length": {
         "en": ("How long should the timer be?", ["5 minutes", "10 minutes", "30 minutes"]),
@@ -379,6 +390,12 @@ def match_calendar(text: str, today: date, language: str = "en") -> IntentMatch 
 
 def match_intent(text: str, today: date, language: str = "en") -> IntentMatch | None:
     """The intent rung: a prefillable request, or None (go to the next rung)."""
+    email = match_email(text)
+    if email is not None:
+        if email["text"]:
+            return IntentMatch("WRITE_EMAIL", spec=email)
+        question, _ = _question("email_text", language)
+        return IntentMatch("WRITE_EMAIL", spec=email, question=question)
     spec = match_dial(text) or match_search(text)
     if spec is not None:
         return IntentMatch(spec["kind"], spec=spec)

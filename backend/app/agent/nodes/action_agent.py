@@ -32,6 +32,7 @@ from app.agent.action_brightness import (
 )
 from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
 from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
+from app.agent.action_email import GMAIL, holds_a_secret, is_email_request
 from app.agent.action_intents import FINISHED_KINDS, IntentMatch, match_intent
 from app.agent.action_known import local_day, recipe_plan_for, rung_knows
 from app.agent.action_messages import msg
@@ -720,6 +721,13 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
 # --- The node ---------------------------------------------------------------------------------
 
 
+def _refused(goal: str) -> bool:
+    """A request to pay or to share a secret. "Pay slip" in an email is not a request to pay."""
+    if is_email_request(goal) and not holds_a_secret(goal):
+        return False
+    return is_refused_intent(goal)
+
+
 def _start_run(state: SessionState, event: dict[str, Any]) -> ActionRun:
     goal = str(event.get("goal") or state.transcript or "").strip()
     language = str(event.get("language") or state.prefs.language or "en")
@@ -980,7 +988,25 @@ _GUIDE_APPS = {
     "SET_TIMER": "com.google.android.deskclock",
     "OPEN_CALENDAR_EVENT": "com.google.android.calendar",
     "DIAL": "com.google.android.dialer",
+    "WRITE_EMAIL": GMAIL,
 }
+
+
+def _kept_spec(match: IntentMatch) -> dict[str, Any]:
+    """What the run remembers of the intent. The text of an email is not stored."""
+    if match.kind != "WRITE_EMAIL":
+        return match.spec
+    return {"kind": match.kind, "has_address": bool(match.spec.get("to"))}
+
+
+def _left_to_user(run: ActionRun) -> str | None:
+    """The last tap that Saarthi leaves to the user after an intent, said in one line."""
+    if run.intent_kind == "DIAL":
+        return msg("call_button", run.language)
+    if run.intent_kind == "WRITE_EMAIL":
+        known = bool((run.intent_spec or {}).get("has_address"))
+        return msg("email_ready" if known else "email_no_address", run.language)
+    return None
 
 
 def _guide_opening(match: IntentMatch) -> WireStep | None:
@@ -1006,7 +1032,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
     if first:
         match = match_intent(run.goal, local_day(event), run.language)
         if match is not None:
-            if match.question:
+            writes_herself = run.mode == "guide" and match.kind == "WRITE_EMAIL"
+            if match.question and not writes_herself:
                 return _done(run, "ask_user", "intent_needs_detail", run.language,
                              speech=match.question, chip_list=match.options)
             if run.mode == "guide" and match.kind == "SET_TORCH":
@@ -1021,7 +1048,7 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
         if match is not None and run.mode == "action":
             run.intent_used = True
             run.intent_kind = match.kind
-            run.intent_spec = match.spec
+            run.intent_spec = _kept_spec(match)
             return _command(run, snap, "intent",
                             [WireStep(action="open_intent", intent=match.spec,
                                       label=_intent_label(match.kind, match.spec))])
@@ -1153,7 +1180,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         if is_emergency(run.goal):  # before any model call
             return _done(run, "refused", "emergency", run.language,
                          speech=msg("emergency", run.language))
-        if is_refused_intent(run.goal):
+        if _refused(run.goal):
             return _refuse(run)
         if snap is None:
             return _done(run, "failed", "no_screen", run.language)
@@ -1166,7 +1193,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
                 understand_meanwhile(run.run_id, understand(run.goal, run.language))
                 return _command(run, snap, "intent", [_open_app(run, app)])
             run = _restated(run, await understand(run.goal, run.language))
-            if is_refused_intent(run.goal):
+            if _refused(run.goal):
                 return _refuse(run)
         return await _next_decision(run, snap, event, first=True)
 
@@ -1216,7 +1243,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             return _phone_refused(run, str(event.get("reason_code") or "unknown"))
         goal = await understood(run.run_id) or await understand(run.goal, lang)
         run = _restated(run, goal)
-        if is_refused_intent(run.goal):
+        if _refused(run.goal):
             return _refuse(run)
     first = (just_understood and run.mode == "action" and _only_opens(run) is None
              and rung_knows(run.goal, local_day(event), lang))
@@ -1271,7 +1298,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     to_play = bool((run.intent_spec or {}).get("play"))  # the video itself is still to be opened
     if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed and not to_play:
         # The app is open and nothing is left to press, whether or not its screen can be read.
-        speech = msg("call_button", lang) if run.intent_kind == "DIAL" else None
+        speech = _left_to_user(run)
         return _done(run, "done", "intent_done", lang, speech=speech)
     if snap is None:
         return _done(run, "failed", "no_screen", lang)

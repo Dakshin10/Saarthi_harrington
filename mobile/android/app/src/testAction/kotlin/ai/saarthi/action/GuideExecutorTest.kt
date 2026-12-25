@@ -474,7 +474,7 @@ class GuideExecutorTest {
     @Test
     fun onlyAppsAndSettingsPagesAreOpenedForTheUser() {
         val l = GuideLauncher(launcher)
-        for (kind in listOf("SET_ALARM", "SET_TIMER", "SEND_TEXT", "OPEN_CALENDAR_EVENT", "DIAL", "SEARCH")) {
+        for (kind in listOf("SET_ALARM", "SET_TIMER", "SEND_TEXT", "OPEN_CALENDAR_EVENT", "DIAL", "SEARCH", "WRITE_EMAIL")) {
             assertFalse(kind, l.openIntent(mapOf("kind" to kind)))
         }
         assertTrue(l.openIntent(mapOf("kind" to "OPEN_SETTINGS")))

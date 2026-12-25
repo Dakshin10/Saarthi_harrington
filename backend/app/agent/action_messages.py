@@ -87,6 +87,25 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "నంబర్ సిద్ధంగా ఉంది. ఆకుపచ్చ కాల్ బటన్ మీరే నొక్కండి.",
         "ml": "നമ്പർ തയ്യാർ. പച്ച കോൾ ബട്ടൺ നിങ്ങൾ തന്നെ അമർത്തൂ.",
     },
+    # NEEDS NATIVE REVIEW: both email lines, except English.
+    "email_ready": {
+        "en": "Your email is ready. Please check the address, then tap Send.",
+        "ta": "உங்கள் மின்னஞ்சல் தயார். முகவரியைச் சரிபார்த்து, பிறகு Send தொடுங்கள்.",
+        "ta_mixed": "Unga email ready. Address-a check pannittu, Send thodunga.",
+        "hi": "आपका ईमेल तैयार है। पता जाँच लें, फिर Send दबाएँ।",
+        "kn": "ನಿಮ್ಮ ಇಮೇಲ್ ಸಿದ್ಧ. ವಿಳಾಸ ಪರಿಶೀಲಿಸಿ, ನಂತರ Send ಒತ್ತಿ.",
+        "te": "మీ ఈమెయిల్ సిద్ధంగా ఉంది. చిరునామా చూసుకుని, తర్వాత Send నొక్కండి.",
+        "ml": "നിങ്ങളുടെ ഇമെയിൽ തയ്യാർ. വിലാസം പരിശോധിച്ച് Send അമർത്തൂ.",
+    },
+    "email_no_address": {
+        "en": "Your email is ready, but it has no address yet. Please type the address, then tap Send.",
+        "ta": "உங்கள் மின்னஞ்சல் தயார், ஆனால் முகவரி இல்லை. முகவரியை எழுதி, பிறகு Send தொடுங்கள்.",
+        "ta_mixed": "Unga email ready, aana address illa. Address type pannittu, Send thodunga.",
+        "hi": "आपका ईमेल तैयार है, पर पता नहीं लिखा है। पता लिखें, फिर Send दबाएँ।",
+        "kn": "ನಿಮ್ಮ ಇಮೇಲ್ ಸಿದ್ಧ, ಆದರೆ ವಿಳಾಸ ಇಲ್ಲ. ವಿಳಾಸ ಬರೆದು, ನಂತರ Send ಒತ್ತಿ.",
+        "te": "మీ ఈమెయిల్ సిద్ధంగా ఉంది, కానీ చిరునామా లేదు. చిరునామా రాసి, తర్వాత Send నొక్కండి.",
+        "ml": "നിങ്ങളുടെ ഇമെയിൽ തയ്യാർ, പക്ഷേ വിലാസമില്ല. വിലാസം എഴുതി Send അമർത്തൂ.",
+    },
     "denied": {
         "en": "Okay, I did not do it.",
         "ta": "சரி, நான் அதைச் செய்யவில்லை.",

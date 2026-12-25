@@ -242,6 +242,8 @@ def step_sentence(step: dict[str, Any], language: str) -> str | None:
             return _say("open", language, x="Phone")
         if kind == "SEARCH":
             return _say("search", language, x=app_name(intent.get("package")) or "")
+        if kind == "WRITE_EMAIL":
+            return _say("open", language, x="Email")
         if kind == "SEND_TEXT":
             return _say("open", language, x="WhatsApp")
         return _say("open", language, x=_SETTINGS.get(language, _SETTINGS["en"]))

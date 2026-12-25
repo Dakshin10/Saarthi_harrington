@@ -157,7 +157,7 @@ object ActionCommandMapper {
 
     private val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
     private val INTENT_KINDS = setOf(
-        "OPEN_CALENDAR_EVENT", "SET_TIMER", "SET_ALARM", "DIAL", "SEARCH", "OPEN_SETTINGS", "SEND_TEXT",
+        "OPEN_CALENDAR_EVENT", "SET_TIMER", "SET_ALARM", "DIAL", "SEARCH", "OPEN_SETTINGS", "SEND_TEXT", "WRITE_EMAIL",
     )
     const val MAX_TEXT = 300
     const val WAIT_MS = 1_200L

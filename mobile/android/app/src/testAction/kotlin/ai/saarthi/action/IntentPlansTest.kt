@@ -130,6 +130,20 @@ class IntentPlansTest {
     }
 
     @Test
+    fun anEmailIsFilledInAndNeverSent() {
+        val plan = planOf("kind" to "WRITE_EMAIL", "to" to "test@example.com", "subject" to "Leave", "text" to "I am unwell & need rest")!!
+        assertEquals(android.content.Intent.ACTION_SENDTO, plan.action)
+        assertEquals("mailto:test@example.com?subject=Leave&body=I%20am%20unwell%20%26%20need%20rest", plan.data)
+    }
+
+    @Test
+    fun anUnknownAddressStaysEmptyAndABadOneIsRefused() {
+        assertEquals("mailto:?body=Hello", planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to "Hello")!!.data)
+        assertNull(planOf("kind" to "WRITE_EMAIL", "to" to "a@b.com?cc=x@y.com", "text" to "Hello"))
+        assertNull(planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to " "))
+    }
+
+    @Test
     fun `a number is only typed into the dialer and short numbers and codes are refused`() {
         val plan = planOf("kind" to "DIAL", "number" to "+919876543210")!!
         assertEquals(Intent.ACTION_DIAL, plan.action)
