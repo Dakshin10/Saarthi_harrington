@@ -66,7 +66,9 @@ class ActionTypist(private val service: AccessibilityService) {
                     if (existing.isNotEmpty()) connection.setSelection(if (replace) 0 else existing.length, existing.length)
                     connection.commitText(text, 1, null)
                 }.isSuccess
-                if (ok) confirm(text, ::fieldText, done) else refuse("type_commit_failed", done)
+                // Zomato's field does not report its own text; the app still answers the keyboard.
+                val beforeCursor = { connection.getSurroundingText(text.length, 0, 0)?.text?.toString() }
+                if (ok) confirm(text, done, ::fieldText, beforeCursor) else refuse("type_commit_failed", done)
                 return
             }
         }
@@ -77,16 +79,21 @@ class ActionTypist(private val service: AccessibilityService) {
             )
         }
         val ok = runCatching { field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }.getOrDefault(false)
-        if (ok) confirm(text, ::fieldText, done) else refuse("type_set_text_failed", done)
+        if (ok) confirm(text, done, ::fieldText) else refuse("type_set_text_failed", done)
     }
 
     /** Sending the words proves nothing: they count once the app shows them. */
-    private fun confirm(text: String, shown: () -> String?, done: (Outcome) -> Unit, triesLeft: Int = PROOF_TRIES) {
+    private fun confirm(
+        text: String,
+        done: (Outcome) -> Unit,
+        vararg places: () -> String?,
+        triesLeft: Int = PROOF_TRIES,
+    ) {
         handler.postDelayed({
             when {
-                TextFields.shows(runCatching(shown).getOrNull(), text) -> done(Outcome.DONE)
+                TextFields.anyShows(text, *places) -> done(Outcome.DONE)
                 triesLeft == 0 -> refuse("type_not_confirmed", done)
-                else -> confirm(text, shown, done, triesLeft - 1)
+                else -> confirm(text, done, *places, triesLeft = triesLeft - 1)
             }
         }, PROOF_POLL_MS)
     }
@@ -105,7 +112,7 @@ class ActionTypist(private val service: AccessibilityService) {
         }
         val ok = runCatching { keyboard.currentInputConnection?.commitText(text, 1, null) }.getOrNull() != null
         val beforeCursor = { keyboard.currentInputConnection?.getSurroundingText(text.length, 0, 0)?.text?.toString() }
-        if (ok) confirm(text, beforeCursor, done) else refuse("type_commit_failed", done)
+        if (ok) confirm(text, done, beforeCursor) else refuse("type_commit_failed", done)
     }
 
     /** The keyboard's connection, when an app is waiting for plain text (never a password). */

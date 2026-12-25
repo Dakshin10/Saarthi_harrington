@@ -20,6 +20,10 @@ object TextFields {
         return if (words.isEmpty()) shown.contains(typed) else plain(shown).contains(words)
     }
 
+    /** Whether any place the app reports its text in holds [typed]. One that cannot be read does not count. */
+    fun anyShows(typed: String, vararg places: () -> String?): Boolean =
+        places.any { shows(runCatching(it).getOrNull(), typed) }
+
     private fun plain(text: String): String = text.lowercase().filter {
         it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK
     }
