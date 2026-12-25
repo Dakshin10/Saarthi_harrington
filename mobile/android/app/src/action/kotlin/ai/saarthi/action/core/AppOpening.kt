@@ -24,6 +24,9 @@ interface PhoneAppList {
     /** Whether the page in front turns sideways rather than up and down. */
     fun pagesSideways(): Boolean
 
+    /** The app list cannot be moved any further. False when the phone does not say. */
+    fun atEndOfList(): Boolean
+
     fun open(packageName: String): Boolean
 
     /** Opens the app's page in the store. It installs nothing. */
@@ -248,8 +251,8 @@ class AppOpening(
     private fun look(t: Task) {
         val time = scheduler.nowMs()
         val now = current()
-        if (now == null) {
-            // Locked, or back in Saarthi: the user is not at this step, so no time passes.
+        if (now == null || now.packageName in PERMISSION_BOX) {
+            // Locked, back in Saarthi, or at a question of the phone: not this step, so no time passes.
             t.activeAtMs = time
             if (t.question != null) t.questionAtMs = time
             return
@@ -345,6 +348,7 @@ class AppOpening(
             t.way = Way.PAGES // swiped, and no list came: this phone keeps its apps on the home pages
             startWay(t, now)
         }
+        if (t.way == Way.LIST && t.inList && phone.atEndOfList()) t.way = Way.SEARCH
         when {
             t.way == Way.SEARCH -> {
                 val field = searchField(now)
@@ -401,8 +405,15 @@ class AppOpening(
         /** Windows of the phone itself: not an app the user opened. */
         private val PASSING = setOf("android", "com.android.systemui", "com.android.intentresolver")
 
+        /** "Allow YouTube to send notifications?": it comes over an app that did open. */
+        private val PERMISSION_BOX = setOf("com.google.android.permissioncontroller", "com.android.permissioncontroller")
+
         private const val ICON_WIDTH = 0.45f
         private const val ICON_HEIGHT = 0.2f
+
+        /** The dock at the bottom of a home page. With two icons each one gets half the screen. */
+        private const val DOCK_TOP = 0.82f
+        private const val DOCK_ICON_WIDTH = 0.25f
 
         // NEEDS NATIVE REVIEW: kn, te, ml.
         private val FOLDER = listOf("folder", "फ़ोल्डर", "फोल्डर", "கோப்புறை", "ஃபோல்டர்", "ಫೋಲ್ಡರ್", "ఫోల్డర్", "ഫോൾഡർ")
@@ -434,17 +445,30 @@ class AppOpening(
             if (wanted.isEmpty()) return null
             val icons = view.elements.filter { e ->
                 onScreen(e) && !e.isEditable && FOLDER.none { it in plain(e.text) || it in plain(e.desc) } &&
-                    (searching || e.boundsNorm[2] - e.boundsNorm[0] <= ICON_WIDTH) && e.boundsNorm[3] - e.boundsNorm[1] <= ICON_HEIGHT
+                    (searching || widthOf(e) <= ICON_WIDTH || e.boundsNorm[1] >= DOCK_TOP) && e.boundsNorm[3] - e.boundsNorm[1] <= ICON_HEIGHT
             }
-            return icons.firstOrNull { plain(it.text) == wanted || (it.text.isNullOrBlank() && plain(it.desc) == wanted) }
+            val found = icons.firstOrNull { plain(it.text) == wanted || (it.text.isNullOrBlank() && plain(it.desc) == wanted) }
                 ?: icons.firstOrNull { e -> listOf(plain(e.text), plain(e.desc)).any { it.startsWith("$wanted,") } }
+            return found?.let { if (!searching && widthOf(it) > ICON_WIDTH) middleOf(it) else it }
+        }
+
+        private fun widthOf(e: ViewElement) = e.boundsNorm[2] - e.boundsNorm[0]
+
+        /** The icon itself, in the middle of its wide place in the dock. */
+        private fun middleOf(e: ViewElement): ViewElement {
+            val center = (e.boundsNorm[0] + e.boundsNorm[2]) / 2
+            val half = DOCK_ICON_WIDTH / 2
+            return e.copy(boundsNorm = listOf(center - half, e.boundsNorm[1], center + half, e.boundsNorm[3]))
         }
 
         /** The app list's own search. The web search box on a home page finds pages, not apps. */
         fun searchField(view: SnapshotView): ViewElement? {
             val fields = view.elements.filter { onScreen(it) && it.boundsNorm[3] - it.boundsNorm[1] <= ICON_HEIGHT }
-            return fields.firstOrNull { it.isEditable }
-                ?: fields.firstOrNull { e -> "google" !in plain(e.label) && SEARCH.any { it in plain(e.label) } }
+            fields.firstOrNull { it.isEditable }?.let { return it }
+            // The widest is the bar with the words; the microphone and the menu in it say "search" too.
+            val named = fields.filter { e -> "google" !in plain(e.label) && SEARCH.any { it in plain(e.label) } }
+                .maxByOrNull { it.boundsNorm[2] - it.boundsNorm[0] } ?: return null
+            return fields.firstOrNull { it.id == named.clickableAncestorId } ?: named
         }
     }
 }

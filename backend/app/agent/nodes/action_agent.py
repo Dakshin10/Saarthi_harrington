@@ -792,8 +792,10 @@ def _slider_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[s
 
 
 def _youtube_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
-    """Guide mode: a YouTube search step by step; None hands over to the next rung."""
-    move = youtube_next(run, snap) if run.mode == "guide" else None
+    """A YouTube search step by step, or the video of a search that is open already (action mode).
+    None hands over to the next rung.
+    """
+    move = youtube_next(run, snap)
     if move is None:
         return None
     if move.kind == "playing":
@@ -1129,7 +1131,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         run.invalid_streak = 0
         run.unshown_steps = 0
         run.dead_scroll = None
-    if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed:
+    to_play = bool((run.intent_spec or {}).get("play"))  # the video itself is still to be opened
+    if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed and not to_play:
         # The app is open and nothing is left to press, whether or not its screen can be read.
         speech = msg("call_button", lang) if run.intent_kind == "DIAL" else None
         return _done(run, "done", "intent_done", lang, speech=speech)

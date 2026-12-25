@@ -60,4 +60,10 @@ class AppOpeningWordsTest {
         assertEquals("Shall I open YouTube for you?", AppOpeningText.get(AppOpeningText.Line.OFFER, "en", "YouTube"))
         assertTrue("YouTube" in AppOpeningText.get(AppOpeningText.Line.NOT_INSTALLED, "xx", "YouTube"))
     }
+
+    @Test
+    fun theTamilWordCountsWhenTheRecogniserDropsItsEnd() {
+        assertEquals(OpeningAnswer.STUCK, AppOpeningWords.of("எனக்குக் கிடைக்க", "YouTube"))
+        assertEquals(null, AppOpeningWords.of("கிடைச்சிடுச்சு", "YouTube"))
+    }
 }

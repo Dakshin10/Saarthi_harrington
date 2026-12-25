@@ -216,7 +216,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         val launcher = AndroidIntentLauncher(service)
         val apps = AndroidAppList(service, launcher)
         val asksUser = guided && GuideEngine.userOpensApps(service)
-        opening = if (asksUser) appOpening(screen, apps, ov, scheduler) else null
+        opening = if (asksUser) appOpening(apps, ov, scheduler) else null
         val c = ActionRunCore(
             executor = if (guided) guideExecutor(screen, scheduler) else executor,
             screen = screen,
@@ -258,10 +258,12 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         return AvoidOverlayExecutor(guide, { overlay }, HandlerScheduler(main))
     }
 
-    private fun appOpening(screen: ScreenSource, apps: AndroidAppList, ov: ActionOverlay, scheduler: Scheduler): AppOpening {
+    private fun appOpening(apps: AndroidAppList, ov: ActionOverlay, scheduler: Scheduler): AppOpening {
+        // Every icon counts, and nothing of this is sent anywhere.
+        val whole = ScreenSource { host.captureWholeScreen()?.let(::toView) }
         val talk = AppOpeningTalk(host, ov, language, main, RecorderGuideMic()) { core?.stop() }
         openingTalk = talk
-        return AppOpening(screen, baseExecutor::canControl, apps, talk, scheduler).also { talk.opening = it }
+        return AppOpening(whole, baseExecutor::canControl, apps, talk, scheduler).also { talk.opening = it }
     }
 
     private inner class Pointer : GuidePointer {

@@ -1,6 +1,7 @@
-"""Guide mode's way through YouTube's search, read from the screen with no model call.
+"""The way through YouTube's search, read from the screen with no model call.
 
 Search button, the words, the suggestion with exactly these words, and for "play ..." the video.
+In Action mode one intent opens the results (or the video), so only the last part is left.
 YouTube does not always tell the phone what its result rows are: the user then picks one herself.
 """
 from __future__ import annotations
@@ -9,10 +10,13 @@ from typing import Literal, NamedTuple
 
 from app.agent.action_lookups import YOUTUBE, match_search
 from app.agent.action_schemas import ActionRun, WireStep
+from app.agent.guide_wording import short_title
 from app.agent.schemas import Element, ScreenSnapshot
 
 VIDEO_RUNG = "youtube_video"
 _WAITS = 2
+# The buttons of an open video (English; on a phone in another language the title is tapped).
+_WATCHING = ("pause video", "play video", "like this video", "minimize", "minimise")
 _AD = ("sponsored", "advertisement", "ad ·", "visit site")
 _NOT_A_VIDEO = ("subscribe", "go to channel", "edit suggestion")
 
@@ -58,6 +62,8 @@ def youtube_next(run: ActionRun, snap: ScreenSnapshot) -> TubeMove | None:
         return None
     if any(s["rung"] == VIDEO_RUNG for s in run.executed):
         return TubeMove("playing")
+    if run.mode == "action" and not (asked.get("play") and run.intent_used):
+        return None
     words = str(asked["query"])
     query = _plain(words)
     shown = [e for e in snap.elements if e.visible]
@@ -70,16 +76,21 @@ def youtube_next(run: ActionRun, snap: ScreenSnapshot) -> TubeMove | None:
         step = next((s for s in taps if s is not None), None)
         return TubeMove("step", step) if step is not None else None
     # Searched: the words were typed, or a suggestion with these words was tapped.
-    searched = any(s["action"] == "type_text" or _plain(s.get("label")) == query
-                   for s in run.executed)
+    searched = run.intent_used or any(
+        s["action"] == "type_text" or _plain(s.get("label")) == query for s in run.executed)
+    if searched and any(_text(e).startswith(_WATCHING) for e in shown):
+        return TubeMove("playing")
     if searched and any(_text(e) == query for e in shown):
         if not asked.get("play"):
             return None  # the shared check for a results page ends a plain search
         taps = (_tap(e, snap) for e in shown if _is_title(_text(e), query.split()))
         step = next((s for s in taps if s is not None), None)
         if step is not None:
-            return TubeMove("video", step)
+            named = step.model_copy(update={"label": short_title(step.label or "")})
+            return TubeMove("video", named)
         return _wait_or(run, 1, TubeMove("choose"))
+    if searched:
+        return _wait_or(run, _WAITS, TubeMove("choose") if asked.get("play") else None)
     taps = (_tap(e, snap) for e in shown if _text(e) == "search")
     step = next((s for s in taps if s is not None), None)
     return TubeMove("step", step) if step is not None else _wait_or(run, _WAITS, None)

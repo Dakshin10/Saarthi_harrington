@@ -51,6 +51,9 @@ interface ModeHost {
     /** A redacted snapshot of the current screen, built like the guide's own, or null if unreadable. */
     fun captureScreen(): CapturedScreen?
 
+    /** Like [captureScreen] with nearly every element of a long list. Never send this one anywhere. */
+    fun captureWholeScreen(): CapturedScreen? = captureScreen()
+
     /**
      * Finds one described control on the current app screen through the guide's own vision path
      * (on-device blurring, consent, sensitive-screen checks, then Gemini). [onPoint] gets the point as

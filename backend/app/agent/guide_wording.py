@@ -192,6 +192,14 @@ def _text(el: Element) -> str:
     return (el.text or el.desc or "").strip()
 
 
+def short_title(title: str) -> str:
+    """A video's title as it is said aloud: its first part, cut between words."""
+    first = title.split(" | ")[0].strip()
+    if len(first) <= _MAX_LABEL:
+        return first
+    return first[:_MAX_LABEL + 1].rsplit(" ", 1)[0].rstrip(" ,:-")
+
+
 def shown_name(step: dict[str, Any], snap: ScreenSnapshot | None) -> str:
     """What the user can read on the control: a switch by its row, a button by its own text."""
     named = str(step.get("label") or "").strip()
@@ -206,7 +214,7 @@ def shown_name(step: dict[str, Any], snap: ScreenSnapshot | None) -> str:
               and element_id in (e.id, e.clickable_ancestor_id)]
     inside.sort(key=lambda e: e.id != element_id)
     texts = [_text(e) for e in inside]
-    return (named if named in texts or not texts else texts[0])[:_MAX_LABEL]
+    return short_title(named if named in texts or not texts else texts[0])
 
 
 def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: str) -> str:

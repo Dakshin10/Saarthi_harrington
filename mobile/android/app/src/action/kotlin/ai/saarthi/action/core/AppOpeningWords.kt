@@ -16,8 +16,8 @@ object AppOpeningWords {
     private val STUCK = listOf(
         "can't find", "cant find", "cannot find", "can not find", "couldn't find", "don't see", "do not see", "can't see",
         "not there", "don't know", "dont know", "do not know", "no idea", "where",
-        "கிடைக்கல", "கிடைக்கவில்லை", "காணோம்", "காணல", "தெரியல", "தெரியவில்லை", "தெரியாது", "எங்க",
-        "kidaikkala", "kidaikala", "kidaikkavillai", "kaanom", "theriyala", "theriyavillai", "theriyathu",
+        "கிடைக்க", "காணோம்", "காணல", "தெரியல", "தெரியவில்லை", "தெரியாது", "எங்க",
+        "kidaikka", "kidaika", "kaanom", "theriyala", "theriyavillai", "theriyathu",
         "नहीं मिल", "नही मिल", "नहीं दिख", "दिख नहीं", "नहीं पता", "पता नहीं", "नहीं मालूम", "कहाँ", "कहां",
         "nahi mil", "nahin mil", "dikh nahi", "nahi pata", "pata nahi", "kahan", "kaha hai",
         "ಸಿಗುತ್ತಿಲ್ಲ", "ಸಿಗ್ತಿಲ್ಲ", "ಸಿಗಲಿಲ್ಲ", "ಕಾಣುತ್ತಿಲ್ಲ", "ಕಾಣಿಸುತ್ತಿಲ್ಲ", "ಗೊತ್ತಿಲ್ಲ", "ಎಲ್ಲಿ", "sigtilla", "gottilla", "ellide",

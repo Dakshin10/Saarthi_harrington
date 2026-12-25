@@ -461,7 +461,9 @@ class SaarthiAccessibilityService : AccessibilityService() {
         override fun mayListenAfterQuestion() =
             ai.saarthi.settings.NativeSettings.keepListening(this@SaarthiAccessibilityService) &&
                 !runCatching { getSystemService(android.media.AudioManager::class.java).isMusicActive }.getOrDefault(false)
-        override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen()
+        override fun captureScreen(): ai.saarthi.mode.CapturedScreen? = captureRedactedScreen(ScreenNormalizer.MAX_ELEMENTS)
+        override fun captureWholeScreen(): ai.saarthi.mode.CapturedScreen? =
+            captureRedactedScreen(ScreenNormalizer.MAX_LOCAL_ELEMENTS)
         override fun groundOnScreen(request: ai.saarthi.mode.GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) =
             groundForMode(request, onPoint)
         override fun observeUser(listener: ((ai.saarthi.mode.UserEvent) -> Unit)?) {
@@ -477,7 +479,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
      * (same node walk, Redactor and sensitive-screen check). Element bounds are normalized to the
      * physical screen. Null when no app window can be read.
      */
-    private fun captureRedactedScreen(): ai.saarthi.mode.CapturedScreen? {
+    private fun captureRedactedScreen(maxElements: Int): ai.saarthi.mode.CapturedScreen? {
         val roots = activeAppRoots()
         val (physW, physH) = AndroidSnapshotSource.readPhysicalScreenSize(this)
         val box = Rect()
@@ -521,6 +523,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
             rawNodes = rawNodes,
             imeVisible = detectKeyboardBounds().first,
             keepBars = true,
+            maxElements = maxElements,
         ) ?: return null
         return ai.saarthi.mode.CapturedScreen(
             snapshot = redacted,

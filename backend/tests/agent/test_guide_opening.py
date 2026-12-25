@@ -11,8 +11,9 @@ import pytest
 
 from app.agent import guide_wording
 from app.agent.action_lookups import YOUTUBE, match_search
+from app.agent.guide_wording import short_title, shown_name
 from app.agent.nodes import action_agent as aa
-from app.agent.schemas import ElementRole
+from app.agent.schemas import ElementRole, ScreenSnapshot
 from tests.agent.test_action_mode import (
     LAUNCHER,
     el,
@@ -78,7 +79,24 @@ async def test_action_plays_the_video_without_a_question(no_model: list[str]) ->
     state = await start(new_state(), GOAL, LAUNCHER)
     step = directive(state)["steps"][0]
     assert (step["action"], step["intent"]["play"]) == ("open_intent", True)
-    state = await result(state, TUBE_RESULTS)
+    # Some versions of YouTube only search when asked to play: the video is then tapped.
+    state = await result(state, TUBE_TITLES)
+    assert directive(state)["steps"][0]["element_id"] == "e2"
+    state = await result(state, tube("yt_watch", el("e0", "Pause video")))
+    assert directive(state)["outcome"] == "done"
+
+
+async def test_action_leaves_the_choice_when_no_title_can_be_read(no_model: list[str]) -> None:
+    state = await result(await start(new_state(), GOAL, LAUNCHER), TUBE_RESULTS)
+    while directive(state)["type"] == "ACT_STEP":
+        assert directive(state)["steps"][0]["action"] == "wait"
+        state = await result(state, TUBE_RESULTS)
+    assert directive(state)["speech_text"] == guide_wording.say("choose_video", "en")
+
+
+async def test_action_is_done_when_the_video_plays_at_once(no_model: list[str]) -> None:
+    state = await result(await start(new_state(), GOAL, LAUNCHER),
+                         tube("yt_watch", el("e0", "Pause video"), el("e1", "Like")))
     assert directive(state)["outcome"] == "done"
 
 
@@ -101,8 +119,8 @@ async def test_guide_leads_through_youtube_without_a_model(no_model: list[str]) 
     state = await result(state, TUBE_RESULTS)  # YouTube does not always tell what its rows are
     assert directive(state)["steps"][0]["action"] == "wait"
     state = await result(state, TUBE_RESULTS)
-    done = directive(state)
-    assert (done["outcome"], done["speech_text"]) == ("done", guide_wording.say("choose_video", "en"))
+    done, words = directive(state), guide_wording.say("choose_video", "en")
+    assert (done["outcome"], done["speech_text"]) == ("done", words)
 
 
 async def test_guide_rings_the_video_when_its_title_can_be_read(no_model: list[str]) -> None:
@@ -112,6 +130,18 @@ async def test_guide_rings_the_video_when_its_title_can_be_read(no_model: list[s
     assert directive(state)["steps"][0]["element_id"] == "e2"
     state = await result(state, tube("yt_watch", el("e0", "Pause video")))
     assert directive(state)["outcome"] == "done"
+
+
+def test_a_long_title_is_cut_between_words() -> None:
+    assert short_title("Stranger Things 5 | Official Trailer - play video") == "Stranger Things 5"
+    long = "Other Worlds: A Stranger Things Adventure is coming soon"
+    assert short_title(long) == "Other Worlds: A Stranger Things"
+
+
+def test_a_shown_title_is_also_cut_between_words() -> None:
+    title = "Other Worlds: A Stranger Things Adventure | Official Announcement | Netflix"
+    snap = ScreenSnapshot.model_validate(tube("yt", el("e2", title)))
+    assert shown_name({"element_id": "e2", "label": "x"}, snap) == "Other Worlds: A Stranger Things"
 
 
 async def test_the_request_is_worked_out_while_the_user_opens_the_app(

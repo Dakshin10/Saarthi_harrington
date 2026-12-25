@@ -31,6 +31,17 @@ class AndroidAppList(private val service: AccessibilityService, private val laun
 
     /** The first list on the screen that says which way it goes. Unknown counts as up and down. */
     override fun pagesSideways(): Boolean {
+        val actions = listActions { it in UP_DOWN || it in SIDEWAYS }
+        return actions.none { it in UP_DOWN } && actions.any { it in SIDEWAYS }
+    }
+
+    override fun atEndOfList(): Boolean {
+        val actions = listActions { it in FORWARD || it in BACKWARD }
+        return actions.any { it in BACKWARD } && actions.none { it in FORWARD }
+    }
+
+    /** What the first list on the screen with one of these actions can do; empty when there is none. */
+    private fun listActions(wanted: (Int) -> Boolean): Set<Int> {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         service.rootInActiveWindow?.let(queue::add)
         var read = 0
@@ -38,12 +49,11 @@ class AndroidAppList(private val service: AccessibilityService, private val laun
             val node = queue.removeFirst()
             if (node.isScrollable && node.isVisibleToUser) {
                 val actions = node.actionList.map { it.id }.toSet()
-                if (actions.any { it in UP_DOWN }) return false
-                if (actions.any { it in SIDEWAYS }) return true
+                if (actions.any(wanted)) return actions
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
         }
-        return false
+        return emptySet()
     }
 
     override fun open(packageName: String): Boolean = launcher.openApp(packageName)
@@ -62,6 +72,8 @@ class AndroidAppList(private val service: AccessibilityService, private val laun
         /** The phone's own app search: part of finding an app, not a wrong app. */
         val APP_SEARCH = setOf("com.samsung.android.app.galaxyfinder", "com.vivo.globalsearch")
 
+        val FORWARD = setOf(AccessibilityAction.ACTION_SCROLL_FORWARD.id, AccessibilityAction.ACTION_SCROLL_DOWN.id)
+        val BACKWARD = setOf(AccessibilityAction.ACTION_SCROLL_BACKWARD.id, AccessibilityAction.ACTION_SCROLL_UP.id)
         val UP_DOWN = setOf(AccessibilityAction.ACTION_SCROLL_DOWN.id, AccessibilityAction.ACTION_SCROLL_UP.id)
         val SIDEWAYS = setOf(
             AccessibilityAction.ACTION_SCROLL_LEFT.id, AccessibilityAction.ACTION_SCROLL_RIGHT.id,

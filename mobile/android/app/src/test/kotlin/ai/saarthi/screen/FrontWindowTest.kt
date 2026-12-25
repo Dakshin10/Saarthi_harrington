@@ -32,4 +32,14 @@ class FrontWindowTest {
         assertEquals("More options", kept.last())
         assertEquals("Item 1", kept.first())
     }
+
+    @Test
+    fun aScreenThatStaysOnThePhoneIsReadWhole() {
+        val icons = (1..110).map { node("App $it", 0.2, clickable = true) }
+        val whole = ScreenNormalizer.normalizeAndRedact(
+            "s", "com.example.home", null, icons, keepBars = true, maxElements = ScreenNormalizer.MAX_LOCAL_ELEMENTS,
+        )!!
+        assertEquals("App 110", whole.elements.last().text)
+        assertEquals(110, whole.elements.size)
+    }
 }

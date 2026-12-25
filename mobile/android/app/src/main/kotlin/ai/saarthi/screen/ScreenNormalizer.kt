@@ -12,6 +12,9 @@ import ai.saarthi.safety.SensitiveScreenDetector
  */
 object ScreenNormalizer {
     const val MAX_ELEMENTS = 60
+
+    /** For a screen that is read on the phone only and never sent: a full app list has over 100 parts. */
+    const val MAX_LOCAL_ELEMENTS = 400
     const val MAX_TEXT_LEN = 80
     private const val MAX_BAR_BUTTONS = 12
     private const val TOP_BAR = 0.16
@@ -97,6 +100,7 @@ object ScreenNormalizer {
         rawNodes: List<RawNode>,
         imeVisible: Boolean = false,
         keepBars: Boolean = false,
+        maxElements: Int = MAX_ELEMENTS,
     ): RedactedSnapshot? = buildSnapshot(
         snapshotId = snapshotId,
         packageName = packageName,
@@ -106,16 +110,17 @@ object ScreenNormalizer {
         redactAndHash = true,
         mergeAndFilter = true,
         keepBars = keepBars,
+        maxElements = maxElements,
     )
 
     /**
-     * The first [MAX_ELEMENTS], but with the named buttons of the top and bottom bar: WhatsApp lists
+     * The first [max], but with the named buttons of the top and bottom bar: WhatsApp lists
      * its "More options" after every chat, and a long list would push it out.
      */
-    private fun cap(nodes: List<RawNode>, keepBars: Boolean): List<RawNode> {
-        if (!keepBars || nodes.size <= MAX_ELEMENTS) return nodes.take(MAX_ELEMENTS)
-        val inBars = nodes.drop(MAX_ELEMENTS - MAX_BAR_BUTTONS).filter(::isBarButton).take(MAX_BAR_BUTTONS)
-        val first = nodes.take(MAX_ELEMENTS - inBars.size)
+    private fun cap(nodes: List<RawNode>, keepBars: Boolean, max: Int): List<RawNode> {
+        if (!keepBars || nodes.size <= max) return nodes.take(max)
+        val inBars = nodes.drop(max - MAX_BAR_BUTTONS).filter(::isBarButton).take(MAX_BAR_BUTTONS)
+        val first = nodes.take(max - inBars.size)
         return first + inBars.filter { bar -> first.none { it === bar } }
     }
 
@@ -238,6 +243,7 @@ object ScreenNormalizer {
         redactAndHash: Boolean,
         mergeAndFilter: Boolean,
         keepBars: Boolean = false,
+        maxElements: Int = MAX_ELEMENTS,
     ): RedactedSnapshot? {
         return try {
             var effectiveIme = imeVisible
@@ -258,8 +264,8 @@ object ScreenNormalizer {
             val visibleNodes = if (mergeAndFilter) mergeClickableContainers(preFiltered) else preFiltered
             val localDetection = SensitiveScreenDetector.evaluate(packageName, visibleNodes)
             var sensitive = localDetection.isSensitive
-            val truncated = visibleNodes.size > MAX_ELEMENTS
-            val capped = cap(visibleNodes, keepBars)
+            val truncated = visibleNodes.size > maxElements
+            val capped = cap(visibleNodes, keepBars, maxElements)
 
             val elements = capped.mapIndexed { idx, node ->
                 val isPwd = node.isPassword || SensitiveScreenDetector.isPasswordInputType(node.role, node.inputType)

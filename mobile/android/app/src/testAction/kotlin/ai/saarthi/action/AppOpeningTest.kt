@@ -29,12 +29,14 @@ class AppOpeningTest {
     private var app: FoundApp? = FoundApp(YOUTUBE, "YouTube")
     private var sideways = false
     private var openWorks = true
+    private var atEnd = false
     private lateinit var opening: AppOpening
 
     private val phone = object : PhoneAppList {
         override fun find(packageName: String) = app
         override fun isHome(packageName: String) = packageName == HOME
         override fun pagesSideways() = sideways
+        override fun atEndOfList() = atEnd
         override fun open(packageName: String): Boolean {
             opened += packageName
             return openWorks
@@ -361,6 +363,53 @@ class AppOpeningTest {
         assertEquals("b", AppOpening.iconOf("YouTube", view("y", HOME, copy, badge), searching = false)?.id)
         val own = small("o", "YouTube")
         assertEquals("o", AppOpening.iconOf("youtube", view("z", HOME, copy, badge, own), searching = false)?.id)
+    }
+
+    @Test
+    fun thePhonesOwnPermissionBoxIsLeftToTheUserForAsLongAsSheNeeds() {
+        begin()
+        opening.answer(OpeningAnswer.STUCK)
+        opening.answer(OpeningAnswer.YES)
+        now = view("box", "com.google.android.permissioncontroller", el("e0", "Allow"))
+        sched.advance(60_000)
+        assertEquals("the app did open: its question is on top of it", emptyList<Any>(), ended)
+        now = inside
+        sched.advance(1_000)
+        assertEquals(listOf(Outcome.DONE to null), ended)
+    }
+
+    @Test
+    fun theWholeSearchBarIsRingedAndNotItsMicrophone() {
+        fun part(id: String, label: String?, left: Float, right: Float, parent: String? = null) = ViewElement(
+            id = id, role = "text", text = null, desc = label, clickable = parent == null, visible = true,
+            boundsNorm = listOf(left, 0.92f, right, 0.97f), clickableAncestorId = parent,
+        )
+        val bar = part("bar", null, 0.22f, 0.78f)
+        val mic = part("mic", "Search with your voice", 0.68f, 0.77f)
+        val words = part("words", "Search", 0.32f, 0.45f, parent = "bar")
+        assertEquals("bar", AppOpening.searchField(view("s", HOME, bar, mic, words))?.id)
+        assertEquals("words", AppOpening.searchField(view("t", HOME, mic, words))?.id)
+    }
+
+    @Test
+    fun atTheEndOfTheAppListTheSearchIsNextAndNotAnotherSwipe() {
+        beginStuckThenNo()
+        now = list
+        atEnd = true
+        sched.advance(3_000)
+        assertEquals("tell:SEARCH+help", shown.last())
+    }
+
+    @Test
+    fun anIconInAWideDockIsFoundAndRingedAroundItsMiddle() {
+        fun part(top: Float) = ViewElement(
+            id = "camera", role = "other", text = null, desc = "Camera", clickable = true, visible = true,
+            boundsNorm = listOf(0.5f, top, 0.96f, top + 0.11f), clickableAncestorId = null,
+        )
+        val found = AppOpening.iconOf("Camera", view("dock", HOME, part(0.87f)), searching = false)!!
+        assertEquals(0.73f, (found.boundsNorm[0] + found.boundsNorm[2]) / 2, 0.001f)
+        assertTrue(found.boundsNorm[2] - found.boundsNorm[0] < 0.3f)
+        assertEquals(null, AppOpening.iconOf("Camera", view("widget", HOME, part(0.4f)), searching = false))
     }
 
     private companion object {
