@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.agent.action_apps import media_app_for
+
 YOUTUBE = "com.google.android.youtube"
 MAPS = "com.google.android.apps.maps"
 CHROME = "com.android.chrome"
@@ -120,6 +122,8 @@ _APP_OR_HALF = re.compile(
 
 
 def _match_video(text: str) -> dict[str, Any] | None:
+    if media_app_for(text) is not None:
+        return None  # "open Hotstar movies" names its own app
     for pattern in _VIDEO_PATTERNS:
         m = re.fullmatch(pattern, text, re.IGNORECASE)
         query = m.group("q").strip() if m else ""

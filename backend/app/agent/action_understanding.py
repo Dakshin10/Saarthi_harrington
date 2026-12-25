@@ -21,6 +21,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.agent.action_apps import media_app_for
 from app.agent.action_lookups import match_dial
 from app.agent.action_messaging import parse_message_goal
 from app.agent.action_settings import match_setting
@@ -150,6 +151,8 @@ def unfaithful(spoken: str, command: str) -> str | None:
         return "direction_flipped"
     if asked in _OPPOSITE and got not in _OPPOSITE and match_setting(command) is not None:
         return "direction_lost"  # opening the page would be called done
+    if media_app_for(spoken) is not None and media_app_for(command) != media_app_for(spoken):
+        return "other_app"
     if _names_another_setting(spoken, command):
         return "other_setting"
     message = parse_message_goal(command)
