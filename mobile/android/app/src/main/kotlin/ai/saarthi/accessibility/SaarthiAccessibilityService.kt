@@ -105,6 +105,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.InputType
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -515,12 +516,13 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 offscreenRects = mutableListOf(),
             )
         }
-        val local = SensitiveScreenDetector.evaluate(pkg, rawNodes)
+        val nodes = markFocusedField(rawNodes, pkg, screenW, screenH)
+        val local = SensitiveScreenDetector.evaluate(pkg, nodes)
         val redacted = ScreenNormalizer.normalizeAndRedact(
             snapshotId = "act_${SystemClock.uptimeMillis()}",
             packageName = pkg,
             windowClass = root.className?.toString(),
-            rawNodes = rawNodes,
+            rawNodes = nodes,
             imeVisible = detectKeyboardBounds().first,
             keepBars = true,
             maxElements = maxElements,
@@ -533,6 +535,32 @@ class SaarthiAccessibilityService : AccessibilityService() {
             sensitiveReason = local.reason,
             capturedAtMs = SystemClock.uptimeMillis(),
         )
+    }
+
+    /** What the open keyboard is asked for by [pkg], or null when it is not typing into that app. */
+    private fun keyboardInputType(pkg: String): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val keyboard = inputMethod?.takeIf { it.currentInputStarted } ?: return null
+        val info = keyboard.currentInputEditorInfo?.takeIf { it.packageName == pkg } ?: return null
+        return info.inputType.takeIf { it and InputType.TYPE_MASK_CLASS != InputType.TYPE_NULL }
+    }
+
+    private fun markFocusedField(
+        nodes: List<ScreenNormalizer.RawNode>,
+        pkg: String,
+        screenW: Float,
+        screenH: Float,
+    ): List<ScreenNormalizer.RawNode> {
+        val field = runCatching { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        if (field == null || !field.isEditable || field.packageName?.toString() != pkg) {
+            val type = keyboardInputType(pkg) ?: return nodes
+            return ai.saarthi.screen.FocusedField.markDescribed(
+                nodes, SensitiveScreenDetector.isPasswordInputType("edit_text", type),
+            )
+        }
+        val r = Rect().also(field::getBoundsInScreen)
+        val bounds = listOf(r.left / screenW, r.top / screenH, r.right / screenW, r.bottom / screenH)
+        return ai.saarthi.screen.FocusedField.mark(nodes, bounds.map { it.toDouble().coerceIn(0.0, 1.0) }, field.isPassword)
     }
 
     /** Scam Shield: always on, independent of guidance sessions. */
@@ -3786,7 +3814,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 text = text,
                 desc = desc,
                 viewId = viewId,
-                role = mapRole(node.className?.toString()),
+                role = if (node.isEditable) "edit_text" else mapRole(node.className?.toString()),
                 boundsNorm = listOf(
                     (drawRect.left / screenW).toDouble().coerceIn(0.0, 1.0),
                     (drawRect.top / screenH).toDouble().coerceIn(0.0, 1.0),
