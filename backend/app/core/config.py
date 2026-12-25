@@ -109,7 +109,7 @@ class Settings(BaseSettings):
     # Cloud vision candidate selection through Groq (/vision/select) when Gemini grounding
     # cannot answer. false = Gemini-only: the phone is told not to fall back, and the route
     # refuses with `fallback_disabled` before any provider call.
-    vision_groq_fallback_enabled: bool = True
+    vision_groq_fallback_enabled: bool = False
     # Financial apps (UPI, banks, ID wallets): "app" holds every screen of a listed app (legacy
     # deny-list); "screen" classifies each screen and holds only credential, payment-authorisation,
     # unreadable or unclassified screens. Default stays "app" until the phone's shadow data and the

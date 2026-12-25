@@ -110,6 +110,7 @@ def settings() -> Iterator[Any]:
         "vision_groq_fallback_enabled",
     ]
     saved = {k: getattr(s, k) for k in keys}
+    s.vision_groq_fallback_enabled = True  # these tests cover the stand-in; it is off by default
     s.vision_per_task = 50
     s.vision_daily_per_install = 500
     gemini_service.clear_cache()

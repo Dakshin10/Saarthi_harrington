@@ -105,6 +105,7 @@ def settings() -> Iterator[Any]:
         "vision_max_image_bytes",
     ]
     saved = {k: getattr(s, k) for k in keys}
+    s.vision_groq_fallback_enabled = True  # these tests cover the stand-in; it is off by default
     yield s
     for k, v in saved.items():
         setattr(s, k, v)
