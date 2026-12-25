@@ -21,6 +21,7 @@ import '../../core/starter_curriculum.dart';
 import '../confirm/confirm_policy.dart';
 import '../voice_session/voice_session_copy.dart';
 import '../voice_session/voice_session_driver.dart';
+import 'request_kind.dart';
 import 'voice_screen_router.dart';
 
 const String kLastTaskPrefKey = 'saarthi_last_task_prompt';
@@ -267,9 +268,10 @@ class ConversationController implements VoiceSessionHost {
     final answersOldGuide = _askedBack;
     _askedBack = false;
     // Saarthi never presses a call button, so a WhatsApp call is always shown, not done.
-    if (ActionMode.active && !_whatsAppCall.hasMatch(text)) return _actionReply(text);
-    if (ActionMode.guideLoop && !answersOldGuide && !_whatsAppCall.hasMatch(text) && !_justAsks(text)) {
-      return _guideReply(text);
+    final task = RequestKind.withoutGreeting(text);
+    if (ActionMode.active && !_whatsAppCall.hasMatch(text)) return _actionReply(task);
+    if (ActionMode.guideLoop && !answersOldGuide && !_whatsAppCall.hasMatch(text) && !RequestKind.justAsks(text)) {
+      return _guideReply(task);
     }
     final plan = await api.sendUtterance(text, language);
     _askedBack = plan.steps.isEmpty && plan.chips.isNotEmpty;
@@ -304,18 +306,6 @@ class ConversationController implements VoiceSessionHost {
         },
         launchNeedsPermission: true,
       );
-
-  /// A question to answer in words, not a task to show ("what is the time in London").
-  static bool _justAsks(String text) => _question.hasMatch(text) && !_howTo.hasMatch(text) && !_onAPhonePage.hasMatch(text);
-
-  /// Only the phone itself knows this, and it has a page that shows it.
-  static final RegExp _onAPhonePage = RegExp(r'\bandroid version\b|\bversion of android\b', caseSensitive: false);
-
-  static final RegExp _question = RegExp(
-    r"^\s*(what|who|whom|whose|why|when|which|tell me|is|are|am|was|were|does|did|hello|hi|hey|thanks?|thank you)\b|\?\s*$",
-    caseSensitive: false,
-  );
-  static final RegExp _howTo = RegExp(r'\bhow (do|can|to|should)\b|\bwhere\b|\bshow me\b|\b(can|could) you\b', caseSensitive: false);
 
   bool get _hasServer => api.activeBase != null && api.deviceJwt != null;
 

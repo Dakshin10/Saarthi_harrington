@@ -260,6 +260,22 @@ void main() {
         expect(calls.where((c) => c.method == 'startGuidance'), hasLength(1));
       });
 
+      test('a greeting or a question mark does not send a request to the old guide', () async {
+        await loopOn();
+        final goals = <String>[];
+        ActionMode.startGuide = (g, l, u, j) async {
+          goals.add(g);
+          return true;
+        };
+        final api = _FakeApi();
+        for (final said in ['Hey, open YouTube', 'Hi, turn on the torch', 'Turn on Bluetooth?']) {
+          final reply = await ConversationController(backendApi: api).reply(said, fromVoice: true, progress: progress);
+          await reply.launch!();
+        }
+        expect(goals, ['open YouTube', 'turn on the torch', 'Turn on Bluetooth?']);
+        expect(api.planned, 0);
+      });
+
       test('a question is answered, not guided; "how do I" is guided', () async {
         await loopOn();
         final api = _FakeApi();
