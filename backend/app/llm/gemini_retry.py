@@ -16,6 +16,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.core import debug_trace
 from app.core.config import Settings
 from app.core.logging import get_logger
 
@@ -44,6 +45,20 @@ def _models(settings: Settings) -> list[str]:
     return [main, other] if other and other != main else [main]
 
 
+def _trace_attempt(
+    model: str, index: int, attempt: int, called: float, reason: str, code: object
+) -> None:
+    debug_trace.record(
+        "gemini_attempt",
+        model=model,
+        backup_model=index > 0,
+        attempt=attempt + 1,
+        result=reason,
+        http_code=code,
+        ms=round((time.monotonic() - called) * 1000, 1),
+    )
+
+
 async def call_gemini(
     build: Callable[[str], Awaitable[Any]],
     settings: Settings,
@@ -66,11 +81,17 @@ async def call_gemini(
                 break
             if wait:
                 await asyncio.sleep(wait)
+            called = time.monotonic()
+            code: object = None
             try:
-                left = model_end - time.monotonic()
-                return await asyncio.wait_for(build(model), timeout=left), model
+                left = model_end - called
+                resp = await asyncio.wait_for(build(model), timeout=left)
+                _trace_attempt(model, index, attempt, called, "ok", None)
+                return resp, model
             except Exception as exc:  # mapped to a reason code; message never logged
                 reason = map_sdk_error(exc)
+                code = getattr(exc, "code", None)
+            _trace_attempt(model, index, attempt, called, reason, code)
             log.info("gemini_call_failed", model=model, reason=reason, attempt=attempt + 1)
             if reason == "timeout":
                 break  # this model is slow now: use the time left on the other one

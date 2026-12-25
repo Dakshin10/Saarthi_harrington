@@ -35,6 +35,9 @@ services:
       GEMINI_PROJECT: ${GEMINI_PROJECT:-}
       GEMINI_LOCATION: ${GEMINI_LOCATION:-global}
       GEMINI_SEARCH_ENABLED: ${GEMINI_SEARCH_ENABLED:-false}
+      # Paused by the owner on 2026-12-23: no screenshot goes to Gemini, because a name was readable
+      # in one. Fixed here on purpose, so .env cannot turn it back on. Text calls are not affected.
+      VISION_CLOUD_ENABLED: "false"
       REDIS_ENABLED: ${REDIS_ENABLED:-false}
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me-32chars}
       APP_ENV: ${APP_ENV:-development}

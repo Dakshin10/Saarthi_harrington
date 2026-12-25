@@ -146,6 +146,8 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str | None = None
     # Misc
     app_env: str = "development"
+    # Debug only (app/core/debug_trace.py): folder for full request traces. Empty = off.
+    debug_trace_dir: str = ""
     log_level: str = "INFO"
     # Keyless mock & latency instrumentation
     saarthi_mock: bool = False

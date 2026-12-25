@@ -19,6 +19,7 @@ import json
 import time
 from typing import Any
 
+from app.core import debug_trace
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.llm.gemini_retry import GeminiCallError, call_gemini
@@ -149,6 +150,9 @@ class GeminiLLMClient:
             deadline = started + self._timeout(timeout_seconds)
         self.calls += 1
         reason = "ok"
+        debug_trace.record(
+            "gemini_text_input", system=cfg["system_instruction"], prompt=contents, tier=tier
+        )
         try:
             client = self._sdk()
             resp, model = await call_gemini(
@@ -186,6 +190,7 @@ class GeminiLLMClient:
                     deadline=deadline,
                 )
             return None
+        debug_trace.record("gemini_text_reply", raw=getattr(resp, "text", None), model=model)
         tin, tout = _usage(resp)
         _bump_turn_usage("calls", 1)
         _bump_turn_usage("prompt_tokens", tin)

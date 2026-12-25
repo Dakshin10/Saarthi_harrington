@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import debug_trace
 from app.core.config import Settings, get_settings
 from app.core.latency import record_stage_latency
 from app.core.logging import get_logger
@@ -199,7 +200,19 @@ async def ground(
 
     jpeg = image.jpeg
     try:
-        reply = await provider.ground(prompts.ground_prompt(req), jpeg)
+        prompt = prompts.ground_prompt(req)
+        debug_trace.record(
+            "gemini_vision_input",
+            image=jpeg,
+            prompt=prompt,
+            prompt_version=prompts.PROMPT_VERSION,
+            observation_id=req.observation_id,
+            image_sha256=image_sha,
+            image_px=[req.image_width, req.image_height],
+            regions=req.redaction.regions,
+        )
+        reply = await provider.ground(prompt, jpeg)
+        debug_trace.record("gemini_vision_reply", raw=reply.text, model=reply.model)
     except GroundingProviderError as exc:
         await budget.record_outcome(
             db,
