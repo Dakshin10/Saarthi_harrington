@@ -386,6 +386,33 @@ class GuideExecutorTest {
     }
 
     @Test
+    fun aRowWhoseNameSaysItIsSelectedNowIsDone() {
+        fun rides(scooty: String, cab: String, first: Int) = view(
+            "rides", "in.ride",
+            el("e0", "Scooty ride. ₹97. $scooty", row = first), el("e1", "Cab ride. ₹281. $cab", row = 1 - first),
+            el("e2", "Add stop", row = 3), el("e3", "Back", row = 4),
+        )
+        screenNow = rides("Not selected.", "Selected.", first = 1)
+        command(begin(), step("tap", "e0"))
+        sched.advance(5_000)
+        assertTrue(results().isEmpty())
+        screenNow = rides("Selected.", "Not selected.", first = 0)
+        sched.advance(3_000)
+        assertEquals("DONE", results().single().getString("outcome"))
+    }
+
+    @Test
+    fun aFieldThatHidesItsTextIsReadThroughTheKeyboard() {
+        command(begin(), step("type_text", "e2").put("text", "Old songs"))
+        hands.typed = "old son"
+        sched.advance(5_000)
+        assertTrue(results().isEmpty())
+        hands.typed = "Old songs "
+        sched.advance(3_000)
+        assertEquals("DONE", results().single().getString("outcome"))
+    }
+
+    @Test
     fun scrollingWaitsUntilTheScreenMoves() {
         command(begin(), step("scroll_down"))
         sched.advance(30_000)

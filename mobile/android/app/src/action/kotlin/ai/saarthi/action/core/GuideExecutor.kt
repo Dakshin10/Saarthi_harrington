@@ -283,9 +283,17 @@ class GuideExecutor(
     /** The control itself changed its state: only a press on it does that, however the page moved. */
     private fun switched(aim: Aim, now: SnapshotView): Boolean {
         val el = aim.element ?: return false
+        if (now.packageName == aim.view.packageName && isSelectedNow(el, now)) return true
         if (el.checked == null || now.packageName != aim.view.packageName) return false
         val same = SnapshotFreshness.reidentify(el, now) ?: return false
         return same.checked != null && same.checked != el.checked
+    }
+
+    /** Some apps say the state in the name: "Auto ride. Not selected." becomes "Auto ride. Selected." */
+    private fun isSelectedNow(el: ViewElement, now: SnapshotView): Boolean {
+        if (!NOT_SELECTED.containsMatchIn(el.label)) return false
+        val chosen = NOT_SELECTED.replace(el.label, "selected")
+        return now.elements.any { it.visible && it.role == el.role && it.label.equals(chosen, ignoreCase = true) }
     }
 
     /** The control is gone, was switched, or another page is showing. */
@@ -327,6 +335,7 @@ class GuideExecutor(
         const val HINT_MS = 20_000L
         const val LOOK_MS = 1_000L
         private const val STEADY_LOOKS = 2
+        private val NOT_SELECTED = Regex("""\b(?:not |un)selected\b""", RegexOption.IGNORE_CASE)
 
         /** Smaller moves can be the phone's own: adaptive brightness drifts by itself. */
         private const val SLID = 0.04f

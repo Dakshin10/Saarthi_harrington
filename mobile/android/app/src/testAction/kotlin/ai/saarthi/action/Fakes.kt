@@ -35,6 +35,10 @@ class FakeActionExecutor(
 
     override fun canScroll(down: Boolean) = scrollable
 
+    var typed: String? = null
+
+    override fun textBeforeCursor(length: Int) = typed?.takeLast(length)
+
     override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) = answer("slide(${slider.label},$up)", done)
 
     private fun answer(call: String, done: (Outcome) -> Unit) {
