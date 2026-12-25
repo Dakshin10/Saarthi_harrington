@@ -8,7 +8,7 @@ package ai.saarthi.action.core
 object OverlayText {
     enum class Key {
         NAME, STOP, YES, NO, BANNER, CONFIRM_TITLE, WAIT, STARTING, WORKING, WILL_ASK,
-        ASK_SEND, ASK_SAVE, YES_SEND, YES_SAVE, TO, EDIT, EDIT_DONE, CANCEL,
+        ASK_SEND, ASK_SAVE, YES_SEND, YES_SAVE, TO, EDIT, EDIT_DONE, CANCEL, YES_GUIDE, ASK_AGAIN,
     }
 
     private val TEXT: Map<Key, Map<String, String>> = mapOf(
@@ -140,6 +140,25 @@ object OverlayText {
             "kn" to "ಆಯಿತು",
             "te" to "అయింది",
             "ml" to "കഴിഞ്ഞു",
+        ),
+        // NEEDS NATIVE REVIEW: every line except English.
+        Key.YES_GUIDE to mapOf(
+            "en" to "Yes, guide me",
+            "ta" to "ஆம், வழிகாட்டுங்கள்",
+            "ta_mixed" to "Aama, vazhi kaattunga",
+            "hi" to "हाँ, रास्ता दिखाओ",
+            "kn" to "ಹೌದು, ದಾರಿ ತೋರಿಸಿ",
+            "te" to "అవును, దారి చూపించు",
+            "ml" to "അതെ, വഴി കാണിക്കൂ",
+        ),
+        Key.ASK_AGAIN to mapOf(
+            "en" to "I need to know a little more. Please ask me again with all the details.",
+            "ta" to "இன்னும் கொஞ்சம் விவரம் வேண்டும். எல்லா விவரங்களுடன் மீண்டும் கேளுங்கள்.",
+            "ta_mixed" to "Innum konjam details venum. Ella details-odavum thirumba kelunga.",
+            "hi" to "मुझे थोड़ी और जानकारी चाहिए। कृपया पूरी बात बताकर फिर से पूछें।",
+            "kn" to "ನನಗೆ ಇನ್ನೂ ಸ್ವಲ್ಪ ವಿವರ ಬೇಕು. ಎಲ್ಲ ವಿವರಗಳೊಂದಿಗೆ ಮತ್ತೆ ಕೇಳಿ.",
+            "te" to "నాకు ఇంకొంచెం వివరం కావాలి. అన్ని వివరాలతో మళ్ళీ అడగండి.",
+            "ml" to "എനിക്ക് കുറച്ചുകൂടി വിവരം വേണം. എല്ലാ വിവരങ്ങളോടെയും വീണ്ടും ചോദിക്കൂ.",
         ),
         Key.CANCEL to mapOf(
             "en" to "Cancel",

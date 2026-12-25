@@ -7,6 +7,7 @@ import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ActionUi
 import ai.saarthi.action.core.Aim
 import ai.saarthi.action.core.AppOpening
+import ai.saarthi.action.core.AppOpeningText
 import ai.saarthi.action.core.ChatPrivacy
 import ai.saarthi.action.core.ChosenRows
 import ai.saarthi.action.core.ConfirmAnswer
@@ -18,6 +19,7 @@ import ai.saarthi.action.core.GuidePointer
 import ai.saarthi.action.core.MessageEdit
 import ai.saarthi.action.core.Outcome
 import ai.saarthi.action.core.OverlayText
+import ai.saarthi.action.core.RunEnding
 import ai.saarthi.action.core.Scheduler
 import ai.saarthi.action.core.ScreenSource
 import ai.saarthi.action.core.StepAction
@@ -35,8 +37,11 @@ import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.GroundRequest
 import ai.saarthi.mode.ModeHost
 import ai.saarthi.screen.RedactedElement
+import ai.saarthi.voice.ControlGrammar
 import ai.saarthi.voice.RecorderGuideMic
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -175,6 +180,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private var guided = false
     private var opening: AppOpening? = null
     private var openingTalk: AppOpeningTalk? = null
+    private var answerMic: AnswerMic? = null
 
     /** Guide mode: the step is being asked again, so its sentence is said again. */
     private var sayAgain = false
@@ -296,6 +302,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         }
         // The old run must not wake up again: its timers and answers belong to nobody now.
         c?.abandon()
+        answerMic?.quiet()
+        answerMic = null
         openingTalk?.quiet()
         openingTalk = null
         opening = null
@@ -311,6 +319,9 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         val l = link
         main.postDelayed({ l?.close() }, delayMs)
     }
+
+    private fun canHear(): Boolean =
+        service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** The user answered a question: the same request runs again with the answer added. */
     private fun answer(option: String, reasonCode: String?) {
@@ -389,11 +400,14 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
 
         override fun done(done: ActDone) {
             host.observeUser(null)
-            if (done.speechText.isNotBlank()) host.speak(done.speechText, language)
-            if (done.chips.isEmpty()) {
-                overlay?.finish(done.captionText.ifBlank { done.speechText }, success = done.outcome == "done")
-            } else {
-                offerNext(done)
+            val ending = RunEnding.of(done, guided, canHear(), language)
+            val said = if (ending is RunEnding.Say && ending.line != done.captionText) ending.line else done.speechText
+            if (said.isNotBlank()) host.speak(said, language)
+            when (ending) {
+                is RunEnding.Say -> overlay?.finish(ending.line, success = done.outcome == "done")
+                is RunEnding.Choose -> offerNext(done)
+                is RunEnding.OfferGuide -> offerGuide(ending.line)
+                is RunEnding.AskAloud -> askAloud(ending.line, done.reasonCode)
             }
             // Kept open for a while so "Show me how I did that" can still ask for the replay.
             closeLinkLater(TEACH_BACK_WINDOW_MS)
@@ -413,7 +427,40 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             main.postDelayed({ if (overlay === ov && !running) ov.dismiss() }, OFFER_MS)
         }
 
+        /** The same request again, with the user doing the steps. */
+        private fun offerGuide(line: String) {
+            val ov = overlay ?: return
+            val options = listOf(OverlayText.get(OverlayText.Key.YES_GUIDE, language), OverlayText.get(OverlayText.Key.NO, language))
+            ov.offer(line, options, celebrate = false) { i ->
+                if (i == 0) main.post { start(lastArgs + ("mode" to "guide")) }
+            }
+            main.postDelayed({ if (overlay === ov && !running) ov.dismiss() }, OFFER_MS)
+        }
+
+        /** An open question: the microphone opens after it, and "Talk" opens it again. */
+        private fun askAloud(question: String, reasonCode: String?) {
+            val ov = overlay ?: return
+            val close = {
+                answerMic?.quiet()
+                ov.hideAll()
+            }
+            val mic = AnswerMic(
+                host, language, main, RecorderGuideMic(),
+                onListening = { on -> ov.showListening(on, AppOpeningText.get(AppOpeningText.Line.LISTENING, language)) },
+                onHeard = { heard ->
+                    close()
+                    if (ControlGrammar.match(heard) !in ENDS) answer(heard, reasonCode)
+                },
+            )
+            answerMic = mic
+            val options = listOf(AppOpeningText.get(AppOpeningText.Line.TALK, language), OverlayText.get(OverlayText.Key.NO, language))
+            ov.askDuringRun(question, options) { i -> if (i == 0) mic.toggle() else close() }
+            mic.openAfterQuestion()
+            main.postDelayed({ if (answerMic === mic && overlay === ov && !running) close() }, QUESTION_MS)
+        }
+
         override fun stopped(speech: String) {
+            answerMic?.quiet()
             host.observeUser(null)
             overlay?.finish(speech, success = false)
             host.speak(speech, language)
@@ -425,8 +472,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             host.observeUser(null)
             val lines = if (guided) GUIDE_FAILED else FAILED
             val line = lines[language] ?: lines.getValue("en")
-            overlay?.finish(line, success = false)
             host.speak(line, language)
+            if (guided) overlay?.finish(line, success = false) else offerGuide(line)
             closeLinkLater(1_000)
             log("action_failed", mapOf("reason" to reasonCode))
         }
@@ -498,6 +545,12 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         const val TAG = "SaarthiAction"
         const val TEACH_BACK_WINDOW_MS = 120_000L
         const val OFFER_MS = 25_000L
+
+        /** Spoken instead of an answer: the user does not want to go on. */
+        val ENDS = setOf(ControlGrammar.Command.STOP, ControlGrammar.Command.NO)
+
+        /** Long enough to hear the question, answer, and try once more. */
+        const val QUESTION_MS = 40_000L
         // NEEDS NATIVE REVIEW: every line except English.
         val GUIDE_FAILED = mapOf(
             "en" to "I could not find the next step. Please ask me again.",
