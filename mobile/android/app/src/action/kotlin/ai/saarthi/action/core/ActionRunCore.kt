@@ -162,13 +162,13 @@ class ActionRunCore(
     // --- entry points ---------------------------------------------------------------------
 
     /** Returns false only when a run is already active. Later failures are told through [ActionUi.failed]. */
-    fun start(goal: String, language: String, visionConsent: Boolean, localDate: String?, utcOffsetMinutes: Int?): Boolean {
+    fun start(goal: String, language: String, visionConsent: Boolean, localDate: String?, utcOffsetMinutes: Int?, namedApp: () -> FoundApp? = { null }): Boolean {
         if (state.isActive) return false
         reset()
         this.language = language
         this.visionConsent = visionConsent
         state = State.PREPARING
-        val begin = { view: SnapshotView -> sendStart(view, goal, localDate, utcOffsetMinutes) }
+        val begin = { view: SnapshotView -> sendStart(view, goal, localDate, utcOffsetMinutes, namedApp()) }
         val view = usableScreen()
         if (view != null) {
             begin(view)
@@ -194,7 +194,7 @@ class ActionRunCore(
         }
     }
 
-    private fun sendStart(view: SnapshotView, goal: String, localDate: String?, utcOffsetMinutes: Int?) {
+    private fun sendStart(view: SnapshotView, goal: String, localDate: String?, utcOffsetMinutes: Int?, app: FoundApp?) {
         state = State.AWAITING_SERVER
         sentView = view
         link.send(
@@ -206,6 +206,7 @@ class ActionRunCore(
                 .put("language", language)
                 .put("vision_consent", visionConsent)
                 .put("local_date", localDate ?: JSONObject.NULL)
+                .put("app", app?.let { JSONObject().put("package", it.packageName).put("name", it.name.take(MAX_APP_NAME)) } ?: JSONObject.NULL)
                 .put("utc_offset_minutes", utcOffsetMinutes ?: JSONObject.NULL)
                 .put("screen", wireScreen(view)),
         )
@@ -667,6 +668,7 @@ class ActionRunCore(
         const val SETTLE_MS = 700L
         const val SERVER_TIMEOUT_MS = 30_000L
         const val WAITING_MS = 3_500L
+        private const val MAX_APP_NAME = 60
         const val SPOKEN_WAITING_MS = 6_000L
         /** Intents that only fill something in: the user is asked before it is sent or saved. */
         private val ASKS_LATER = setOf("SEND_TEXT", "OPEN_CALENDAR_EVENT")

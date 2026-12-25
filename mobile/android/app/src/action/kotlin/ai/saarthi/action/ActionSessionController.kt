@@ -6,6 +6,7 @@ import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ActionUi
 import ai.saarthi.action.core.Aim
+import ai.saarthi.action.core.AppNames
 import ai.saarthi.action.core.AppOpening
 import ai.saarthi.action.core.AppOpeningText
 import ai.saarthi.action.core.ChatPrivacy
@@ -52,6 +53,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Consent for "Do it for me" (off until the user agrees; revoking stops any run and clears state). */
@@ -249,11 +252,14 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         )
         core = c
         ov.showRun("")
+        // Read on the phone while it leaves Saarthi; only the one app the request names is sent.
+        val named = CompletableFuture.supplyAsync { AppNames.find(goal, apps.installed()) }
+        val namedApp = { runCatching { named.get(APP_NAMES_MS, TimeUnit.MILLISECONDS) }.getOrNull() }
         val zone = ZoneId.systemDefault()
         val offsetMinutes = zone.rules.getOffset(java.time.Instant.now()).totalSeconds / 60
         // The link sends in order on one thread, so the session opens while the phone leaves Saarthi.
         l.open(uiLocale = "${if (language == "ta_mixed") "ta" else language}-IN")
-        return c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes)
+        return c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes, namedApp)
     }
 
     /** Asks the user for every step. It is given no way to send input except going Home at the start. */
@@ -546,6 +552,9 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         const val TAG = "SaarthiAction"
         const val TEACH_BACK_WINDOW_MS = 120_000L
         const val OFFER_MS = 25_000L
+
+        /** Without the names the server works the request out as before. */
+        const val APP_NAMES_MS = 400L
 
         /** Spoken instead of an answer: the user does not want to go on. */
         val ENDS = setOf(ControlGrammar.Command.STOP, ControlGrammar.Command.NO)

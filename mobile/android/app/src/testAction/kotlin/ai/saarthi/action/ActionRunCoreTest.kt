@@ -1,6 +1,7 @@
 package ai.saarthi.action
 
 import ai.saarthi.action.core.ActStep
+import ai.saarthi.action.core.FoundApp
 import ai.saarthi.action.core.LocalActionSafety
 import ai.saarthi.action.core.StepAction
 import ai.saarthi.action.core.ActionRunCore
@@ -621,6 +622,15 @@ class ActionRunCoreTest {
         sched.advance(2)
         sched.advance(5_000)
         assertEquals(1, ui.events.count { it == "waiting" })
+    }
+
+    @Test
+    fun onlyTheAppTheRequestNamesIsSent() {
+        core.start("Open Gmail", "en", false, null, null) { FoundApp("com.google.android.gm", "Gmail") }
+        val app = sent.last().getJSONObject("app")
+        assertEquals("com.google.android.gm", app.getString("package"))
+        assertEquals("Gmail", app.getString("name"))
+        assertEquals(2, app.length())
     }
 
     @Test

@@ -85,10 +85,24 @@ _OPEN_ONLY = re.compile(
     r"(?P<app>[a-z ]+?)(?: app)?(?: please)?", re.IGNORECASE)
 
 
+_OPEN_ONLY_ANY = re.compile(_OPEN_ONLY.pattern.replace("[a-z ]+?", ".+?"), re.IGNORECASE)
+
+
 def only_opens(goal: str) -> str | None:
     """Package when opening one everyday app is all the goal asks for, or None."""
     found = _OPEN_ONLY.fullmatch(" ".join(goal.split()).strip(" .?!"))
     return _EVERYDAY_APPS.get(found.group("app").lower()) if found else None
+
+
+def opens_only_app(goal: str, name: str) -> bool:
+    """"Open Gmail": opening the app called [name] is all the goal asks for."""
+    found = _OPEN_ONLY_ANY.fullmatch(" ".join(goal.split()).strip(" .?!"))
+    return found is not None and found.group("app").casefold() == name.casefold()
+
+
+def about_the_app(goal: str) -> bool:
+    """"Uninstall Rapido", "notifications for Gmail": the app is not where the task is done."""
+    return _ABOUT_THE_APP.search(goal) is not None
 
 
 def named_app_for(goal: str) -> str | None:

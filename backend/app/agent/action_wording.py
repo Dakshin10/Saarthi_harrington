@@ -223,7 +223,7 @@ def step_sentence(step: dict[str, Any], language: str) -> str | None:
     action = step.get("action")
     if action == "open_app":
         package = str(step.get("package") or "")
-        name = _APP_NAMES.get(package)
+        name = _APP_NAMES.get(package) or str(step.get("label") or "")[:40]
         if package == "com.android.settings":
             name = _SETTINGS.get(language, _SETTINGS["en"])
         return _say("open", language, x=name) if name else None

@@ -21,7 +21,7 @@ import time
 import uuid
 from typing import Any
 
-from app.agent.action_apps import named_app_for, only_opens
+from app.agent.action_apps import about_the_app, named_app_for, only_opens, opens_only_app
 from app.agent.action_brightness import (
     brightness_next,
     match_brightness,
@@ -90,7 +90,12 @@ from app.core.logging import get_logger
 from app.llm import budget
 from app.nav.fingerprint import compute_fuzzy_fingerprint
 from app.safety.emergency import is_emergency
-from app.safety.policy import FINAL_BUTTON, is_refused_intent
+from app.safety.policy import (
+    FINAL_BUTTON,
+    REMOTE_ACCESS_PACKAGES,
+    compute_risk_tier,
+    is_refused_intent,
+)
 
 log = get_logger(__name__)
 
@@ -719,7 +724,13 @@ def _start_run(state: SessionState, event: dict[str, Any]) -> ActionRun:
     goal = str(event.get("goal") or state.transcript or "").strip()
     language = str(event.get("language") or state.prefs.language or "en")
     guided = event.get("mode") == "guide"
+    app = event.get("app") or {}
+    if app and (compute_risk_tier(None, None, app["package"], "none") == "high"
+                or app["package"] in REMOTE_ACCESS_PACKAGES or about_the_app(goal)):
+        app = {}  # never opened, or not where the task is done
     return ActionRun(
+        app_package=app.get("package"),
+        app_name=app.get("name"),
         mode="guide" if guided else "action",
         # WhatsApp's "Send to..." list comes with the message filled in: that is doing it for her.
         messaging_off=guided,
@@ -935,13 +946,30 @@ def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str,
     return None
 
 
+def _only_opens(run: ActionRun) -> str | None:
+    """The app to open when that is the whole request."""
+    if run.app_package and run.app_name and opens_only_app(run.goal, run.app_name):
+        return run.app_package
+    return only_opens(run.goal)
+
+
+def _named_app(run: ActionRun) -> str | None:
+    """The app the request names: from the names the server knows, or the phone's own apps."""
+    return named_app_for(run.goal) or run.app_package
+
+
+def _open_app(run: ActionRun, package: str) -> WireStep:
+    name = run.app_name if package == run.app_package else app_name(package)
+    return WireStep(action="open_app", package=package, label=name)
+
+
 def _open_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str, Any] | None:
     """"Open my photos": finished as soon as an app is on the screen."""
-    package = only_opens(run.goal)
+    package = _only_opens(run)
     if package is None:
         return None
     if first:
-        return _command(run, snap, "intent", [WireStep(action="open_app", package=package)])
+        return _command(run, snap, "intent", [_open_app(run, package)])
     if [s["action"] for s in run.executed] != ["open_app"] or "launcher" in snap.package:
         return None
     return _done(run, "done", "app_opened", run.language)
@@ -1009,9 +1037,9 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             return calling
         if plan is None and (opened := _open_rung(run, snap, first=True)) is not None:
             return opened
-        app = named_app_for(run.goal) if plan is None else None
+        app = _named_app(run) if plan is None else None
         if app is not None and app != snap.package:
-            return _command(run, snap, "intent", [WireStep(action="open_app", package=app)])
+            return _command(run, snap, "intent", [_open_app(run, app)])
         if plan is not None:
             run.recipe_plan = plan
             open_step = recipe_open_step(run)
@@ -1130,13 +1158,13 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         if snap is None:
             return _done(run, "failed", "no_screen", run.language)
         run.signatures.append(_signature(snap))
-        if not rung_knows(run.goal, local_day(event), run.language):
-            app = named_app_for(run.goal) if run.mode == "guide" else None
+        if not rung_knows(run.goal, local_day(event), run.language) and _only_opens(run) is None:
+            app = _named_app(run)
             if app is not None and app != snap.package:
-                # The user opens the app meanwhile, so she does not wait for the model.
+                # The app opens meanwhile, so nobody waits for the model.
                 run.understanding = True
                 understand_meanwhile(run.run_id, understand(run.goal, run.language))
-                return _command(run, snap, "intent", [WireStep(action="open_app", package=app)])
+                return _command(run, snap, "intent", [_open_app(run, app)])
             run = _restated(run, await understand(run.goal, run.language))
             if is_refused_intent(run.goal):
                 return _refuse(run)
@@ -1179,6 +1207,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     if event.get("run_id") != run.run_id or event.get("command_id") != run.pending_command_id:
         log.info("action_result_ignored", reason="stale_command_id")
         return {}
+    # The rungs without a model could not be tried before the request was understood.
+    just_understood = run.understanding
     if run.understanding:
         run.understanding = False
         if event.get("outcome") == "REFUSED":
@@ -1188,6 +1218,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         run = _restated(run, goal)
         if is_refused_intent(run.goal):
             return _refuse(run)
+    first = (just_understood and run.mode == "action" and _only_opens(run) is None
+             and rung_knows(run.goal, local_day(event), lang))
     outcome = event.get("outcome")
     executed = int(event.get("executed") or 0)
     if outcome == "UNKNOWN":
@@ -1265,4 +1297,4 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     last = run.signatures[-limit:]
     if len(last) == limit and len(set(last)) == 1 and not _bounds_itself(run):
         return _done(run, "failed", "loop_detected", lang, speech=msg("loop", lang))
-    return await _next_decision(run, snap, event, first=False)
+    return await _next_decision(run, snap, event, first=first)

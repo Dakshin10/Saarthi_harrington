@@ -27,6 +27,14 @@ class AndroidAppList(private val service: AccessibilityService, private val laun
         FoundApp(pkg, name?.ifEmpty { null } ?: pkg)
     }
 
+    /** Every app with an icon. Reading the names takes a moment: not on the main thread. */
+    fun installed(): List<FoundApp> {
+        val icons = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return runCatching { packages.queryIntentActivities(icons, 0) }.getOrDefault(emptyList())
+            .distinctBy { it.activityInfo.packageName }
+            .map { FoundApp(it.activityInfo.packageName, it.loadLabel(packages).toString().trim()) }
+    }
+
     override fun isHome(packageName: String): Boolean = packageName in homes
 
     /** The first list on the screen that says which way it goes. Unknown counts as up and down. */

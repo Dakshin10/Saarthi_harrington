@@ -179,6 +179,15 @@ class TeachBackMsg(BaseModel):
 # --- Wire: phone -> server -------------------------------------------------------------------
 
 
+class NamedApp(BaseModel):
+    """The one installed app whose name the phone found in the request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    package: str = Field(max_length=200, pattern=r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
+    name: str = Field(min_length=1, max_length=60)
+
+
 class ActionStartMsg(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -190,6 +199,7 @@ class ActionStartMsg(BaseModel):
     vision_consent: bool = False
     # The phone's local date and UTC offset, so "tomorrow" means the user's tomorrow.
     local_date: str | None = None
+    app: NamedApp | None = None
     utc_offset_minutes: int | None = None
     screen: ScreenSnapshot | None = None
 
@@ -268,7 +278,10 @@ class ActionRun(BaseModel):
     setting_off: bool = False
     sum_off: bool = False
     notes_off: bool = False
-    # Guide mode: the request is still being worked out while the user opens the app.
+    # The installed app that the request names, as the phone found it.
+    app_package: str | None = None
+    app_name: str | None = None
+    # The request is still being worked out while the app opens.
     understanding: bool = False
     # Switches the model pressed, by name, so that none is pressed twice.
     pending_switch: str | None = None
