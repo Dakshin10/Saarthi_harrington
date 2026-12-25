@@ -300,11 +300,59 @@ class ActionRunCoreTest {
     @Test
     fun aSlowAnswerIsStaleWhenTheScreenChangedMeanwhile() {
         val snap = startRun()
-        screenNow = chat.copy(elements = chat.elements.dropLast(1))
+        screenNow = chat.copy(elements = chat.elements.filter { it.id != "e2" })
         sched.advance(6_000)
         core.onServerMessage(command(snap, tap("e2")))
         assertTrue(exec.calls.isEmpty())
         assertEquals("stale_snapshot", result().getString("reason_code"))
+    }
+
+    private fun food(hint: String, banner: String, field: Int = 1, pkg: String = "in.food") = view(
+        "snap_food", pkg,
+        el("e0", banner, role = "text", row = 0),
+        el("e1", "Search for products", role = "other", row = field),
+        el("e2", hint, role = "text", row = field),
+        el("e3", "Send", role = "button", row = 3),
+    )
+
+    private fun slowTap(id: String, after: SnapshotView) {
+        screenNow = food("Try 'Pizza'", "70% off")
+        val snap = startRun()
+        screenNow = after
+        sched.advance(6_000)
+        core.onServerMessage(command(snap, tap(id)))
+        sched.drain()
+    }
+
+    @Test
+    fun aMovingBannerDoesNotMakeASlowAnswerStale() {
+        slowTap("e1", food("Try 'Pizza'", "Free delivery"))
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun aSearchBoxIsFoundByAnyHint() {
+        slowTap("e2", food("Try 'Biryani'", "Free delivery"))
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun aTargetThatMovedOrAnotherAppIsStillStale() {
+        slowTap("e1", food("Try 'Pizza'", "70% off", field = 2))
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+    }
+
+    @Test
+    fun anotherAppIsStillStale() {
+        slowTap("e1", food("Try 'Pizza'", "70% off", pkg = "in.other"))
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+    }
+
+    @Test
+    fun aStepThatNeedsAYesStillWantsTheWholePageUnchanged() {
+        slowTap("e3", food("Try 'Pizza'", "Free delivery"))
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
     }
 
     @Test

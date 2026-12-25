@@ -319,7 +319,7 @@ class ActionRunCore(
             return
         }
         // A guided step touches nothing, and its control is looked up again before it is shown.
-        if (!guided && SnapshotFreshness.isStale(planned, scheduler.nowMs()) && !stillShowing(planned)) {
+        if (!guided && SnapshotFreshness.isStale(planned, scheduler.nowMs()) && !stillShowing(cmd, planned)) {
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
             return
         }
@@ -354,10 +354,19 @@ class ActionRunCore(
         }
     }
 
-    /** After a slow answer: is the screen still exactly the one the step was planned on? */
-    private fun stillShowing(planned: SnapshotView): Boolean {
+    /**
+     * After a slow answer: does the step still fit the screen? One that needs a "yes" must find the
+     * whole page as it was; any other one only its own control. Each later step is looked up again.
+     */
+    private fun stillShowing(cmd: ActCommand, planned: SnapshotView): Boolean {
         val fresh = screen.capture() ?: return false
-        return SnapshotFreshness.sameScreen(planned, fresh, scheduler.nowMs())
+        val needsYes = cmd.requiresConfirm ||
+            cmd.steps.any { LocalActionSafety.check(it, planned) is LocalActionSafety.Verdict.Confirm }
+        return if (needsYes) {
+            SnapshotFreshness.sameScreen(planned, fresh, scheduler.nowMs())
+        } else {
+            SnapshotFreshness.sameTarget(planned, fresh, cmd.steps.first().elementId, scheduler.nowMs())
+        }
     }
 
     private fun askConfirm(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView, reason: String?) {
@@ -433,7 +442,7 @@ class ActionRunCore(
         // Re-identify the planned element on the screen as it is now.
         val freshStep = if (step.elementId != null) {
             val plannedEl = planned.element(step.elementId)
-            val found = plannedEl?.let { SnapshotFreshness.reidentify(it, fresh) }
+            val found = plannedEl?.let { SnapshotFreshness.reidentify(it, fresh, planned.takeIf { cmd.commandId !in confirmed }) }
             if (found == null) {
                 val reason = if (i == 0) "target_not_found" else "chunk_revalidation_failed"
                 finish(cmd, if (i == 0) Outcome.INVALID else Outcome.DONE, i, reason)

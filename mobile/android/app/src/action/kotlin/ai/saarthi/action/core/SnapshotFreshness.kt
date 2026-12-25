@@ -28,14 +28,40 @@ object SnapshotFreshness {
             !fresh.sensitive && planned.packageName == fresh.packageName &&
             shown(planned) == shown(fresh)
 
+    /**
+     * The same question for a step that needs no "yes": only its own control must be as it was. A
+     * busy page changes its banners and hints all the time, and that does not move the control.
+     */
+    fun sameTarget(planned: SnapshotView, fresh: SnapshotView, elementId: String?, nowMs: Long): Boolean {
+        if (nowMs - planned.capturedAtMs !in 0..MAX_PLAN_AGE_MS) return false
+        if (fresh.sensitive || planned.packageName != fresh.packageName) return false
+        val target = planned.element(elementId) ?: return elementId == null
+        val found = reidentify(target, fresh, planned) ?: return false
+        return found.role == target.role && samePlace(found.boundsNorm, target.boundsNorm)
+    }
+
+    /** A text field, or a box whose parts say that it searches. Its hint ("Try 'Pizza'") may change. */
+    fun isSearchBox(el: ViewElement, view: SnapshotView): Boolean =
+        el.isEditable || view.elements.any {
+            it.visible && samePlace(it.boundsNorm, el.boundsNorm) && SEARCH.containsMatchIn(it.label)
+        }
+
     private fun shown(view: SnapshotView) =
         view.elements.filter { it.visible }.map { listOf(it.role, it.label, it.checked, it.boundsNorm) }
 
     /**
      * The planned element on a fresh capture: the same id with the same label and role, or else
-     * the only element with that label and role. Null when it is gone or ambiguous.
+     * the only element with that label and role. Null when it is gone or ambiguous. With [plannedOn],
+     * the page it was planned on, a search box in the same place is found by any hint.
      */
-    fun reidentify(planned: ViewElement, fresh: SnapshotView): ViewElement? {
+    fun reidentify(planned: ViewElement, fresh: SnapshotView, plannedOn: SnapshotView? = null): ViewElement? =
+        byLabel(planned, fresh) ?: plannedOn?.takeIf { isSearchBox(planned, it) }?.let {
+            fresh.elements.firstOrNull { e ->
+                e.visible && e.role == planned.role && samePlace(e.boundsNorm, planned.boundsNorm) && isSearchBox(e, fresh)
+            }
+        }
+
+    private fun byLabel(planned: ViewElement, fresh: SnapshotView): ViewElement? {
         val sameId = fresh.element(planned.id)
         if (sameId != null && sameId.visible && same(planned, sameId)) return sameId
         // The keyboard moves the empty page of a note: the only empty field is still that one.
@@ -60,5 +86,6 @@ object SnapshotFreshness {
     fun samePlace(a: List<Float>, b: List<Float>): Boolean =
         a.size == b.size && a.zip(b).all { (x, y) -> abs(x - y) < SAME_PLACE }
 
+    private val SEARCH = Regex("""\bsearch\b|खोज|தேட""", RegexOption.IGNORE_CASE)
     private const val SAME_PLACE = 0.002f
 }

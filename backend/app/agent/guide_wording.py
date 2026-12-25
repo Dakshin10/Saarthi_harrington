@@ -5,6 +5,7 @@ the step and from what is on the screen, never from the model's own words.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.agent.action_settings import switch_name
@@ -200,6 +201,15 @@ def short_title(title: str) -> str:
     return first[:_MAX_LABEL + 1].rsplit(" ", 1)[0].rstrip(" ,:-")
 
 
+_HINT = re.compile(r"try\s*['\"‘“]|search (?:for|in|here|by|restaurants?|products?|dishes)\b")
+# NEEDS NATIVE REVIEW: every one except English.
+_SEARCH_BOX = {
+    "en": "the search box", "ta": "தேடல் பெட்டி", "ta_mixed": "search box",
+    "hi": "खोज बॉक्स", "kn": "ಹುಡುಕಾಟ ಬಾಕ್ಸ್", "te": "సెర్చ్ బాక్స్",
+    "ml": "സെർച്ച് ബോക്സ്",
+}
+
+
 def shown_name(step: dict[str, Any], snap: ScreenSnapshot | None) -> str:
     """What the user can read on the control: a switch by its row, a button by its own text."""
     named = str(step.get("label") or "").strip()
@@ -215,6 +225,14 @@ def shown_name(step: dict[str, Any], snap: ScreenSnapshot | None) -> str:
     inside.sort(key=lambda e: e.id != element_id)
     texts = [_text(e) for e in inside]
     return short_title(named if named in texts or not texts else texts[0])
+
+
+def _is_search_hint(name: str, step: dict[str, Any], snap: ScreenSnapshot | None) -> bool:
+    """"Try 'Pizza'" or "Search for dishes": a hint that changes, not the name of a button."""
+    if _HINT.match(name.lower()):
+        return True
+    el = next((e for e in snap.elements if e.id == step.get("element_id")), None) if snap else None
+    return el is not None and el.role.value == "edit_text" and "search" in name.lower()
 
 
 def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: str) -> str:
@@ -238,6 +256,8 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
         return say("back", language)
     if not name:
         return say("tap_marked", language)
+    if action == "tap" and _is_search_hint(name, step, snap):
+        return say("tap", language, x=_SEARCH_BOX.get(language, _SEARCH_BOX["en"]))
     return say("hold" if action == "long_press" else "tap", language, x=name)
 
 
