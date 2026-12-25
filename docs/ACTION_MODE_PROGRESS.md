@@ -46,7 +46,7 @@ Plan: `docs/ACTION_MODE_PLAN.md`. Branch: `feat/action-mode`, cut from `feat/spe
   - `aidl = true`.
   - The release/demo verify hooks now match the flavored `pre<Flavor>ReleaseBuild` / `pre<Flavor>DemoBuild` tasks.
 - `pubspec.yaml`: `flutter: default-flavor: guide`. Flavorless `flutter build apk --debug` builds `app-guide-debug.apk` (seen).
-- `src/main/.../mode/ModeHooks.kt`: the only seam from main to action code. It is a neutral interface (`onServiceConnected`, `onServiceDestroyed`, `createInputMethod`, `handleBridgeCall`). `src/guide` binds `NoModeHooks`; `src/action` binds `ActionModeHooks`. The accessibility service and the `ai.saarthi/host` MethodChannel call the hook and nothing else. The bridge is a MethodChannel, not pigeon as the plan said.
+- `src/main/.../mode/ModeHooks.kt`: the only seam from main to action code. It is a neutral interface (`onServiceConnected`, `onServiceDestroyed`, `handleBridgeCall`). `src/guide` binds `NoModeHooks`; `src/action` binds `ActionModeHooks`. The accessibility service and the `ai.saarthi/host` MethodChannel call the hook and nothing else. The bridge is a MethodChannel, not pigeon as the plan said.
 - `OwnPackage.isOwn()` replaces 10 hard-coded `"ai.saarthi"` checks. Without it, the action build (`ai.saarthi.action`) would read its own overlay as the user's screen.
 - The service keeps `flagInputMethodEditor` from the XML when it rewrites `serviceInfo.flags` (API 33). This is a no-op for guide, whose XML has no such flag.
 - Action-only accessibility config `src/action/res/xml/saarthi_accessibility.xml` adds `canPerformGestures` and `flagInputMethodEditor`. The service label and description are overridden in 6 languages with an action disclosure.
