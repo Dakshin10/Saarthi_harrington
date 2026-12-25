@@ -514,6 +514,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 outRects = rects,
                 offscreenNodes = mutableListOf(),
                 offscreenRects = mutableListOf(),
+                hideCovered = true,
             )
         }
         val nodes = markFocusedField(rawNodes, pkg, screenW, screenH)
@@ -3785,6 +3786,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         outRects: MutableList<RectF>,
         offscreenNodes: MutableList<ScreenNormalizer.RawNode>,
         offscreenRects: MutableList<RectF>,
+        hideCovered: Boolean = false,
     ) {
         if (outNodes.size >= MAX_SCAN_NODES) return
         val visible = node.isVisibleToUser
@@ -3844,9 +3846,11 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 offscreenRects.add(RectF(drawRect))
             }
         }
+        val layers = mutableListOf<ai.saarthi.screen.CoveredPages.Layer>()
         for (i in 0 until node.childCount) {
             if (outNodes.size >= MAX_SCAN_NODES) break
             val child = node.getChild(i) ?: continue
+            val firstItem = outNodes.size
             collectNodes(
                 node = child,
                 screenW = screenW,
@@ -3859,8 +3863,20 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 outRects = outRects,
                 offscreenNodes = offscreenNodes,
                 offscreenRects = offscreenRects,
+                hideCovered = hideCovered,
             )
+            if (hideCovered && outNodes.size > firstItem) {
+                child.getBoundsInScreen(rect)
+                layers += ai.saarthi.screen.CoveredPages.Layer(
+                    drawn = child.drawingOrder,
+                    left = (rect.left / screenW).toDouble(), top = (rect.top / screenH).toDouble(),
+                    right = (rect.right / screenW).toDouble(), bottom = (rect.bottom / screenH).toDouble(),
+                    items = firstItem until outNodes.size,
+                )
+            }
         }
+        // Kept in the list, because the ids of the boxes count on their places.
+        for (i in ai.saarthi.screen.CoveredPages.hidden(layers, outNodes)) outNodes[i] = outNodes[i].copy(visible = false)
     }
 
     /** Secure window -> immediate local sensitive halt without retry (shared by every screenshot path). */
