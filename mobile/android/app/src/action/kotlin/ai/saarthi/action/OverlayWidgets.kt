@@ -1,6 +1,5 @@
 package ai.saarthi.action
 
-import ai.saarthi.action.core.RunSteps
 import ai.saarthi.overlay.GlassSurfaces
 import ai.saarthi.overlay.SaarthiFonts
 import ai.saarthi.overlay.SaarthiTokens
@@ -11,14 +10,12 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.TextView
-import kotlin.math.min
 
 /** Text and buttons of the Action Mode windows, in Saarthi's colours and fonts. */
 internal class OverlayKit(val context: Context) {
@@ -126,94 +123,5 @@ internal class StopButtonView(context: Context, stopColor: Int) : View(context) 
         const val INSET_DP = 6
         private const val ARC_DEGREES = 110f
         private const val SPIN_MS = 1_400L
-    }
-}
-
-/** The mark in front of a checklist row, with the thin line that joins it to its neighbours. */
-@SuppressLint("ViewConstructor")
-internal class StepMarkView(
-    context: Context,
-    private val mark: RunSteps.Mark,
-    private val first: Boolean,
-    private val last: Boolean,
-) : View(context) {
-    private val density = resources.displayMetrics.density
-    private val palette = SaarthiTokens.LIGHT
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val c = width / 2f
-        val cy = height / 2f
-        val r = min(width, height) / 2f - density
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.6f * density
-        paint.color = LINE
-        if (!first) canvas.drawLine(c, 0f, c, cy - r - 2 * density, paint)
-        if (!last) canvas.drawLine(c, cy + r + 2 * density, c, height.toFloat(), paint)
-        when (mark) {
-            RunSteps.Mark.DONE -> drawDone(canvas, c, cy, r)
-            RunSteps.Mark.CURRENT -> drawRing(canvas, c, cy, r, palette.primary, 2.8f)
-            RunSteps.Mark.PENDING -> drawRing(canvas, c, cy, r, PENDING, 2f)
-        }
-    }
-
-    private fun drawRing(canvas: Canvas, x: Float, y: Float, r: Float, color: Int, widthDp: Float) {
-        paint.strokeWidth = widthDp * density
-        paint.color = color
-        canvas.drawCircle(x, y, r - widthDp * density / 2, paint)
-    }
-
-    private fun drawDone(canvas: Canvas, x: Float, y: Float, r: Float) {
-        paint.style = Paint.Style.FILL
-        paint.color = palette.success
-        canvas.drawCircle(x, y, r, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2.4f * density
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeJoin = Paint.Join.ROUND
-        paint.color = Color.WHITE
-        val tick = Path().apply {
-            moveTo(x - r * 0.42f, y + r * 0.02f)
-            lineTo(x - r * 0.1f, y + r * 0.34f)
-            lineTo(x + r * 0.44f, y - r * 0.3f)
-        }
-        canvas.drawPath(tick, paint)
-    }
-
-    companion object {
-        const val SIZE_DP = 26
-        private const val LINE = 0xFFDDC6BB.toInt()
-        private const val PENDING = 0xFFC9B3A8.toInt()
-    }
-}
-
-/** Five rounded bars, still: "Saarthi is at work". It never claims that the microphone is open. */
-@SuppressLint("ViewConstructor")
-internal class WaveMarkView(context: Context, barColor: Int) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeCap = Paint.Cap.ROUND
-        color = barColor
-    }
-
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val gap = width / BARS.size.toFloat()
-        paint.strokeWidth = gap * 0.42f
-        BARS.forEachIndexed { i, share ->
-            val x = gap * (i + 0.5f)
-            val half = height * share / 2
-            canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
-        }
-    }
-
-    private companion object {
-        val BARS = floatArrayOf(0.2f, 0.5f, 0.85f, 0.5f, 0.2f)
     }
 }

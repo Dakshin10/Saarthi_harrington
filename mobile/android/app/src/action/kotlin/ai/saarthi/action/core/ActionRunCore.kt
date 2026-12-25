@@ -47,6 +47,9 @@ interface ActionUi {
     /** The server is taking a while: the user must not be left in silence. */
     fun waiting()
 
+    /** The same wait goes on: the line may be spoken now. Once per wait. */
+    fun stillWaiting() = Unit
+
     fun stopped(speech: String)
 
     fun failed(reasonCode: String)
@@ -151,6 +154,7 @@ class ActionRunCore(
 
     /** When the last message left for the server, to log how long it took to answer. */
     private var sentAtMs = 0L
+    private var waits = 0
     /** Command ids the user said yes to (a confirmed step runs alone, once). */
     private val confirmed = mutableSetOf<String>()
     private val timers = mutableListOf<() -> Unit>()
@@ -623,9 +627,10 @@ class ActionRunCore(
     private fun armServerTimeout() {
         sentAtMs = scheduler.nowMs()
         val myEpoch = epoch
-        timers += scheduler.post(WAITING_MS) {
-            if (myEpoch == epoch && state == State.AWAITING_SERVER) ui.waiting()
-        }
+        val myWait = ++waits // a timer of an earlier wait must not speak in this one
+        fun waitsStill() = myWait == waits && myEpoch == epoch && state == State.AWAITING_SERVER
+        timers += scheduler.post(WAITING_MS) { if (waitsStill()) ui.waiting() }
+        timers += scheduler.post(SPOKEN_WAITING_MS) { if (waitsStill()) ui.stillWaiting() }
         timers += scheduler.post(SERVER_TIMEOUT_MS) {
             if (myEpoch == epoch && state == State.AWAITING_SERVER) {
                 fail("server_timeout")
@@ -662,6 +667,7 @@ class ActionRunCore(
         const val SETTLE_MS = 700L
         const val SERVER_TIMEOUT_MS = 30_000L
         const val WAITING_MS = 3_500L
+        const val SPOKEN_WAITING_MS = 6_000L
         /** Intents that only fill something in: the user is asked before it is sent or saved. */
         private val ASKS_LATER = setOf("SEND_TEXT", "OPEN_CALENDAR_EVENT")
         private const val SETTINGS_PACKAGE = "com.android.settings"

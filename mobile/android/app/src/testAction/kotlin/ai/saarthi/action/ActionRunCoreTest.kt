@@ -624,6 +624,21 @@ class ActionRunCoreTest {
     }
 
     @Test
+    fun oneMomentIsShownFirstAndSpokenLaterOncePerWait() {
+        val snap = startRun()
+        sched.advance(3_000)
+        core.onServerMessage(command(snap, tap("e0")))
+        sched.advance(ActionRunCore.WAITING_MS - 1_000) // the first wait's timers find another wait
+        assertEquals(0, ui.events.count { it == "waiting" })
+        assertEquals(ActionRunCore.State.AWAITING_SERVER, core.state)
+        sched.advance(3_000)
+        assertEquals(1, ui.events.count { it == "waiting" })
+        assertEquals(0, ui.events.count { it == "still_waiting" })
+        sched.advance(10_000)
+        assertEquals(1, ui.events.count { it == "still_waiting" })
+    }
+
+    @Test
     fun serverSilenceEndsTheRun() {
         startRun()
         sched.advance(ActionRunCore.SERVER_TIMEOUT_MS + 1)

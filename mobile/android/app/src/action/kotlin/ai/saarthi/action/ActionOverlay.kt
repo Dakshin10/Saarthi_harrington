@@ -33,10 +33,10 @@ interface MessageEditing {
 
 /**
  * What the user sees during a run, drawn as accessibility overlays (no extra permission):
- * - the dock at the bottom: a pill with the current step, then a panel with the checklist. Touches
- *   go through it; it moves to the top before a tap that would land under it;
+ * - the dock at the bottom: a small bar with the current step. Touches go through it; it moves to
+ *   the top before a step near the bottom;
  * - the round Stop button, in a window of its own, there for the whole run;
- * - a light veil over the other app, and a short ripple where Saarthi taps;
+ * - a short ripple where Saarthi taps, and a light veil behind a question;
  * - the confirm card (No / Yes). Dismissing it or failing to show it counts as "No".
  *
  * Text is in the user's app language, not the phone's system language.
@@ -53,6 +53,7 @@ class ActionOverlay(
     private val kit = OverlayKit(service)
     private val cards = ActionCards(kit, language)
     private val screen = ScreenEdges.of(service)
+    private val screenHeight get() = service.resources.displayMetrics.heightPixels
     private var steps = RunSteps()
     private var veil: View? = null
     private var dock: RunDockView? = null
@@ -80,18 +81,9 @@ class ActionOverlay(
     /** Shows [line] for a moment without adding a step ("One moment."). */
     fun showWaiting(line: String) = render(line)
 
-    /** The run will stop and ask before it sends or saves. */
-    fun willAsk() {
-        steps = steps.askingLater()
-    }
-
-    fun confirmed() {
-        steps = steps.confirmed(text(OverlayText.Key.WILL_ASK))
-    }
-
     private fun render(line: String?) {
-        // Windows lie in the order they are added: the veil first, below everything else.
-        if (guided) addRing() else showVeil(if (steps.worthListing) VEIL_RUN else 0f)
+        // Windows lie in the order they are added: the ring first, below everything else.
+        if (guided) addRing()
         val view = dock ?: RunDockView(kit, language).also(::addDock)
         if (stop == null) addStop()
         view.showRun(steps, line)
@@ -106,7 +98,7 @@ class ActionOverlay(
             y = screen.bottom
         }
         runCatching { wm.addView(view, lp) }
-        // The panel grows with every step: while it hangs from the top, Stop follows its lower end.
+        // The bar grows with a long line: while it hangs from the top, Stop follows its lower end.
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             view.post {
                 if (dockOnTop) placeStop()
@@ -151,8 +143,9 @@ class ActionOverlay(
         runCatching { wm.updateViewLayout(view, stopParams()) }
     }
 
-    /** True when (x, y) would land under the dock or on the Stop button. */
-    override fun covers(x: Float, y: Float): Boolean = under(dock, x, y) || under(stop, x, y) || under(help, x, y)
+    /** True when (x, y) would land under the dock or on the Stop button, or near the bottom beside them. */
+    override fun covers(x: Float, y: Float): Boolean =
+        (dock != null && !dockOnTop && y > screenHeight * LOW_SHARE) || under(dock, x, y) || under(stop, x, y) || under(help, x, y)
 
     private fun under(view: View?, x: Float, y: Float): Boolean {
         if (view == null || !view.isAttachedToWindow || view.visibility != View.VISIBLE) return false
@@ -394,7 +387,7 @@ class ActionOverlay(
         remove(view)
         if (dock != null) {
             dock?.visibility = View.VISIBLE
-            if (!guided) showVeil(if (steps.worthListing) VEIL_RUN else 0f)
+            if (!guided) showVeil(0f)
         } else {
             hideAll()
         }
@@ -467,7 +460,9 @@ class ActionOverlay(
         /** Long enough to read two short lines. */
         const val END_MS = 5_000L
         const val VEIL_COLOR = 0xFFEFE7E2.toInt()
-        const val VEIL_RUN = 0.35f
         const val VEIL_ASK = 0.6f
+
+        /** From here down a step counts as near the bottom. */
+        const val LOW_SHARE = 0.72f
     }
 }

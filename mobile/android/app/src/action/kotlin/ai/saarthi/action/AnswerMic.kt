@@ -13,6 +13,7 @@ internal class AnswerMic(
     private val language: String,
     private val main: Handler,
     private val mic: GuideMic,
+    private val speaking: () -> Boolean,
     private val onListening: (Boolean) -> Unit,
     private val onHeard: (String) -> Unit,
 ) {
@@ -45,7 +46,7 @@ internal class AnswerMic(
             val waited = waitedMs + POLL_MS
             when {
                 waited > SPEECH_LIMIT_MS -> Unit
-                waited < SPEECH_START_MS || host.isSpeaking() -> waitForSilence(myTurn, waited)
+                waited < SPEECH_START_MS || speaking() -> waitForSilence(myTurn, waited)
                 else -> listen()
             }
         }, POLL_MS)

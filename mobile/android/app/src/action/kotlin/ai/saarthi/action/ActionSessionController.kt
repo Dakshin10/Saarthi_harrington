@@ -20,6 +20,7 @@ import ai.saarthi.action.core.MessageEdit
 import ai.saarthi.action.core.Outcome
 import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.RunEnding
+import ai.saarthi.action.core.RunVoice
 import ai.saarthi.action.core.Scheduler
 import ai.saarthi.action.core.ScreenSource
 import ai.saarthi.action.core.StepAction
@@ -105,6 +106,7 @@ class HandlerScheduler(private val handler: Handler) : Scheduler {
 
 /** Saarthi's own windows, as far as a tap has to know them. */
 interface MovableOverlay {
+    /** Under one of Saarthi's windows, or so near the bottom that the bar there would be in the way. */
     fun covers(x: Float, y: Float): Boolean
 
     fun moveAside()
@@ -181,6 +183,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private var opening: AppOpening? = null
     private var openingTalk: AppOpeningTalk? = null
     private var answerMic: AnswerMic? = null
+    private val voice = RunVoice(HandlerScheduler(main), { host.isSpeaking() }) { host.speak(it, language) }
 
     /** Guide mode: the step is being asked again, so its sentence is said again. */
     private var sayAgain = false
@@ -304,6 +307,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         c?.abandon()
         answerMic?.quiet()
         answerMic = null
+        voice.clear()
         openingTalk?.quiet()
         openingTalk = null
         opening = null
@@ -367,7 +371,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             card.ask(prompt, answer)
             val line = prompt.speech.ifBlank { "${OverlayText.get(OverlayText.Key.CONFIRM_TITLE, language)} ${prompt.label}" }
             lastSpeech = line
-            host.speak(line, language)
+            voice.say(line)
         }
     }
 
@@ -377,21 +381,16 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             if (speech.isBlank() || (speech == lastSpeech && !sayAgain)) return // the same line twice is noise
             sayAgain = false
             lastSpeech = speech
-            host.speak(speech, language)
+            voice.say(speech)
         }
 
         override fun waiting() {
             val line = OverlayText.get(OverlayText.Key.WAIT, language)
             overlay?.showWaiting(line)
-            host.speak(line, language)
         }
 
-        override fun willAsk() {
-            overlay?.willAsk()
-        }
-
-        override fun confirmed() {
-            overlay?.confirmed()
+        override fun stillWaiting() {
+            voice.moment(OverlayText.get(OverlayText.Key.WAIT, language))
         }
 
         override fun ripple(x: Float, y: Float) {
@@ -402,7 +401,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             host.observeUser(null)
             val ending = RunEnding.of(done, guided, canHear(), language)
             val said = if (ending is RunEnding.Say && ending.line != done.captionText) ending.line else done.speechText
-            if (said.isNotBlank()) host.speak(said, language)
+            voice.say(said)
             when (ending) {
                 is RunEnding.Say -> overlay?.finish(ending.line, success = done.outcome == "done")
                 is RunEnding.Choose -> offerNext(done)
@@ -445,7 +444,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
                 ov.hideAll()
             }
             val mic = AnswerMic(
-                host, language, main, RecorderGuideMic(),
+                host, language, main, RecorderGuideMic(), { voice.busy },
                 onListening = { on -> ov.showListening(on, AppOpeningText.get(AppOpeningText.Line.LISTENING, language)) },
                 onHeard = { heard ->
                     close()
@@ -454,6 +453,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             )
             answerMic = mic
             val options = listOf(AppOpeningText.get(AppOpeningText.Line.TALK, language), OverlayText.get(OverlayText.Key.NO, language))
+            ov.hideAll() // the run is over: no Stop button that would do nothing
             ov.askDuringRun(question, options) { i -> if (i == 0) mic.toggle() else close() }
             mic.openAfterQuestion()
             main.postDelayed({ if (answerMic === mic && overlay === ov && !running) close() }, QUESTION_MS)
@@ -463,7 +463,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             answerMic?.quiet()
             host.observeUser(null)
             overlay?.finish(speech, success = false)
-            host.speak(speech, language)
+            voice.clear()
+            host.speak(speech, language) // the user pressed Stop: this line does not wait
             // Give the STOP message a moment to leave before the link closes.
             closeLinkLater(3_000)
         }
@@ -472,7 +473,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             host.observeUser(null)
             val lines = if (guided) GUIDE_FAILED else FAILED
             val line = lines[language] ?: lines.getValue("en")
-            host.speak(line, language)
+            voice.say(line)
             if (guided) overlay?.finish(line, success = false) else offerGuide(line)
             closeLinkLater(1_000)
             log("action_failed", mapOf("reason" to reasonCode))

@@ -116,6 +116,10 @@ class RecordingUi : ActionUi {
         events += "waiting"
     }
 
+    override fun stillWaiting() {
+        events += "still_waiting"
+    }
+
     override fun willAsk() {
         events += "willAsk"
     }
