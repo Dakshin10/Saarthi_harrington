@@ -51,6 +51,18 @@ _MORE = re.compile(
 MAX_QUERY = 100
 
 
+_IN_APP = re.compile(
+    _POLITE + r"(?:search(?: for)?|find(?: me)?|look (?:up|for)) (?:the |some )?(?!(?:for |some |the )*my\b)(?P<q>.+) "
+    r"(?:on|in|using) (?:the )?[\w' ]+?(?: app)?", re.IGNORECASE)
+
+
+def words_searched_in_app(goal: str) -> str | None:
+    """What to look for in "search for biryani on Zomato", whichever app it names."""
+    text = " ".join(goal.split()).strip(" .?!")
+    found = None if _MORE.search(text.lower()) else _IN_APP.fullmatch(text)
+    return found.group("q").strip() if found else None
+
+
 def match_dial(goal: str) -> dict[str, Any] | None:
     text = " ".join(goal.lower().split()).strip(" .?!")
     numbers = list(_NUMBER.finditer(text))

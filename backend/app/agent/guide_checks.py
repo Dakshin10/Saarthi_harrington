@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from app.agent.action_lookups import match_search
+from app.agent.action_lookups import match_search, words_searched_in_app
 from app.agent.action_messaging import SELF_LABEL, parse_message_goal
 from app.agent.action_schemas import ActionRun
 from app.agent.person_names import fits_name
@@ -44,11 +44,14 @@ def results_shown(run: ActionRun, snap: ScreenSnapshot) -> bool:
     typed them or tapped them, and the keyboard must be gone.
     """
     found = match_search(run.goal)
-    if found is None or found.get("play"):
+    if found is not None and found.get("play"):
         return False  # a video is still to be chosen
-    if snap.package != found["package"] or snap.keyboard_visible:
+    query = str(found["query"]) if found is not None else words_searched_in_app(run.goal)
+    if query is None or snap.keyboard_visible or "launcher" in snap.package:
         return False
-    words = _plain(str(found["query"]))
+    if found is not None and snap.package != found["package"]:
+        return False
+    words = _plain(query)
     last = next((s for s in reversed(run.executed) if s["action"] != "wait"), None)
     if last is None or not (last["action"] == "type_text" or _plain(last.get("label")) == words):
         return False
