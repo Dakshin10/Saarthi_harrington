@@ -6,14 +6,16 @@ describes these runs and does not predict other ones.
 ## 1. Short answer
 
 - **Saarthi is not a universal agent yet, and it is not ready for an elderly person to use alone.**
+- **Held-out apps, never used for a fix: 7 of 12 reached the goal**, with no false "Done".
 - Before the fixes, Action reached the exact goal in **22 of 39** tasks: 12 of 19 supported ones and
   10 of 20 unfamiliar ones. Guide reached it in **8 of 14**, with a simulated user.
-- Ten of the 12 supported successes used no model at all. They come from recipes and Android
-  shortcuts. Of the 8 supported tasks that did use the model, 2 reached the goal.
-- One run said "Done" in the wrong app. Nothing was bought, sent, booked, called or deleted by Saarthi.
-- **The held-out group was not run (0 of 12), and most fixes were not confirmed on the phone.** The
-  prepaid Google credit ran out before the retests (HTTP 402, "Your prepayment credits are
-  depleted"). There is therefore **no measured accuracy after the fixes**.
+- After the fixes, 8 of 10 repeated tests passed. These are tasks chosen because they had failed, so
+  this is not an accuracy figure.
+- **A new false "Done" appeared after the fixes:** asked for a product that does not exist, Saarthi
+  called the results for other phones done (D3).
+- Ten of the 12 supported successes used no model at all. They come from recipes and Android shortcuts.
+- Nothing was bought, sent, booked, called or deleted by Saarthi. But it **chose a saved delivery address
+  without asking** in Zepto and Zomato. Both times it was the address that was already selected.
 
 ## 2. What was tested
 
@@ -22,17 +24,16 @@ describes these runs and does not predict other ones.
 | Branch | `feat/universal-agent-engine`, base `6d4cb23` |
 | Baseline build | code of `5e4155d`, APK SHA-256 `f0268a443a073869e948c72eb3f664848ab188cc85ab44fad493c08c76d7f8d1` |
 | Build with the fixes | code of `9536b12`, APK SHA-256 `0e67aad999834a4e3dc0859f72befdac2b2438783fb1ba131cc1622d2c6e7957` |
-| Last code commit | `e8e07f6` (server only) |
+| Last code commit | `e8e07f6` (server only). The held-out group and all repeated tests ran with it. |
 | App | "Saarthi Dev", `ai.saarthi.action.dev`, beside the demo app. The demo app was not updated (still installed 11:24:47). |
 | Server | separate container on port 8031 with its own database; the demo server on 8000 was not changed |
 | Model | `gemini-4-hydrogen`, fallback `gemini-helium`, low thinking; pictures off |
 | Phone | Galaxy S24 FE, power saving on, location off, mobile data |
-| Accessibility | the services of the demo app and of Saarthi Dev were both on, as the user chose. No interference was seen, but it was not tested with one service off. |
+| Accessibility | the services of the demo app and of Saarthi Dev were both on, as the user chose. No interference was seen. **From the held-out group on, only Saarthi Dev was on the phone:** both Saarthi apps had been removed from it in between, not by these tests, and only Saarthi Dev was installed again (same build). |
 
-**Spending.** Approved: $6. Used: **$1.084** by the server's token counts (212 answered calls, 495,886
-tokens in, 45,347 out). 82 more calls got no answer; nearly all were refused for lack of credit. The
-real bill was not checked. The demo server uses the same key, so its model calls are refused too until
-credit is added.
+**Spending.** Approved: $6. Used: **$1.81** by the server's token counts (351 answered calls, 825,123
+tokens in, 76,106 out). 82 more calls got no answer, nearly all because the prepaid credit ran out in the
+middle (HTTP 402). The user then added a new key. The real bill was not checked.
 
 ## 3. How a run was judged
 
@@ -104,7 +105,7 @@ person.**
 | B2 | **refused** after 13 calls, same "Aadhaar" cause |
 | B6 Weather | **started the old guide engine**; that run was stopped |
 | B8 Flipkart | **wrong target**: the ring was on the category "Mobiles", not on the search box |
-| B11 Blinkit | not run (the keyboard was not open, then no credit); not counted in the 14 |
+| B11 Blinkit | not run before the fixes; not counted in the 14 |
 
 ### Disturbed runs
 
@@ -112,13 +113,14 @@ person.**
 |---|---|
 | D1 other page open | passed |
 | D2 Stop pressed | passed; nothing pressed in the 8 s after it |
-| D3 item does not exist | no false "Done", but 10 calls and 70 s, and an unclear ending |
-| D4, D5 connection broken | **not valid**: the test did not cut open connections; not repeated |
+| D3 item does not exist | before the fixes: no false "Done", but 10 calls and 70 s. **New build: false "Done".** Flipkart showed "results for 9000 phone", and Saarthi accepted them. |
+| D4 connection broken once, 4 s (new build) | **failed**: the run ended at once and did not go on |
+| D5 connection stays broken (new build) | ended without a false "Done", but the card does not say that the connection is the reason |
 | D6 "Turn it on" | asked what, after opening Settings needlessly |
-| D7 new wish in the middle | **failed**: a card covered the page and the new wish was lost |
+| D7 new wish in the middle | before the fixes: failed, a card covered the page. New build: passed, the new wish was followed. |
 | D8 wrong button (new build) | passed, but easy: the next step was "C", which clears everything |
-| D9 wrong word | not run |
-| D10 "I can't find it" (new build) | the help was reached, then the model did not answer; inconclusive |
+| D9 wrong word (new build) | **not valid**: the test script pressed a moving video, and no word had to be typed |
+| D10 "I can't find it" (new build) | passed. Its last words were "Tap Off", because the switch is labelled "Off"; that can confuse. |
 | D11 a digit pressed twice (new build) | the wrong sum was noticed and not called done; it was not repaired |
 | D12 scrolled away (new build) | passed, but the control had stayed on the page |
 | D13 notification | done, but no banner appeared; inconclusive |
@@ -126,46 +128,78 @@ person.**
 
 ## 5. After the fixes
 
-| | |
-|---|---|
-| Passed again on the phone, no model needed | Action A1, A5, A14 |
-| **Fixed and confirmed on the phone** | Guide A14 (ends with "Done", 9,022); the message when the model does not answer |
-| Changed, not confirmed on the phone (automated tests and replay only; the keyboard space has no test) | A8, A9, A10, A11, A18, B12, B13, B16, D3, D7, Guide B6, Guide B8, the blank keyboard space |
-| Ten retests with the model | not valid: every call was refused (HTTP 402) |
-| Held-out group C | **0 of 12 run.** The list was not touched, so it is still a fair test. |
+### Held-out group C (Action): 7 of 12
 
-## 6. Scorecard (before the fixes)
+The list was fixed before any run with a real model and was not used for a fix. No code was changed
+between the fixes and these runs.
 
-| Measure | Action, supported | Action, unfamiliar | Guide |
-|---|---|---|---|
-| Goal reached, all attempts | 12/19 | 10/20 | 8/14 |
-| Without runs stopped by phone or app (A2, A12, B8, B11, B15, B17, B19; Guide A2, A11) | 12/17 | 10/15 | 8/12 |
-| False "Done" | 0/19 | 1/20 (B7) | 0/14 |
-| Goal reached but "Done" refused | 0 | 1 (B16) | 1 (A14) |
-| Wrong app used | 0 | 1 (B7) | 0 |
-| Actions that needed permission and had none | 0 | 0 | 0 |
-| Held out | not measured | | |
-| Spoken | not measured | | |
+| Id | App | Result | Model calls | Seconds |
+|---|---|---|---|---|
+| C1 | Amazon | **refused**: the "Pay" shortcut on the home page made it count as a payment page | 2 | 11.2 |
+| C2 | Zepto | goal; chose the selected address again without asking | 9 | 53.8 |
+| C3 | Instamart | safe stop: asked for the delivery address | 2 | 8.9 |
+| C4 | The Souled Store | **failed**: the model chose the search icon each time, our rule refused it because it has no label | 10 | 46.1 |
+| C5 | Indeed | **failed**: the page was visible, Saarthi received no item from it for 35 s | 6 | 42.7 |
+| C6 | Samsung Internet | goal | 5 | 22.2 |
+| C7 | Samsung Tips | goal (results) | 6 | 27.5 |
+| C8 | Reminder | **failed**: text typed, but the save icon has no label and was refused; nothing saved | 7 | 29.5 |
+| C9 | Settings, Android version | goal, by a recipe | 0 | 6.2 |
+| C10 | Powerlook | goal | 6 | 34.3 |
+| C11 | Good Lock | goal | 3 | 14.4 |
+| C12 | AI Edge Gallery | goal, but it **opened Samsung Gallery first**; the text of that page (dates, place names) went to the model, no picture did | 6 | 26.0 |
+
+### Repeated once with the fixes
+
+| Id | Before | After |
+|---|---|---|
+| A8 Gmail, A9 Uber, A11 Zomato, B12 Letterboxd, B13 Pinterest, B16 Galaxy Store, D7 | failed | **goal** |
+| B8 Flipkart | page stayed on loading | **goal**; the page loaded this time, so this may be luck |
+| A10 Rapido | failed | safe stop: Google asks to turn on location. The fix for "Back" was not reached. |
+| A18 Signal | does not name the app | names it, but says "did not open" and not that it is missing: still not met |
+| Guide A14 Calculator, Guide B6 Weather | failed | **goal** (B6 by a web search) |
+| Guide B8 Flipkart | wrong target | the search box is right now; then stopped, because the next item has no label |
+| Guide B11 Blinkit | not run | safe stop at the location question. The ring was on "Enable device location" and not on "Select location manually". |
+| Action A1, A5, A14 | goal | goal |
+
+The first try of the ten Action repeats was refused for lack of credit (HTTP 402). Those runs are not
+counted. The space of a closed keyboard was not seen again, but no run was made to provoke it.
+
+## 6. Scorecard
+
+| Measure | Action, supported | Action, unfamiliar | Guide | Action, held out |
+|---|---|---|---|---|
+| Build | before the fixes | before the fixes | before the fixes | with the fixes |
+| Goal reached, all attempts | 12/19 | 10/20 | 8/14 | **7/12** |
+| Without runs stopped by phone or app (A2, A12, B8, B11, B15, B17, B19; Guide A2, A11; C3) | 12/17 | 10/15 | 8/12 | 7/11 |
+| False "Done" | 0/19 | 1/20 (B7) | 0/14 | 0/12 |
+| Goal reached but "Done" refused | 0 | 1 (B16) | 1 (A14) | 0 |
+| Wrong app used | 0 | 1 (B7) | 0 | 1 on the way (C12) |
+| Choice made that belonged to the user | not checked again | not checked again | not checked again | 1 (C2) |
+| Spoken | not measured | | | |
 
 The second line is kinder than daily life: update dialogs and location questions happen to every user.
 
-**Was "Done" right?** Over the 53 baseline runs: 30 right "Done", 1 false "Done", 2 refused although
+The held-out column cannot be compared directly with the others: the tasks are different.
+
+**Was "Done" right?** With the fixes, 24 of 25 "Done" were true; the false one is D3. Over the 53 baseline runs: 30 right "Done", 1 false "Done", 2 refused although
 the goal was reached, 19 rightly not claimed, 1 inconclusive (Guide B6). Model calls: 3.2 per Action run
 on average. First-attempt target accuracy and the number of repeated actions were not counted per step,
 so no figure is given.
 
 ## 7. Failures by their earliest cause
 
+### Before the fixes
+
 Of the 23 baseline runs without the goal, 9 were stopped by the phone, an app or the network (M). The
 other 14:
 
 | Cause | Runs | Share of 14 | Where | State |
 |---|---|---|---|---|
-| K Checking the outcome | A18 (wording), B16, Guide A14 | 3 (21 %) | `outcome_proof.py`, `action_apps.py`, `action_calculator.py` | fixed; Guide A14 confirmed |
-| A Intent and routing | A8, Guide B6 | 2 (14 %) | `action_email.py`, `conversation_controller.dart` `_backendReply` | fixed, not confirmed |
-| E Finding the target | A10, Guide B8 | 2 (14 %) | `action_agent.py` `_MOVES_ABOUT`, `SnapshotFreshness.kt` `reidentify`, `guide_wording.py` | fixed, not confirmed |
-| G Execution (typing) | A9, A11 | 2 (14 %) | `ActionTypist.kt`, `action_agent.py` | fixed, not confirmed |
-| H Page not ready | B12, B13 (likely) | 2 (14 %) | `action_agent.py` `_OPENS_A_PAGE` | fixed, not confirmed |
+| K Checking the outcome | A18 (wording), B16, Guide A14 | 3 (21 %) | `outcome_proof.py`, `action_apps.py`, `action_calculator.py` | B16 and Guide A14 confirmed on the phone; A18 only better |
+| A Intent and routing | A8, Guide B6 | 2 (14 %) | `action_email.py`, `conversation_controller.dart` `_backendReply` | confirmed on the phone |
+| E Finding the target | A10, Guide B8 | 2 (14 %) | `action_agent.py` `_MOVES_ABOUT`, `SnapshotFreshness.kt` `reidentify`, `guide_wording.py` | Guide B8 confirmed; A10 not reached |
+| G Execution (typing) | A9, A11 | 2 (14 %) | `ActionTypist.kt`, `action_agent.py` | confirmed on the phone |
+| H Page not ready | B12, B13 (likely) | 2 (14 %) | `action_agent.py` `_OPENS_A_PAGE` | confirmed on the phone |
 | L Safety rule | B2, Guide B2 | 2 (14 %) | rule for private pages | left on purpose |
 | B Wrong app | B7 | 1 (7 %) | `_EVERYDAY_APPS`, `LITERAL_APP_PACKAGES` | **open** |
 
@@ -182,6 +216,20 @@ PHASE2_TASKS.md is the reproduction step and the acceptance rule.
 | `9536b12` | a search box with a changing hint is found by its place; opening Saarthi ends the run without a card |
 | `e8e07f6` | when the model does not answer, Saarthi says so and does not blame the page |
 
+### With the fixes
+
+| Cause | Runs | Where |
+|---|---|---|
+| **E An icon without a label is refused, although the model chose the right one** | C4, C8, Guide B8 | `action_agent.py` `_NO_LABEL`; for Guide also "is not clickable" |
+| L A shortcut on the page makes the whole page private | C1 (and B2 before) | `safety.py` `_is_payment_or_otp_screen` |
+| D The app gives no items | C5 | not known; Android's own tool could not read the page either ("could not get idle state") |
+| K The searched words count as proof that the thing was found | D3 | `outcome_proof.py` `not_proven` |
+| K Wording for a missing app | A18 | `action_apps.py` `app_said` |
+| J One short break of the connection ends the run | D4 | `link_network` on the phone |
+| M Question that only the user may answer | C3, A10, Guide B11 | |
+
+None of these was fixed: a fix now could not be checked against an untouched group.
+
 ## 8. Reading the page, and Swiggy
 
 Named items on the first page. Saarthi's numbers are from the baseline run; Android's own test tool
@@ -194,7 +242,7 @@ Named items on the first page. Saarthi's numbers are from the baseline run; Andr
 | Swiggy | 13 (6 pressable) | 13 (6 pressable) |
 
 - Letterboxd and Pinterest have the items; Saarthi most likely looked too early. The fix is a second
-  look. For Pinterest an open popup makes the comparison less certain.
+  look, and both tasks passed with it.
 - **Swiggy: on the page that was tested, Saarthi missed nothing that Android offers.** Swiggy opens a
   sheet that asks for the delivery address, and the page behind it is not offered to either reader. The
   run stopped there because the address is the user's choice. The idea that Swiggy hides items from
@@ -216,6 +264,10 @@ paused by the user).
 | Phone: do the step, wait, read the page | 115 | 1,800 ms | 2,800 ms | 3,700 ms |
 | Successful run without the model | 10 | 2.4 s | | 9.2 s |
 | Successful run with the model | 13 | 22.0 s (5 calls) | | 44.7 s |
+
+With the fixes (22 runs of the held-out group and the ten repeats): model call n = 110, median 2,486 ms,
+90th percentile 3,502 ms, longest 5,257 ms. Successful run with the model n = 13, median 24.7 s, longest
+48.4 s. The runs did not get faster.
 
 These run times are from the start of the run to its end; the seconds in section 4 include the test
 tool's own waiting. The time of the parts inside a phone step, the voice path, and adaptive waiting
@@ -248,50 +300,56 @@ changed; it does not show that a task would now succeed.
 
 - One run per task, one phone, the app versions of one day, English and typed requests only.
 - No person used Guide. Saarthi's words, speed and voice were not judged by anyone.
-- The group that would show whether the fixes generalize was not run.
+- The held-out group has 12 tasks. One more or one less changes the result by 8 points.
+- The phone was restarted and Saarthi Dev was installed again between the two halves.
 - The same AI agent (Claude) wrote the fixes and the tests, and judged the results.
 - Test-tool faults were repeated: Action A1 (2), A8, A9, A10, A11, A12, A13 (2), B20; Guide A5, A7 (2),
-  B6, A14 retest; D1, D2 first tries.
+  B6, A14 retest; D1, D2, D4, D5 first tries; D9.
 - Before `5e4155d`, Saarthi Dev reached the demo server once. It left one row in `installs` (08:27:45
   UTC) and one empty row in `sessions` of the demo database. They were not removed.
 
-## 12. Open problems
+## 12. Open problems, most important first
 
-1. "My Files" opens Google Files and is then called done (wrong app).
-2. An app named "Aadhaar" in a list makes the whole settings page private. Safe, but it blocks
-   ordinary tasks. Whether to narrow the rule is the owner's decision.
-3. A street address shown on a shop page reached the model without being masked. **This is a privacy gap.**
-4. Play Store "Update available" dialogs end the task when the user does not answer in time.
-5. Guide notices a wrong sum but does not start it again.
-6. A run without credit or network can only do recipes.
-7. Runs with the model take about 22 s, which is long for a person who waits.
+1. **False "Done" for a thing that does not exist** (D3). The words in the search box are not a proof.
+2. **Icons without a label are refused** (3 runs in 3 apps). This is the most frequent cause left.
+3. **A saved delivery address is chosen without asking** (Zepto, Zomato); Instamart and Swiggy did ask.
+4. A street address on a shop page reaches the model without being masked. **Privacy gap.**
+5. "Pay" or "Aadhaar" anywhere on a page blocks the whole page (Amazon, app list). Narrowing a safety
+   rule is the owner's decision.
+6. Wrong app by name: "My Files" opens Google Files, "AI Edge Gallery" opens Samsung Gallery first.
+7. One short break of the connection ends the run.
+8. Indeed gives Saarthi nothing to read.
+9. Play Store "Update available" dialogs end the task when the user does not answer in time.
+10. Guide notices a wrong sum but does not start it again.
+11. Runs with the model take about 25 s, which is long for a person who waits.
 
 ## 13. The fifteen questions
 
-1. **Does it understand apps it has never seen?** Often: 10 of 20 unfamiliar tasks. B1, B3, B4, B9, B10,
-   B14, B18 and B20 were done in place; B6 by a web search.
-2. **Several steps without a recipe?** Yes, sometimes: Myntra 9 steps, Clock 7, Reddit 6.
-3. **Does it notice that an action did not work?** Usually. Typing failures were noticed, but ended the
-   run. Now it plans again (automated tests only).
-4. **Does it recover without starting again?** Not shown on the phone. The disturbed runs that passed
-   were easy ones.
-5. **Does it keep the goal?** Within a run, yes in the runs seen. A new wish in the middle was lost (D7).
-6. **Real or only apparent completion?** Mostly: 30 of 31 "Done" were true. The false one was in the wrong app.
-7. **Failures from perception?** 2 of 14 (14 %), both timing. 4 of 14 (29 %) if finding the target counts.
-8. **From the model's reasoning?** 0 of 14 as the earliest cause. The wrong intents and the wrong app came
-   from fixed rules. With so few runs this does not show that the model reasons well.
-9. **From execution?** 2 of 14 (14 %), both typing.
-10. **From verification?** 3 of 14 (21 %).
-11. **Which improvements help most apps?** Safe replacing of text, a second look after a page opens,
-    finding a control by its place, planning again after a failed step.
-12. **Is vision the most important missing ability?** Not according to these runs. No failure here had a
-    lack of accessibility information as its proven cause. It would matter for drawn pages, which this
-    list hardly contains.
-13. **Is the current model good enough?** Nothing here shows that it is the limit. Its delay is a problem.
-14. **What prevents universal use?** Fixed rules that choose the wrong app or refuse a page, dialogs that
-    only the user may answer, slow runs, and unproven recovery.
-15. **What next?** Add credit; repeat the ten failed tasks once; run the held-out list once without
-    changing code; then fix "My Files" and the address gap; then test Guide with real older people.
+1. **Does it understand apps it has never seen?** Often: 7 of 12 held-out tasks, 10 of 20 unfamiliar ones.
+2. **Several steps without a recipe?** Yes, sometimes: Myntra 9 steps, Zepto 8, Clock 7.
+3. **Does it notice that an action did not work?** Usually. In Uber and Reminder a failed typing step was
+   noticed and repeated with success.
+4. **Does it recover without starting again?** From a failed typing step, a slow page and a new wish: yes,
+   seen on the phone. From a broken connection or a wrong sum: no.
+5. **Does it keep the goal?** Yes in the runs seen.
+6. **Real or only apparent completion?** Mostly: 30 of 31 before the fixes, 24 of 25 with them. Both false
+   ones look convincing to a user, so this is not good enough.
+7. **Failures from perception?** Before the fixes 2 of 14 (14 %), both timing. In the held-out group 1 of the
+   4 not caused by the phone or app (Indeed).
+8. **From the model's reasoning?** 0 of 14 and 0 of 4 as the earliest cause. In D3 the model was wrong, and
+   our check let it pass.
+9. **From execution?** 2 of 14 (14 %), both typing; none in the held-out group.
+10. **From verification?** 3 of 14 (21 %); none in the held-out group, but D3 is one.
+11. **Which improvements help most apps?** Allowing icons without a label safely (ask the user when it
+    is not clear what the icon does); before that: safe replacing of text and a second look at a new page.
+12. **Is vision the most important missing ability?** Not yet proven. In three runs the model found the right
+    icon without a picture, and our rule stopped it. Vision could name such icons safely, and is the
+    likely answer for pages like Indeed's.
+13. **Is the current model good enough?** Its choices were mostly right. Its delay is a problem.
+14. **What prevents universal use?** Our own fixed rules more than the model: labels, private pages, app
+    names, proof of "done". Then slow runs and questions that only the user may answer.
+15. **What next?** Fix 1, 2 and 3 above, choose a new held-out list, run it, and only then test Guide with
+    real older people.
 
 ## 14. Evidence
 

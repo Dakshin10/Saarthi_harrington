@@ -1,7 +1,12 @@
 # Known limitations
 
 - Tested once per task on one phone; see [REAL_DEVICE_ACCURACY_AUDIT.md](REAL_DEVICE_ACCURACY_AUDIT.md).
-  The held-out tasks and most fixes were not run on the phone, because the model credit ran out.
+  Held-out apps: 7 of 12.
+- A search for something that does not exist can end with "Done".
+- An icon without a label is refused, also when the model chose the right one.
+- A saved delivery address can be chosen without asking.
+- "Pay" on a page, such as Amazon's home page, makes the whole page private.
+- One short break of the connection ends an Action run.
 - "My Files" opens Google Files, and the task is then called done.
 - An app named "Aadhaar" in a list makes the whole settings page private, and the task is refused.
 - A street address on a shop page is not masked before it goes to the model.
