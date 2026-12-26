@@ -155,6 +155,7 @@ def format_compact_element_line(el: Element) -> str:
             "C" if el.clickable else "",
             "S" if el.scrollable else "",
             "*" if el.checked is True else ("o" if el.checked is False else ""),
+            "x" if el.disabled else "",
         ]
     ) or "-"
     if not el.clickable and el.clickable_ancestor_id:

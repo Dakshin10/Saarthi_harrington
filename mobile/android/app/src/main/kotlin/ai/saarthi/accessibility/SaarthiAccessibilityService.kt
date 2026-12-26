@@ -3835,6 +3835,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                 editable = node.isEditable,
                 windowPackage = node.packageName?.toString(),
                 inList = inList,
+                enabled = node.isEnabled,
             )
             val inVisibleVerticalBand = visible && drawRect.bottom > safeTop * 0.5f && drawRect.top < safeBottom
             if (inVisibleVerticalBand) {

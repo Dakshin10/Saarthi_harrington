@@ -5,8 +5,10 @@ import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.LocalActionSafety
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.Pane
 import ai.saarthi.action.core.ScrollRoom
 import ai.saarthi.action.core.ViewElement
+import ai.saarthi.action.core.WindowCover
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
@@ -15,6 +17,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityWindowInfo
 
 /**
  * Default executor: the accessibility service's own gesture API (no root, no Shizuku).
@@ -51,6 +54,21 @@ class AccessibilityActionExecutor(
     }
 
     override fun userMustAnswer(): Boolean = !isLocked() && frontPackage() in LocalActionSafety.SYSTEM_PROMPT_PACKAGES
+
+    override fun coveredAt(x: Float, y: Float): Boolean {
+        val w = screenWidth.toFloat()
+        val h = screenHeight.toFloat()
+        val panes = runCatching { service.windows }.getOrNull().orEmpty().mapNotNull { window ->
+            val system = when (window.type) {
+                AccessibilityWindowInfo.TYPE_SYSTEM -> true
+                AccessibilityWindowInfo.TYPE_APPLICATION -> false
+                else -> return@mapNotNull null // the keyboard, and Saarthi's own windows
+            }
+            val at = Rect().also(window::getBoundsInScreen)
+            Pane(window.layer, system, at.left / w, at.top / h, at.right / w, at.bottom / h)
+        }
+        return WindowCover.covers(panes, x / w, y / h)
+    }
 
     private fun isLocked(): Boolean = service.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 

@@ -296,5 +296,9 @@ class ActionRun(BaseModel):
     rungs: dict[str, int] = Field(default_factory=dict)
     # Hashes of the labels each app showed at first, so that an old entry is not taken for a result.
     first_look: dict[str, list[str]] = Field(default_factory=dict)
+    # "page|action|label" of presses after which the page was still the same.
+    no_effect: list[str] = Field(default_factory=list)
+    last_look: str | None = None
+    looks: list[str] = Field(default_factory=list)
     outcome: str | None = None
     reason_code: str | None = None

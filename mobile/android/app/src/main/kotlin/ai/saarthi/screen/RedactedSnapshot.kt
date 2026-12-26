@@ -34,4 +34,6 @@ data class RedactedElement(
     val inList: Boolean = false,
     /** Past the first 60: sent, but shown to the model only on a second look. */
     val leftOut: Boolean = false,
+    /** False when the app shows it greyed out: a press does nothing now. */
+    val enabled: Boolean = true,
 )

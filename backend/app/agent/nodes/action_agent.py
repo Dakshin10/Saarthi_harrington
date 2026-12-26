@@ -32,6 +32,15 @@ from app.agent.action_brightness import (
 )
 from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
 from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
+from app.agent.action_dead_ends import (
+    hides_its_page,
+    look,
+    note_effect,
+    nothing_to_read,
+    signature,
+    tried_in_vain,
+    user_could_not,
+)
 from app.agent.action_email import GMAIL, holds_a_secret, is_email_request
 from app.agent.action_intents import FINISHED_KINDS, IntentMatch, match_intent
 from app.agent.action_known import local_day, recipe_plan_for, rung_knows
@@ -89,7 +98,6 @@ from app.agent.state import SessionState
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm import budget
-from app.nav.fingerprint import compute_fuzzy_fingerprint
 from app.safety.emergency import is_emergency
 from app.safety.policy import (
     FINAL_BUTTON,
@@ -105,6 +113,9 @@ _SEARCH_RETRIES = 3
 _GUIDE_UNSHOWN = 6  # steps in a row that the phone could not show
 _GUIDE_WAITS = 4  # looks in a row at a screen that is still loading
 USER_TAPPED_OTHER = "user_tapped_other"
+USER_STUCK = "user_stuck"
+# The user did something else than was asked: no fault of the plan.
+_USERS_DOING = frozenset({USER_TAPPED_OTHER, USER_STUCK, "typed_other"})
 
 ACTION_EVENTS = frozenset({"ACTION_START", "ACTION_RESULT", "ACTION_CONTROL"})
 
@@ -115,10 +126,6 @@ def _label(el: Element | None) -> str:
     if el is None:
         return ""
     return (el.text or el.desc or "").strip()
-
-
-def _signature(snap: ScreenSnapshot) -> str:
-    return snap.screen_signature or compute_fuzzy_fingerprint(snap.elements)
 
 
 def _shows_how(step: dict[str, str]) -> bool:
@@ -168,6 +175,14 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
             "chips": chip_list or [],
         },
     }
+
+
+def _stuck(run: ActionRun, snap: ScreenSnapshot | None, reason: str,
+           speech: str | None = None) -> dict[str, Any]:
+    """There is no way on. When most of the page cannot be read, the user should hear that."""
+    if snap is not None and hides_its_page(snap):
+        speech = msg("screen_hidden", run.language)
+    return _done(run, "failed", reason, run.language, speech=speech)
 
 
 def _named(step: WireStep) -> WireStep:
@@ -623,6 +638,7 @@ def _may_scroll_on(run: ActionRun, snap: ScreenSnapshot) -> bool:
     return last != ["scroll_down"] * _BLIND_SCROLLS
 
 
+_IN_VAIN = "'{}' was tried here and did not work: choose another way"
 _CANNOT_SCROLL = "this page cannot scroll that way ({}): choose something else"
 
 
@@ -646,6 +662,16 @@ def _asks_to_book(run: ActionRun, decision: ActionDecision) -> bool:
         FINAL_BUTTON.search(t) for t in (decision.say or "", *decision.options))
 
 
+_PATIENT_WAITS = 5  # more than any rule here waits by itself
+_COUNTING_LIMIT = 9  # presses in a row on one page where only numbers change
+_EMPTY_LOOKS = 2  # looks at a page without a word before the model is asked about it
+
+
+def _just_waited(run: ActionRun, times: int) -> bool:
+    last = run.executed[-times:]
+    return len(last) == times and all(s["action"] == "wait" for s in last)
+
+
 def _wait_for_fares(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     """The last button is there and the prices are not: look again, then say so."""
     if looks_left(run.executed):
@@ -665,6 +691,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         return found
     settings = get_settings()
     vision_ok = vision_may_help(run, snap)
+    if (run.executed and not vision_ok and nothing_to_read(snap)
+            and not _just_waited(run, _EMPTY_LOOKS)):
+        return _command(run, snap, "tree", [WireStep(action="wait")])
     err = _CANNOT_SCROLL.format(run.dead_scroll) if run.dead_scroll else None
     unproven = False
     whole = False
@@ -689,7 +718,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             if attempt == 0:
                 err = _TRY_ANOTHER_WAY
                 continue
-            return _done(run, "failed", "target_not_found", run.language)
+            return _stuck(run, snap, "target_not_found")
         if decision is None:
             continue
         if run.dead_scroll and decision.action == run.dead_scroll:
@@ -715,6 +744,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                          chip_list=[o for o in decision.options if o.strip()][:3])
         if steps[0].action == "tap" and _under_floating_bar(steps[0].element_id, snap):
             steps = [WireStep(action="scroll_down")]
+        if tried_in_vain(run, steps[0], snap):
+            err = _IN_VAIN.format(steps[0].label)
+            continue
         steps, run.pending_switch, err = _stop_at_switch(run, steps, snap)
         if err is not None:
             continue
@@ -726,7 +758,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if unproven:
         return _done(run, "failed", "done_not_proven", run.language,
                      speech=guide_say("unproven", run.language))
-    return _done(run, "failed", "model_invalid", run.language)
+    return _stuck(run, snap, "model_invalid")
 
 
 # --- The node ---------------------------------------------------------------------------------
@@ -866,6 +898,9 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
         return None
     if move.kind == "done":
         return _done(run, "done", "setting_done", run.language)
+    if move.kind == "locked" and goal is not None:
+        return _done(run, "failed", "setting_locked", run.language,
+                     speech=msg("setting_locked", run.language).format(x=goal.topic.name))
     if move.kind == "unsure" and run.mode == "guide" and goal is not None:
         # The user has not changed it, or changed it back: ask again, claim nothing.
         move = setting_next(goal, snap, []) or move
@@ -1151,9 +1186,15 @@ def _counts_as_invalid(run: ActionRun, event: dict[str, Any], snap: ScreenSnapsh
     """In guide mode only a step that fails again on an unchanged screen is a fault of ours."""
     if run.mode == "action":
         return True
-    if event.get("reason_code") == USER_TAPPED_OTHER:
+    if event.get("reason_code") in _USERS_DOING:
         return False
-    return snap is None or _signature(snap) == run.seen_signature
+    return snap is None or signature(snap) == run.seen_signature
+
+
+def _leave_the_known_way(run: ActionRun) -> None:
+    """The fixed ways would ask for the same step again: the model looks for another one."""
+    run.setting_off = run.notes_off = run.sum_off = run.messaging_off = run.calling_off = True
+    run.recipe_plan = None
 
 
 def _only_waited(run: ActionRun) -> bool:
@@ -1171,6 +1212,10 @@ def _phone_refused(run: ActionRun, why: str) -> dict[str, Any]:
         name = str((run.pending_steps or [{}])[0].get("label") or "")
         return _done(run, "stopped", why, run.language,
                      speech=guide_say(why, run.language, x=name))
+    name = str((run.pending_steps or [{}])[0].get("label") or "")
+    if why == "open_app_failed" and name:
+        return _done(run, "failed", why, run.language,
+                     speech=msg("app_did_not_open", run.language).format(x=name))
     # Only the phone's own safety check is a refusal; an app that will not open is a failure.
     ended = "refused" if why.startswith("local_veto") else "failed"
     return _done(run, ended, f"phone_veto:{why}", run.language)
@@ -1196,7 +1241,9 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             return _refuse(run)
         if snap is None:
             return _done(run, "failed", "no_screen", run.language)
-        run.signatures.append(_signature(snap))
+        run.signatures.append(signature(snap))
+        run.last_look = look(snap)
+        run.looks.append(run.last_look)
         if not rung_knows(run.goal, local_day(event), run.language) and _only_opens(run) is None:
             app = _named_app(run)
             if app is not None and app != snap.package:
@@ -1286,6 +1333,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         run.step_count -= waits
     else:
         run.waited_seconds += float(event.get("paused_ms") or 0) / 1000.0
+    if run.mode == "action" and outcome == "DONE":
+        note_effect(run, snap, executed)
     if run.pending_switch and executed and executed == len(run.pending_steps):
         run.pressed_switches = [*run.pressed_switches, run.pending_switch]
     run.pending_switch = None
@@ -1298,13 +1347,17 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         # Only for the page it was said about: any other answer may come from another page.
         run.dead_scroll = failed_step if event.get("reason_code") == "cannot_scroll" else None
         wrong_tap = event.get("reason_code") == USER_TAPPED_OTHER
-        run.unshown_steps = 0 if wrong_tap else run.unshown_steps + 1
+        run.unshown_steps = (0 if event.get("reason_code") in _USERS_DOING
+                             else run.unshown_steps + 1)
+        if event.get("reason_code") == USER_STUCK and snap is not None:
+            user_could_not(run, snap)
+            _leave_the_known_way(run)
         if wrong_tap and match_sum(run.goal) is not None:
             # A wrong key is on the display now: begin again at "clear".
             run.executed = [s for s in run.executed if s["action"] != "tap"]
         if run.invalid_streak >= 3 or (run.mode == "guide"
                                        and run.unshown_steps >= _GUIDE_UNSHOWN):
-            return _done(run, "failed", "invalid_repeated", lang)
+            return _stuck(run, snap, "invalid_repeated")
     else:
         run.invalid_streak = 0
         run.unshown_steps = 0
@@ -1326,16 +1379,21 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     spent = time.time() - run.started_at - run.waited_seconds
     if run.started_at and spent > settings.action_run_wall_clock_seconds:
         return _done(run, "failed", "wall_clock", lang, speech=msg("budget", lang))
-    sig = _signature(snap)
+    sig = signature(snap)
     run.seen_signature = sig
     if guided and not (executed and run.executed[-1]["action"] != "wait"):
         # The user is still finding the place, or the page is loading: not a loop.
         return await _next_decision(run, snap, event, first=False)
+    if not guided and _just_waited(run, 1) and not _just_waited(run, _PATIENT_WAITS):
+        return await _next_decision(run, snap, event, first=False)  # still loading: not a loop
     run.signatures = [*run.signatures, sig][-10:]
     limit = settings.action_loop_repeat_limit
     if parse_call_goal(run.goal) or parse_message_goal(run.goal):
         limit += _SEARCH_RETRIES  # searching again for another spelling stays on one screen
+    run.looks = [*run.looks, look(snap)][-10:]
+    if len(set(run.looks[-limit:])) == limit:
+        limit = _COUNTING_LIMIT  # a counter goes up with every press ("add 5"): that is progress
     last = run.signatures[-limit:]
     if len(last) == limit and len(set(last)) == 1 and not _bounds_itself(run):
-        return _done(run, "failed", "loop_detected", lang, speech=msg("loop", lang))
+        return _stuck(run, snap, "loop_detected", msg("loop", lang))
     return await _next_decision(run, snap, event, first=first)

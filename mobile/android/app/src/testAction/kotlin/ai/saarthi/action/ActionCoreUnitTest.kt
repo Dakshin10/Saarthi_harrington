@@ -299,6 +299,14 @@ class ActionWireTest {
     }
 
     @Test
+    fun snapshotJsonTellsWhichControlsAreGreyedOut() {
+        val page = view("s", "com.x", el("e0", "Next").copy(enabled = false), el("e1", "Back", row = 1))
+        val sent = ActionWire.snapshotJson(page).getJSONArray("elements")
+        assertTrue(sent.getJSONObject(0).getBoolean("disabled"))
+        assertFalse(sent.getJSONObject(1).has("disabled"))
+    }
+
+    @Test
     fun snapshotJsonHasNoPixelBounds() {
         val json = ActionWire.snapshotJson(view("s", "com.x", el("e0", "A")))
         val e = json.getJSONArray("elements").getJSONObject(0)

@@ -31,6 +31,9 @@ interface ActionExecutor {
     /** Android itself asks something in front of the app ("Allow location?"). Only the user answers it. */
     fun userMustAnswer(): Boolean = false
 
+    /** Something of the system (a notification that has just come) lies over this point, in pixels. */
+    fun coveredAt(x: Float, y: Float): Boolean = false
+
     fun tap(x: Float, y: Float, done: (Outcome) -> Unit)
 
     fun longPress(x: Float, y: Float, done: (Outcome) -> Unit)

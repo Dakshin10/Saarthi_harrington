@@ -53,6 +53,11 @@ class FakeActionExecutor(
 
     override fun userMustAnswer() = androidAsks
 
+    /** A notification lies over everything. */
+    var covered = false
+
+    override fun coveredAt(x: Float, y: Float) = covered
+
     override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) = answer("tap(${x.toInt()},${y.toInt()})", done)
 
     override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) = answer("long(${x.toInt()},${y.toInt()})", done)

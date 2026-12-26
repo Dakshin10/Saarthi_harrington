@@ -106,7 +106,8 @@ async def replay(run: list[dict[str, Any]], aa: Any, understanding: Any, safety:
         kind = {"action_start": "ACTION_START", "action_result": "ACTION_RESULT"}.get(msg.get("type"))
         if kind is None or turn["reply"] is None:
             break
-        answers.extend(turn["answers"])
+        # A decision belongs to its own turn; the restated request may be read one turn later.
+        answers[:] = [a for a in answers if not a[0].startswith(DECIDES)] + turn["answers"]
         if kind == "ACTION_RESULT":
             pending = state.action_run or {}
             msg["run_id"], msg["command_id"] = pending.get("run_id"), pending.get("pending_command_id")

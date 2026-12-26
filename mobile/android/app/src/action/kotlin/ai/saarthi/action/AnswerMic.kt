@@ -16,6 +16,8 @@ internal class AnswerMic(
     private val speaking: () -> Boolean,
     private val onListening: (Boolean) -> Unit,
     private val onHeard: (String) -> Unit,
+    /** Something was said, and neither the server nor the phone could read it. */
+    private val onUnread: () -> Unit = {},
 ) {
     /** Grows with every start and stop: an older recording or wait then means nothing. */
     private var turn = 0
@@ -59,7 +61,11 @@ internal class AnswerMic(
             main.post {
                 if (myTurn != turn) return@post
                 show(false)
-                if (!heard.isNullOrBlank()) onHeard(heard.trim())
+                when {
+                    heard == null -> Unit // nothing was said
+                    heard.isBlank() -> onUnread()
+                    else -> onHeard(heard.trim())
+                }
             }
         }
     }

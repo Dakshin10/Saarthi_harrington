@@ -216,7 +216,7 @@ def open_page_step(goal: SettingGoal) -> WireStep:
 class SettingMove:
     """What to do next: press or wait, finish, or say that it could not be seen to happen."""
 
-    kind: Literal["step", "done", "unsure"]
+    kind: Literal["step", "done", "unsure", "locked"]
     step: WireStep | None = None
 
 
@@ -233,6 +233,12 @@ def _pressable(el: Element, snap: ScreenSnapshot) -> Element:
         return el
     return next((e for e in snap.elements
                  if e.id == el.clickable_ancestor_id and e.clickable), el)
+
+
+def _is_locked(el: Element, snap: ScreenSnapshot) -> bool:
+    """Greyed out: the phone does not let anybody change it now (dark mode in power saving)."""
+    return el.disabled or _pressable(el, snap).disabled or any(
+        e.disabled for e in snap.elements if e.visible and _is_radio_of(el, e))
 
 
 def _choice(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[Element, bool] | None:
@@ -350,6 +356,8 @@ def _row_next(
         switch, name = found
         if goal.direction is None or switch.checked == (goal.direction == "on"):
             return SettingMove("done")
+        if switch.disabled:
+            return SettingMove("locked")
         if pressed == name:
             return wait if waits < _SWITCH_WAITS else SettingMove("unsure")
         return SettingMove("step", WireStep(action="tap", element_id=switch.id, label=name))
@@ -396,6 +404,8 @@ def setting_next(
         found = _choice(goal, snap) or _main_switch(goal, snap)
     if found is not None and found[1]:
         return SettingMove("done")
+    if found is not None and _is_locked(found[0], snap):
+        return SettingMove("locked")
     pressed = any(past.get("action") == "tap" for past in executed)
     if pressed or found is None:
         if waits < _SWITCH_WAITS:

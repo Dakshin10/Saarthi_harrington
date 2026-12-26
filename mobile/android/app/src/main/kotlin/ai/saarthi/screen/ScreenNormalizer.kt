@@ -46,6 +46,8 @@ object ScreenNormalizer {
         val fromChatContainer: Boolean = false,
         /** Inside something that scrolls up and down. */
         val inList: Boolean = false,
+        /** False when the app shows it greyed out. */
+        val enabled: Boolean = true,
     )
 
     private val IME_PACKAGE_HINTS = listOf("inputmethod", "gboard", "swiftkey", "honeyboard")
@@ -370,6 +372,7 @@ object ScreenNormalizer {
                     checked = node.checked,
                     inList = node.inList,
                     leftOut = idx >= first.size,
+                    enabled = node.enabled,
                 )
             }
 

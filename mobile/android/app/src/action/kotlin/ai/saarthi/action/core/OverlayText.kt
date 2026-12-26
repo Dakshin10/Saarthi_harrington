@@ -9,7 +9,7 @@ object OverlayText {
     enum class Key {
         NAME, STOP, YES, NO, BANNER, CONFIRM_TITLE, WAIT, STARTING, WORKING, WILL_ASK,
         ASK_SEND, ASK_SAVE, YES_SEND, YES_SAVE, TO, EDIT, EDIT_DONE, CANCEL, YES_GUIDE, ASK_AGAIN,
-        PHONE_ASKS,
+        PHONE_ASKS, STUCK_HELP, NOT_HEARD,
     }
 
     private val TEXT: Map<Key, Map<String, String>> = mapOf(
@@ -143,6 +143,26 @@ object OverlayText {
             "ml" to "കഴിഞ്ഞു",
         ),
         // NEEDS NATIVE REVIEW: every line except English.
+        // NEEDS NATIVE REVIEW: every line except English. {x} is the name of the button.
+        Key.STUCK_HELP to mapOf(
+            "en" to "Take your time. If you cannot do it, press \"{x}\".",
+            "ta" to "மெதுவாகச் செய்யுங்கள். முடியவில்லை என்றால் \"{x}\" அழுத்துங்கள்.",
+            "ta_mixed" to "Medhuva seiyunga. Mudiyalana \"{x}\" press pannunga.",
+            "hi" to "आराम से कीजिए। न हो पाए तो \"{x}\" दबाइए।",
+            "kn" to "ನಿಧಾನವಾಗಿ ಮಾಡಿ. ಆಗದಿದ್ದರೆ \"{x}\" ಒತ್ತಿ.",
+            "te" to "నిదానంగా చేయండి. కాకపోతే \"{x}\" నొక్కండి.",
+            "ml" to "സാവധാനം ചെയ്യൂ. പറ്റിയില്ലെങ്കിൽ \"{x}\" അമർത്തൂ.",
+        ),
+        // NEEDS NATIVE REVIEW: every line except English.
+        Key.NOT_HEARD to mapOf(
+            "en" to "I could not understand that. Please press \"{x}\" and say it again.",
+            "ta" to "எனக்குப் புரியவில்லை. \"{x}\" அழுத்தி மீண்டும் சொல்லுங்கள்.",
+            "ta_mixed" to "Enakku puriyala. \"{x}\" press panni thirumba sollunga.",
+            "hi" to "मैं समझ नहीं पाया। \"{x}\" दबाकर फिर से कहिए।",
+            "kn" to "ನನಗೆ ಅರ್ಥವಾಗಲಿಲ್ಲ. \"{x}\" ಒತ್ತಿ ಮತ್ತೆ ಹೇಳಿ.",
+            "te" to "నాకు అర్థం కాలేదు. \"{x}\" నొక్కి మళ్ళీ చెప్పండి.",
+            "ml" to "എനിക്ക് മനസ്സിലായില്ല. \"{x}\" അമർത്തി വീണ്ടും പറയൂ.",
+        ),
         Key.PHONE_ASKS to mapOf(
             "en" to "Your phone is asking you something. Please choose the answer yourself. Then I will go on.",
             "ta" to "உங்கள் ஃபோன் ஒன்று கேட்கிறது. பதிலை நீங்களே தேர்வு செய்யுங்கள். பிறகு நான் தொடர்கிறேன்.",

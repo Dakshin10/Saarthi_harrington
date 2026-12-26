@@ -1,6 +1,7 @@
 """The prompt of action mode's tree rung: fixed rules, and the current screen."""
 from __future__ import annotations
 
+from app.agent.action_dead_ends import steps_without_effect
 from app.agent.action_schemas import ActionRun
 from app.agent.nodes.vision_fallback import is_tree_sparse
 from app.agent.prompts.sanitization import (
@@ -14,6 +15,7 @@ from app.agent.spoken_language import language_label
 from app.core.config import get_settings
 
 _MAX_LISTED = 40
+_STEPS_TOLD = 12  # a request with several parts must not be started again
 
 SYSTEM_PREFIX = (
     "You are Saarthi's action agent. You operate an Android phone for an elderly user in India, "
@@ -43,7 +45,8 @@ SYSTEM_PREFIX = (
     "Never ask which app, which settings page or which way to use: choose it yourself with "
     "open_app (Settings is com.android.settings). Never invent options.\n"
     "Press a switch at most once. Flags * and o mean on and off: when the switch already shows "
-    "what the goal asks, answer done.\n"
+    "what the goal asks, answer done. Flag x means greyed out: it cannot be pressed until something "
+    "else on the phone is changed or filled in.\n"
     "ask_user is only for a choice that belongs to the user (which contact, which date), never to "
     "report a missing button or that you cannot see something. If the tree has no usable element for the target, leave element_id empty and "
     "describe the target in target_description: you then get the items that were left out, or the "
@@ -93,7 +96,10 @@ def all_listed(snap: ScreenSnapshot, listed: list[Element]) -> bool:
 
 def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None, *,
                  whole: bool = False) -> str:
-    done_lines = [f"{s.get('action')}:{s.get('label', '')[:40]}" for s in run.executed[-5:]]
+    done_lines = [f"{s.get('action')}:{s.get('label', '')[:40]}" for s in run.executed[-_STEPS_TOLD:]]
+    dead = steps_without_effect(run, snap)
+    stuck = (f"These steps did not work on this page, so choose another way: {dead}\n"
+             if dead else "")
     steer = [sanitize_untrusted_text(s, max_len=120) for s in run.steering[-3:]]
     err = f"\nPREVIOUS ATTEMPT ERROR: {retry_error}. Fix it." if retry_error else ""
     listed = choose_elements(run, snap, whole=whole)
@@ -108,7 +114,8 @@ def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None, 
         "language, even when the request has words from another one.\n"
         f"App package: {snap.package}\n"
         f"IME visible: {snap.keyboard_visible} | Can scroll down: {snap.can_scroll_down}\n"
-        f"Steps done so far (last 5): {done_lines}\n"
+        f"Steps done so far (last {_STEPS_TOLD}): {done_lines}\n"
+        f"{stuck}"
         f"User corrections (latest last): {steer}\n"
         f"Vision available: {vision_may_help(run, snap)}\n"
         f"Elements (id|role|text|flags|[l,t,r,b]):\n"

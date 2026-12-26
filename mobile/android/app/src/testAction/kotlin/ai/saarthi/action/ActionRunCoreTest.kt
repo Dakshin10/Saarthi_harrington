@@ -184,7 +184,7 @@ class ActionRunCoreTest {
         sched.advance(900)
         assertTrue(sent.none { it.getString("type") == "action_result" })
         screenNow = chat
-        sched.advance(400)
+        sched.advance(600) // two looks that are alike
         assertFalse(result().isNull("screen"))
         assertEquals(1, sent.count { it.getString("type") == "action_result" })
     }
@@ -778,5 +778,39 @@ class ActionRunCoreTest {
         sched.advance(1_000)
         assertTrue("the server forgot to ask; the phone asks", exec.calls.isEmpty())
         assertEquals(ActionRunCore.State.CONFIRMING, core.state)
+    }
+
+    @Test
+    fun aNotificationOverTheTargetIsWaitedFor() {
+        val snap = startRun()
+        exec.covered = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(4_000)
+        assertTrue(exec.calls.isEmpty())
+        exec.covered = false
+        sched.advance(3_000)
+        assertEquals(1, exec.calls.size)
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun aTargetThatStaysCoveredIsNotTapped() {
+        val snap = startRun()
+        exec.covered = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(ActionRunCore.COVER_LIMIT_MS + 1_000)
+        assertTrue(exec.calls.isEmpty())
+        assertEquals("target_covered", result().getString("reason_code"))
+    }
+
+    @Test
+    fun aPageThatOpensLateIsReadWhenItIsThere() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(1_000)
+        screenNow = view("n", "com.whatsapp", el("e0", "Next page"), el("e1", "More", row = 1))
+        sched.advance(1_500)
+        val seen = result().getJSONObject("screen").getJSONArray("elements").getJSONObject(0).getString("text")
+        assertEquals("Next page", seen)
     }
 }

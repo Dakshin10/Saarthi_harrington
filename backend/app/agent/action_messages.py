@@ -48,6 +48,36 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "చివరి అడుగు జరిగిందో లేదో తెలియదు. దయచేసి స్క్రీన్ చూడండి.",
         "ml": "അവസാന ഘട്ടം നടന്നോ എന്ന് ഉറപ്പില്ല. ദയവായി സ്ക്രീൻ നോക്കൂ.",
     },
+    # NEEDS NATIVE REVIEW: every line except English. {x} is the name of a setting or an app.
+    "setting_locked": {
+        "en": "The phone does not let {x} be changed now. Power saving may be on. "
+              "Please check that first.",
+        "ta": "{x} இப்போது மாற்ற முடியாதபடி உள்ளது. பவர் சேவிங் ஆன் ஆக இருக்கலாம். முதலில் அதைப் பாருங்கள்.",
+        "ta_mixed": "{x} ippo maatha mudiyala. Power saving on-la irukkalaam. Mudhalla adha paarunga.",
+        "hi": "फ़ोन अभी {x} बदलने नहीं दे रहा। शायद पावर सेविंग चालू है। पहले उसे देखिए।",
+        "kn": "ಫೋನ್ ಈಗ {x} ಬದಲಿಸಲು ಬಿಡುತ್ತಿಲ್ಲ. ಪವರ್ ಸೇವಿಂಗ್ ಆನ್ ಇರಬಹುದು. ಮೊದಲು ಅದನ್ನು ನೋಡಿ.",
+        "te": "ఫోన్ ఇప్పుడు {x} మార్చనివ్వడం లేదు. పవర్ సేవింగ్ ఆన్‌లో ఉండవచ్చు. ముందు అది చూడండి.",
+        "ml": "ഫോൺ ഇപ്പോൾ {x} മാറ്റാൻ അനുവദിക്കുന്നില്ല. പവർ സേവിംഗ് ഓണായിരിക്കാം. ആദ്യം അത് നോക്കൂ.",
+    },
+    "screen_hidden": {
+        "en": "I cannot read most of this page, so I stopped here. Please go on yourself.",
+        "ta": "இந்தப் பக்கத்தின் பெரும்பகுதியை என்னால் படிக்க முடியவில்லை, அதனால் நிறுத்தினேன். நீங்களே தொடருங்கள்.",
+        "ta_mixed": "Indha page-la niraiya enakku padikka mudiyala, adhanaala niruthinen. "
+                    "Neengale thodarunga.",
+        "hi": "इस पेज का ज़्यादातर हिस्सा मैं पढ़ नहीं पा रहा, इसलिए रुक गया। आगे आप ख़ुद कीजिए।",
+        "kn": "ಈ ಪುಟದ ಹೆಚ್ಚಿನ ಭಾಗ ನನಗೆ ಓದಲಾಗುತ್ತಿಲ್ಲ, ಆದ್ದರಿಂದ ನಿಲ್ಲಿಸಿದೆ. ನೀವೇ ಮುಂದುವರಿಸಿ.",
+        "te": "ఈ పేజీలో చాలా భాగం నేను చదవలేకపోతున్నాను, అందుకే ఆపాను. మీరే కొనసాగించండి.",
+        "ml": "ഈ പേജിന്റെ കൂടുതൽ ഭാഗവും എനിക്ക് വായിക്കാനാവുന്നില്ല, അതിനാൽ നിർത്തി. നിങ്ങൾ തന്നെ തുടരൂ.",
+    },
+    "app_did_not_open": {
+        "en": "{x} did not open, so I stopped here.",
+        "ta": "{x} திறக்கவில்லை, அதனால் இங்கே நிறுத்தினேன்.",
+        "ta_mixed": "{x} open aagala, adhanaala inga niruthinen.",
+        "hi": "{x} नहीं खुला, इसलिए मैं यहीं रुक गया।",
+        "kn": "{x} ತೆರೆಯಲಿಲ್ಲ, ಆದ್ದರಿಂದ ಇಲ್ಲಿ ನಿಲ್ಲಿಸಿದೆ.",
+        "te": "{x} తెరుచుకోలేదు, అందుకే ఇక్కడ ఆపాను.",
+        "ml": "{x} തുറന്നില്ല, അതിനാൽ ഇവിടെ നിർത്തി.",
+    },
     # NEEDS NATIVE REVIEW: every line except English.
     "no_fares": {
         "en": "The prices have not come up yet, so I stopped here. Please wait a little and look.",

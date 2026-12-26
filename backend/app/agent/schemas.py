@@ -64,6 +64,7 @@ class Element(BaseModel):
     bounds_norm: list[float] = Field(min_length=4, max_length=4)
     in_list: bool = False  # inside something that scrolls up and down
     left_out: bool = False  # past the first 60: shown to the model only on a second look
+    disabled: bool = False  # greyed out: a press does nothing now
 
 
 class LiveAgentDecision(BaseModel):

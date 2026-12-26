@@ -189,6 +189,10 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private var answerMic: AnswerMic? = null
     private val voice = RunVoice(HandlerScheduler(main), { host.isSpeaking() }) { host.speak(it, language) }
 
+    /** Guide mode: gives up on the step that is being asked. */
+    private var anotherWay: () -> Unit = {}
+    private var stuckMic: AnswerMic? = null
+
     /** Guide mode: the step is being asked again, so its sentence is said again. */
     private var sayAgain = false
 
@@ -266,6 +270,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     /** Asks the user for every step. It is given no way to send input except going Home at the start. */
     private fun guideExecutor(screen: ScreenSource, scheduler: Scheduler): ActionExecutor {
         val guide = GuideExecutor(baseExecutor, screen, Pointer(), scheduler, GuideTorchWatch(service, main))
+        anotherWay = guide::anotherWay
         host.observeUser { event ->
             main.post {
                 guide.onUserEvent(event)
@@ -278,7 +283,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private fun appOpening(apps: AndroidAppList, ov: ActionOverlay, scheduler: Scheduler): AppOpening {
         // Every icon counts, and nothing of this is sent anywhere.
         val whole = ScreenSource { host.captureWholeScreen()?.let(::toView) }
-        val talk = AppOpeningTalk(host, ov, language, main, RecorderGuideMic()) { core?.stop() }
+        val talk = AppOpeningTalk(host, ov, language, main, guideMic()) { core?.stop() }
         openingTalk = talk
         return AppOpening(whole, baseExecutor::canControl, apps, talk, scheduler).also { talk.opening = it }
     }
@@ -293,12 +298,41 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         override fun clear() {
             sayAgain = true
             overlay?.hideRing()
+            stuckMic?.quiet()
+            if (stuckMic != null) overlay?.hideHelp()
+            stuckMic = null
         }
 
         override fun hint() {
             if (lastSpeech.isNotBlank()) host.speak(lastSpeech, language)
         }
+
+        /** The user may give up on this step, or say what is wrong. The ring stays. */
+        override fun stuck() {
+            val ov = overlay ?: return
+            val label = AppOpeningText.get(AppOpeningText.Line.CANT_FIND, language)
+            val listening = AppOpeningText.get(AppOpeningText.Line.LISTENING, language)
+            val mic = AnswerMic(
+                host, language, main, guideMic(), { voice.busy },
+                onListening = { on -> ov.showListening(on, listening) },
+                onHeard = ::told,
+            )
+            stuckMic = mic
+            ov.showHelp(label, AppOpeningText.get(AppOpeningText.Line.TALK, language), onHelp = { anotherWay() }, onTalk = mic::toggle)
+            host.speak("$lastSpeech ${OverlayText.get(OverlayText.Key.STUCK_HELP, language).replace("{x}", label)}".trim(), language)
+        }
+
+        private fun told(heard: String) {
+            if (ControlGrammar.match(heard) in ENDS) {
+                core?.stop()
+                return
+            }
+            core?.steer(heard)
+            anotherWay()
+        }
     }
+
+    private fun guideMic() = RecorderGuideMic(PhoneClipReader(service, main))
 
     /**
      * Stop button, bridge or service teardown. An active run is stopped through the core (which
@@ -314,6 +348,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         c?.abandon()
         answerMic?.quiet()
         answerMic = null
+        stuckMic?.quiet()
+        stuckMic = null
         voice.clear()
         openingTalk?.quiet()
         openingTalk = null
@@ -456,16 +492,18 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
                 answerMic?.quiet()
                 ov.hideAll()
             }
+            val talk = AppOpeningText.get(AppOpeningText.Line.TALK, language)
             val mic = AnswerMic(
-                host, language, main, RecorderGuideMic(), { voice.busy },
+                host, language, main, guideMic(), { voice.busy },
                 onListening = { on -> ov.showListening(on, AppOpeningText.get(AppOpeningText.Line.LISTENING, language)) },
                 onHeard = { heard ->
                     close()
                     if (ControlGrammar.match(heard) !in ENDS) answer(heard, reasonCode)
                 },
+                onUnread = { voice.say(OverlayText.get(OverlayText.Key.NOT_HEARD, language).replace("{x}", talk)) },
             )
             answerMic = mic
-            val options = listOf(AppOpeningText.get(AppOpeningText.Line.TALK, language), OverlayText.get(OverlayText.Key.NO, language))
+            val options = listOf(talk, OverlayText.get(OverlayText.Key.NO, language))
             ov.hideAll() // the run is over: no Stop button that would do nothing
             ov.askDuringRun(question, options) { i -> if (i == 0) mic.toggle() else close() }
             mic.openAfterQuestion()
@@ -526,6 +564,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
                 checked = e.checked,
                 inList = e.inList,
                 leftOut = e.leftOut,
+                enabled = e.enabled,
             )
         }, chosenRows.read(c.snapshot.packageName, c.screenWidth, c.screenHeight)),
         screenWidth = c.screenWidth,

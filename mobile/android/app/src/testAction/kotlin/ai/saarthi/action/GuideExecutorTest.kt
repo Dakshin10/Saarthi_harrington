@@ -79,6 +79,10 @@ class GuideExecutorTest {
         override fun hint() {
             pointed += "hint"
         }
+
+        override fun stuck() {
+            pointed += "stuck"
+        }
     }
 
     @Before
@@ -258,7 +262,9 @@ class GuideExecutorTest {
         command(begin(), step("tap", "e0"))
         sched.advance(10 * 60_000)
         assertTrue(results().isEmpty())
-        assertEquals(30, pointed.count { it == "hint" })
+        // After 20 s, with an offer of another way after 40 s, and then once a minute.
+        assertEquals(1, pointed.count { it == "stuck" })
+        assertEquals(1 + 9, pointed.count { it == "hint" })
         click("Bluetooth", 0)
         sched.advance(3_000)
         assertEquals("DONE", results().single().getString("outcome"))
@@ -585,5 +591,53 @@ class GuideExecutorTest {
         val screen = sent.first().getJSONObject("screen")
         assertEquals(0, screen.getJSONArray("elements").length())
         assertEquals(home.packageName, screen.getString("package"))
+    }
+
+    @Test
+    fun aStuckUserIsOfferedAnotherWay() {
+        command(begin(), step("tap", "e0"))
+        sched.advance(41_000)
+        assertEquals(listOf("hint", "stuck"), pointed.filter { it == "hint" || it == "stuck" })
+        sched.advance(120_000)
+        assertEquals("not hurried any more", 3, pointed.count { it == "hint" })
+        guide.anotherWay()
+        sched.advance(3_000)
+        assertEquals("INVALID" to GuideExecutor.USER_STUCK, ended())
+        assertEquals(emptyList<String>(), hands.calls)
+    }
+
+    @Test
+    fun otherWordsInTheFieldAreToldToTheServer() {
+        command(begin(), step("type_text", "e2").put("text", "Old songs"))
+        sched.advance(3_000)
+        screenNow = page.copy(elements = page.elements.map { if (it.id == "e2") it.copy(text = "New films") else it })
+        sched.advance(6_000)
+        assertTrue("the user may still be typing", results().isEmpty())
+        sched.advance(9_000)
+        assertEquals("INVALID" to GuideExecutor.TYPED_OTHER, ended())
+    }
+
+    @Test
+    fun wordsThatWereInAnotherFieldBeforeProveNothing() {
+        val form = page.copy(elements = page.elements + el("e6", "Old songs", role = "edit_text", row = 6))
+        screenNow = form
+        command(begin(), step("type_text", "e2").put("text", "Old songs"))
+        sched.advance(5_000)
+        assertTrue(results().isEmpty())
+        screenNow = form.copy(elements = form.elements.map { if (it.id == "e2") it.copy(text = "old songs") else it })
+        sched.advance(4_000)
+        assertEquals("DONE", ended().first)
+    }
+
+    @Test
+    fun noRingLiesOverANotification() {
+        command(begin(), step("tap", "e0"))
+        hands.covered = true
+        sched.advance(2_000)
+        assertEquals("clear", pointed.last())
+        hands.covered = false
+        sched.advance(2_000)
+        assertEquals("ring:Bluetooth", pointed.last())
+        assertTrue(results().isEmpty())
     }
 }

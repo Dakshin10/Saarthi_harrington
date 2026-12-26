@@ -23,6 +23,9 @@ interface GuidePointer {
 
     /** The user has not acted for a while: say the instruction again. */
     fun hint()
+
+    /** Still nothing: say it again and offer another way ([GuideExecutor.anotherWay]). */
+    fun stuck() = hint()
 }
 
 /** In guide mode only an app or a Settings page is opened. The rest would do the task for the user. */
@@ -39,8 +42,9 @@ class GuideLauncher(private val inner: IntentLauncher) : IntentLauncher {
  * the phone may be read, and to go Home when a run starts inside Saarthi ([leaveSaarthi]).
  *
  * A step ends when the user did it (DONE), or did something else (INVALID with [USER_TAPPED_OTHER]:
- * the server plans again on the new screen). There is no time limit; the instruction is repeated
- * every [HINT_MS].
+ * the server plans again on the new screen). There is no time limit. The instruction is repeated
+ * after [HINT_MS]; the second time the user is also offered another way ([anotherWay]), and from
+ * then on it is said less often, so that nobody is hurried.
  */
 class GuideExecutor(
     private val hands: ActionExecutor,
@@ -54,6 +58,13 @@ class GuideExecutor(
     private class Wait(val kind: Kind, var aim: Aim, val words: String, val done: (Outcome) -> Unit) {
         var scrolled = false
         var changedLooks = 0
+        var hints = 0
+        var covered = false
+
+        /** Typing: what the fields held at first and at the last look, and for how many looks. */
+        var fieldsAtFirst: List<String>? = null
+        var fieldsLast: List<String> = emptyList()
+        var restingLooks = 0
 
         /** Slider: the way it must go, where it stood at first and at the last look. Torch: on or off. */
         var up = true
@@ -143,9 +154,25 @@ class GuideExecutor(
         val w = Wait(kind, target, plain(words), done).also(set)
         wait = w
         if (target.element != null) pointer.ring(target)
-        // Not over the lock screen or Saarthi itself: the user is not at the step then.
-        repeat(w, "hint", HINT_MS) { if (canControl()) pointer.hint() }
+        hintLater(w)
         repeat(w, "look", LOOK_MS) { look(w) }
+    }
+
+    private fun hintLater(w: Wait) {
+        w.timers["hint"] = scheduler.post(if (w.hints < STUCK_AFTER) HINT_MS else LATER_HINT_MS) {
+            if (wait !== w) return@post
+            // Not over the lock screen or Saarthi itself: the user is not at the step then.
+            val there = canControl()
+            if (there) w.hints++
+            hintLater(w)
+            if (!there) return@post
+            if (w.hints == STUCK_AFTER) pointer.stuck() else pointer.hint()
+        }
+    }
+
+    /** The user cannot do this step: the server is asked for another one. */
+    fun anotherWay() {
+        wait?.let { end(it, Outcome.INVALID, USER_STUCK) }
     }
 
     private fun repeat(w: Wait, name: String, everyMs: Long, block: () -> Unit) {
@@ -173,7 +200,7 @@ class GuideExecutor(
         val w = wait ?: return
         when (event) {
             is UserEvent.Clicked -> onClick(w, event.source)
-            is UserEvent.Typed -> if (w.kind == Kind.TYPE && holds(w, event.text)) end(w, Outcome.DONE)
+            is UserEvent.Typed -> if (w.kind == Kind.TYPE && TypedWords.hold(w.words, event.text)) end(w, Outcome.DONE)
             UserEvent.Scrolled -> w.scrolled = true
         }
     }
@@ -218,6 +245,11 @@ class GuideExecutor(
             lookAtSlider(w, now)
             return
         }
+        if (coveredNow(w)) return
+        if (w.kind == Kind.TYPE && typedSomethingElse(w, now)) {
+            end(w, Outcome.INVALID, TYPED_OTHER)
+            return
+        }
         val changed = when (w.kind) {
             Kind.TAP -> targetReacted(w.aim, now)
             Kind.TYPE -> now.elements.none { it.isEditable } && kept(w.aim.view, now) < MOSTLY_NEW
@@ -242,6 +274,17 @@ class GuideExecutor(
             Kind.LEAVE, Kind.SLIDE, Kind.TORCH -> false
         }
         if (elsewhere) end(w, Outcome.INVALID, USER_TAPPED_OTHER) else end(w, Outcome.DONE)
+    }
+
+    /** A notification lies over the control: no ring there until it is gone, or it would be pressed. */
+    private fun coveredNow(w: Wait): Boolean {
+        val b = w.aim.element?.boundsNorm ?: return false
+        val covered = hands.coveredAt((b[0] + b[2]) / 2 * screenWidth, (b[1] + b[3]) / 2 * screenHeight)
+        if (covered != w.covered) {
+            w.covered = covered
+            if (covered) pointer.clear() else pointer.ring(w.aim)
+        }
+        return covered
     }
 
     /** Done when the slider's own value went the asked way and the finger rests. */
@@ -325,16 +368,43 @@ class GuideExecutor(
 
     private fun plain(s: String) = s.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
-    private fun holds(w: Wait, text: String) = w.words.isNotEmpty() && w.words in plain(text)
+    /**
+     * The field that was asked for shows the words, or the app tells the keyboard so (Zomato's field
+     * hides its text). Another field counts only when the words are new in it: an app may swap the
+     * field for a larger one, but a form that held the words before proves nothing.
+     */
+    private fun fieldHolds(w: Wait, now: SnapshotView): Boolean {
+        val asked = w.aim.element
+        val before = w.aim.view.elements.filter { it.isEditable }.map { it.label }
+        return now.elements.any {
+            it.isEditable && it.visible && TypedWords.hold(w.words, it.label) &&
+                (it.label !in before || (asked != null && SnapshotFreshness.samePlace(it.boundsNorm, asked.boundsNorm)))
+        } || hands.textBeforeCursor(w.words.length + EXTRA_LETTERS)?.let { TypedWords.hold(w.words, it) } == true
+    }
 
-    /** The field shows the words, or the app tells the keyboard so (Zomato's field hides its text). */
-    private fun fieldHolds(w: Wait, now: SnapshotView) = now.elements.any { it.isEditable && holds(w, it.label) } ||
-        hands.textBeforeCursor(w.words.length + EXTRA_LETTERS)?.let { holds(w, it) } == true
+    /** Other words stand in the field and nobody types any more: the server decides what they mean. */
+    private fun typedSomethingElse(w: Wait, now: SnapshotView): Boolean {
+        val fields = now.elements.filter { it.isEditable && it.visible }.map { it.label }
+        val first = w.fieldsAtFirst ?: fields.also { w.fieldsAtFirst = it }
+        w.restingLooks = if (fields == w.fieldsLast) w.restingLooks + 1 else 0
+        w.fieldsLast = fields
+        return fields.any { it.isNotEmpty() && it !in first } && fields.size == first.size &&
+            w.restingLooks >= TYPING_RESTS && !fieldHolds(w, now)
+    }
 
     companion object {
         const val USER_TAPPED_OTHER = "user_tapped_other"
         const val CANNOT_SCROLL = "cannot_scroll"
+        const val TYPED_OTHER = "typed_other"
+        const val USER_STUCK = "user_stuck"
         const val HINT_MS = 20_000L
+        const val LATER_HINT_MS = 60_000L
+
+        /** After this many hints another way is offered. */
+        const val STUCK_AFTER = 2
+
+        /** Looks (of [LOOK_MS]) without a new letter. Slow typists pause for some seconds. */
+        private const val TYPING_RESTS = 10
         const val LOOK_MS = 1_000L
         private const val STEADY_LOOKS = 2
         private val NOT_SELECTED = Regex("""\b(?:not |un)selected\b""", RegexOption.IGNORE_CASE)

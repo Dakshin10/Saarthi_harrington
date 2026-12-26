@@ -158,6 +158,7 @@ class ActionRunCore(
     /** Since when the user is answering a question of Android, and how long the user was waited for. */
     private var answeringSinceMs: Long? = null
     private var pausedMs = 0L
+    private var coveredSinceMs: Long? = null
 
     /** When the last message left for the server, to log how long it took to answer. */
     private var sentAtMs = 0L
@@ -484,6 +485,17 @@ class ActionRunCore(
             LocalActionSafety.Verdict.Allow -> Unit
         }
         val target = ActionCommandMapper.resolve(freshStep, fresh)
+        if (!guided && covered(target)) {
+            val now = scheduler.nowMs()
+            val since = coveredSinceMs ?: now.also { coveredSinceMs = it }
+            if (now - since >= COVER_LIMIT_MS) {
+                finish(cmd, if (i == 0) Outcome.INVALID else Outcome.DONE, i, "target_covered")
+            } else {
+                timers += scheduler.post(LOOK_AGAIN_MS) { runStep(cmd, steps, planned, i, myEpoch) }
+            }
+            return
+        }
+        coveredSinceMs = null
         var answered = false
         val limit = if (target is ActionCommandMapper.Target.NeedsGrounding) VISION_STEP_TIMEOUT_MS else STEP_TIMEOUT_MS
         val cancelTimeout = if (guided) ({}) else scheduler.post(limit) {
@@ -507,6 +519,14 @@ class ActionRunCore(
                 else -> finish(cmd, outcome, i, reason ?: executor.reason ?: "executor_${outcome.name.lowercase()}")
             }
         }
+    }
+
+    /** A notification has come down over the target: it goes away by itself after a few seconds. */
+    private fun covered(target: ActionCommandMapper.Target): Boolean = when (target) {
+        is ActionCommandMapper.Target.Tap -> executor.coveredAt(target.x, target.y)
+        is ActionCommandMapper.Target.LongPress -> executor.coveredAt(target.x, target.y)
+        is ActionCommandMapper.Target.TypeInto -> executor.coveredAt(target.x, target.y)
+        else -> false
     }
 
     /** The control the tap lands on: the button around a label, when the label itself is not one. */
@@ -593,14 +613,20 @@ class ActionRunCore(
         state = State.AWAITING_SERVER
         val myEpoch = epoch
         // The user tapped something else: its page needs the same moment to open.
-        val settle = if (executed > 0 || (guided && reason == GuideExecutor.USER_TAPPED_OTHER)) SETTLE_MS else 0L
-        fun send(looksLeft: Int) {
+        val settles = executed > 0 || (guided && reason == GuideExecutor.USER_TAPPED_OTHER)
+        val since = scheduler.nowMs()
+        val before = sentView.takeIf { cmd.steps.getOrNull(executed - 1)?.action in CHANGES_PAGE }
+        fun send(looksLeft: Int, last: SnapshotView? = null) {
             if (myEpoch != epoch || state != State.AWAITING_SERVER) return
             if (userIsAnswering { send(looksLeft) }) return
             val view = if (guided) usableScreen() else screen.capture()
             if (view == null && (looksLeft > 0 || guided)) {
                 // The step opened another app and its window is not up yet.
                 timers += scheduler.post(LOOK_AGAIN_MS) { send(looksLeft - 1) }
+                return
+            }
+            if (settles && view != null && !PageSettled.ready(last, view, before, scheduler.nowMs() - since)) {
+                timers += scheduler.post(PageSettled.NEXT_LOOK_MS) { send(looksLeft, view) }
                 return
             }
             if (view != null) sentView = view
@@ -623,7 +649,7 @@ class ActionRunCore(
             armServerTimeout()
             log("action_result_sent", mapOf("outcome" to outcome.name, "executed" to executed, "reason" to reason))
         }
-        if (settle == 0L) send(0) else timers += scheduler.post(settle) { send(LOOKS) }
+        if (settles) timers += scheduler.post(PageSettled.FIRST_LOOK_MS) { send(LOOKS) } else send(0)
     }
 
     /**
@@ -692,6 +718,7 @@ class ActionRunCore(
         currentCommandId = null
         sentView = null
         answeringSinceMs = null
+        coveredSinceMs = null
         pausedMs = 0
     }
 
@@ -703,13 +730,21 @@ class ActionRunCore(
         const val VISION_STEP_TIMEOUT_MS = 24_000L
         private const val GUIDE_POLL_MS = 1_000L
         const val STEP_GAP_MS = 350L
-        /** Extra looks for a screen that cannot be read yet, under a second in all. */
-        const val LOOKS = 3
+        /** Extra looks for a screen that cannot be read yet, about two seconds in all. */
+        const val LOOKS = 6
         const val LOOK_AGAIN_MS = 300L
         const val SETTLE_MS = 700L
 
         /** How long a question of Android may stay open before the run ends. */
         const val ANSWER_LIMIT_MS = 90_000L
+
+        /** Android takes a notification away after about five seconds. */
+        const val COVER_LIMIT_MS = 7_000L
+
+        /** Steps that should change the page; for the others an unchanged page is an answer. */
+        private val CHANGES_PAGE = setOf(
+            StepAction.TAP, StepAction.LONG_PRESS, StepAction.OPEN_APP, StepAction.OPEN_INTENT, StepAction.BACK,
+        )
         const val SERVER_TIMEOUT_MS = 30_000L
         const val WAITING_MS = 3_500L
         private const val MAX_APP_NAME = 60

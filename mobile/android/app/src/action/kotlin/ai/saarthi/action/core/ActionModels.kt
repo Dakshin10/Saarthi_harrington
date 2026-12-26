@@ -21,6 +21,8 @@ data class ViewElement(
     val inList: Boolean = false,
     /** Past the first 60: the model gets it only when it misses its target. */
     val leftOut: Boolean = false,
+    /** False when the app shows it greyed out. */
+    val enabled: Boolean = true,
 ) {
     val label: String get() = (text ?: desc).orEmpty().trim()
     val isEditable: Boolean get() = role == "edit_text"
@@ -225,7 +227,8 @@ object ActionWire {
                     .put("left_out", e.leftOut)
                     .put("region", region(e.boundsNorm))
                     .put("checked", e.checked ?: JSONObject.NULL)
-                    .put("bounds_norm", JSONArray(e.boundsNorm.map { it.toDouble() })),
+                    .put("bounds_norm", JSONArray(e.boundsNorm.map { it.toDouble() }))
+                    .apply { if (!e.enabled) put("disabled", true) },
             )
         }
         return JSONObject()
