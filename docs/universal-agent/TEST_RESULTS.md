@@ -35,4 +35,5 @@ its fares, six "done" need a proof, and two empty pages are waited for instead o
 one run that failed as a loop now fails as an invalid answer. The replay shows what changed. It cannot
 show that a run would now succeed.
 
-No physical-device run and no call to a paid model has been made on this branch.
+Phase 1 had no run on a phone and no call to a paid model. Phase 2 did:
+see [REAL_DEVICE_ACCURACY_AUDIT.md](REAL_DEVICE_ACCURACY_AUDIT.md).

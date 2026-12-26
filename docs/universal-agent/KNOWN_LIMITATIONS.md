@@ -1,10 +1,11 @@
 # Known limitations
 
-- **Nothing here has run on a phone or with a real model.** Tests use fakes, saved screens and saved
-  answers.
-- "Done" needs a proof. In the saved Action answers 13 of 14 "done" named no element, because the old
-  prompt did not ask for one. How often the new prompt gets one is unknown. If it is rare, runs that
-  succeeded will end as "I could not check".
+- Tested once per task on one phone; see [REAL_DEVICE_ACCURACY_AUDIT.md](REAL_DEVICE_ACCURACY_AUDIT.md).
+  The held-out tasks and most fixes were not run on the phone, because the model credit ran out.
+- "My Files" opens Google Files, and the task is then called done.
+- An app named "Aadhaar" in a list makes the whole settings page private, and the task is refused.
+- A street address on a shop page is not masked before it goes to the model.
+- "Done" needs a proof. In 53 runs 2 finished tasks were not recognised; both causes are fixed.
 - The new app needs this branch's backend: the older one refuses the fields `paused_ms` and
   `disabled`.
 - The window layers behind `WindowCover` and the times in `PageSettled` are reasoned, not measured.
