@@ -24,6 +24,9 @@ val saarthiRedactionEnginesAccepted = (project.findProperty("saarthi.redactionEn
 // screen-level classifier would decide, "screen" = per-screen classification, failing closed (D17).
 val saarthiFinancialScreenPolicy = ((project.findProperty("saarthi.financialScreenPolicy") as String?)?.trim()
     ?.lowercase()?.takeIf { it in setOf("app", "shadow", "screen") }) ?: "shadow"
+// SAARTHI_DEV_APP=1 builds a second app beside the installed one: its own package (".dev") and name.
+// OwnPackage recognises every "ai.saarthi." package, so each build leaves the other's windows alone.
+val saarthiDevApp = System.getenv("SAARTHI_DEV_APP") == "1"
 
 val ncnnVersion = "20261020"
 val ncnnArchiveUrl = "https://github.com/Tencent/ncnn/releases/download/$ncnnVersion/ncnn-$ncnnVersion-android.zip"
@@ -66,6 +69,9 @@ android {
     ndkVersion = flutter.ndkVersion
     defaultConfig {
         applicationId = "ai.saarthi"
+        manifestPlaceholders["saarthiAppLabel"] = if (saarthiDevApp) "Saarthi Dev" else "Saarthi"
+        manifestPlaceholders["saarthiServiceLabel"] =
+            if (saarthiDevApp) "Saarthi Dev" else "@string/saarthi_service_label"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -135,6 +141,7 @@ android {
     }
     buildTypes {
         debug {
+            if (saarthiDevApp) applicationIdSuffix = ".dev"
             if (saarthiRedactionEnginesAccepted.isEmpty()) {
                 buildConfigField("String", "REDACTION_ENGINES_ACCEPTED", "\"$qualifiedRedactionEngine\"")
             }

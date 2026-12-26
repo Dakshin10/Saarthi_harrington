@@ -1,0 +1,29 @@
+# The backend of the feat/universal-agent-engine branch, beside the demo backend and apart from it:
+# own project name, own port, own throwaway database, no redis.
+#
+#   docker compose -f docker-compose.universal.yml up -d       (http://localhost:8031)
+#
+# It answers with the stub model by default, so it needs no keys and spends nothing. A run with real
+# models needs the owner's approval: SAARTHI_MOCK=false and SAARTHI_ENV_FILE=<path of an env file>.
+name: saarthi_universal
+
+services:
+  backend:
+    # Only the installed Python packages come from the image; the code is this worktree's.
+    image: ${SAARTHI_BACKEND_IMAGE:-saarthi_harrington-backend:latest}
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    env_file:
+      - path: ${SAARTHI_ENV_FILE:-.env}
+        required: false
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////tmp/universal.db
+      REDIS_ENABLED: "false"
+      # Paused by the owner on 2026-12-23: no screenshot goes to Gemini.
+      VISION_CLOUD_ENABLED: "false"
+      APP_ENV: development
+      SAARTHI_MOCK: ${SAARTHI_MOCK:-true}
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      - "8031:8000"
+    volumes:
+      - ./backend:/app
