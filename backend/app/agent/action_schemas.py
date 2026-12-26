@@ -76,6 +76,8 @@ class ActionDecision(BaseModel):
     # Vision rung only: what to tap, in words, when the tree has no usable element.
     target_description: str | None = Field(default=None, max_length=120)
     then: list[ActionChunkStep] = Field(default_factory=list, max_length=MAX_CHUNK_STEPS - 1)
+    # With "done" after a search: how well the results fit what was asked for.
+    match: Literal["exact", "similar", "none"] | None = None
 
 
 # --- Wire: server -> phone -------------------------------------------------------------------
@@ -299,6 +301,9 @@ class ActionRun(BaseModel):
     # "page|action|label" of presses after which the page was still the same.
     no_effect: list[str] = Field(default_factory=list)
     last_look: str | None = None
+    # A nameless icon that was pressed ("search|page|place"), and those that did something else.
+    icon_claim: str | None = None
+    wrong_icons: list[str] = Field(default_factory=list)
     looks: list[str] = Field(default_factory=list)
     outcome: str | None = None
     reason_code: str | None = None

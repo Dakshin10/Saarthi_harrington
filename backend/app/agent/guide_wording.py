@@ -252,6 +252,15 @@ def _is_search_hint(name: str, step: dict[str, Any], snap: ScreenSnapshot | None
             and right - left >= _WIDE and bottom - top <= _FLAT)
 
 
+def _is_nameless_icon(step: dict[str, Any], snap: ScreenSnapshot | None) -> bool:
+    """The step's label is what the icon is taken for, and is not written on it."""
+    el = next((e for e in snap.elements if e.id == step.get("element_id")), None) if snap else None
+    return (el is not None and bool(step.get("label")) and el.checked is None
+            and el.role.value != "edit_text"
+            and not any(_text(e) for e in snap.elements  # type: ignore[union-attr]
+                        if el.id in (e.id, e.clickable_ancestor_id)))
+
+
 def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: str,
                    reason: str = "") -> str:
     """One short instruction for the step the user is about to do. [reason] is the model's own line."""
@@ -270,6 +279,8 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
             return open_sentence(app, language)
         return step_sentence(step, language) or say("wait", language)
     name = shown_name(step, snap)
+    if _is_nameless_icon(step, snap):
+        return say("tap_marked", language)  # there is no word to read on it
     if name.lower() in _BACK_ARROWS:
         return say("back", language)
     if not name:

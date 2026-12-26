@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from app.safety.addresses import mask_address
+
 _S = r"[\s\u00a0-]?"
 # Written as people write them. "999 1299 799" are prices and "7 8 9 10 11 12" are days.
 PHONE = re.compile(
@@ -17,7 +19,9 @@ _EMAIL = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)+")
 _LONG_ID = re.compile(rf"(?<!\d)\d{{4}}{_S}\d{{4}}{_S}\d{{4}}(?:{_S}\d{{4}})?(?!\d)")
 
 
-def mask_private(text: str) -> str:
+def mask_private(text: str, goal: str = "") -> str:
+    """[goal] keeps the place that the task is about ("Central Station, ...")."""
+    text = mask_address(text, goal)
     text = _EMAIL.sub("[email]", text)
     text = PHONE.sub("[phone]", text)
     return _LONG_ID.sub("[number]", text)

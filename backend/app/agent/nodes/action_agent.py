@@ -101,16 +101,27 @@ from app.agent.action_youtube import VIDEO_RUNG, youtube_next
 from app.agent.guide_checks import is_only_unnamed_button, person_not_listed, results_shown
 from app.agent.guide_wording import guide_app_name, guide_sentence
 from app.agent.guide_wording import say as guide_say
+from app.agent.icon_evidence import icon_verdict, outcome_seen
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
 from app.agent.outcome_proof import not_proven, remember_first_look
 from app.agent.person_names import fits_name
 from app.agent.prompts.messages import get_message
 from app.agent.schemas import Element, ScreenSnapshot
+from app.agent.search_proof import (
+    classify,
+    goes_past_results,
+    is_echo,
+    loses_the_words,
+    search_subject,
+    spoken_words,
+    surely_missing,
+)
 from app.agent.state import SessionState
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm import budget
+from app.safety.addresses import address_choice
 from app.safety.emergency import is_emergency
 from app.safety.policy import (
     FINAL_BUTTON,
@@ -119,10 +130,13 @@ from app.safety.policy import (
     compute_risk_tier,
     is_refused_intent,
 )
+from app.safety.private_numbers import mask_private
 
 log = get_logger(__name__)
 
 _SEARCH_RETRIES = 3
+_WRONG_ICONS_KEPT = 8
+_FEW_RESULTS = 6  # fewer texts than this below the header: tabs and menus, or a page still loading
 _GUIDE_UNSHOWN = 6  # steps in a row that the phone could not show
 _GUIDE_WAITS = 4  # looks in a row at a screen that is still loading
 USER_TAPPED_OTHER = "user_tapped_other"
@@ -411,7 +425,8 @@ async def _invoke_model(prompt: str) -> dict[str, Any] | None:
 _LARGEST_ROW = 0.25  # share of the screen height: anything taller is a page or a panel
 _UNLABELLED_OK = frozenset({"switch", "checkbox", "radio", "edit_text"})
 _NO_LABEL = ("element_id '{}' has no label. Use an element whose text names the target, or "
-             "open_app to open an app")
+             "open_app to open an app. If it is an icon without text whose place shows what it does, set "
+             "target_description to one of: search, back, close, menu, clear, filter, save")
 
 
 def _resolve_target(
@@ -530,7 +545,12 @@ def validate_action_decision(
                 # It may be the one that saves: the user is told to check first.
                 return WireStep(action=action, element_id=el.id, risk="medium"), None  # type: ignore[arg-type]
             if not _label(el) and el.role.value not in _UNLABELLED_OK:
-                return None, _NO_LABEL.format(el_id)
+                icon = icon_verdict(el, decision.target_description, snap) if action == "tap" else None
+                if icon is None:
+                    return None, _NO_LABEL.format(el_id)
+                # The phone checks the purpose like a name, and finds the icon again by its place.
+                return WireStep(action="tap", element_id=el.id, label=icon.purpose.capitalize(),
+                                risk="medium" if icon.verdict == "confirm" else risk), None  # type: ignore[arg-type]
             return WireStep(action=action, element_id=el.id, risk=risk,  # type: ignore[arg-type]
                             label=_label(el)), None
         if action == "type_text":
@@ -699,6 +719,93 @@ def _wait_for_fares(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     return _done(run, "failed", "no_fares", run.language, speech=msg("no_fares", run.language))
 
 
+_ADDRESS_IS_THE_USERS = (
+    "'{}' chooses a delivery address, and that belongs to the user. Close this sheet, or go on with "
+    "something that needs no address. Only when there is no other way, answer with the same tap "
+    "again: the user is then asked")
+_OTHER_WORDS = "type the words of the goal: '{}' is not what the user asked for"
+_ONLY_SUGGESTIONS = ("these are suggestions under the keyboard, not the results. Open the results. If "
+                     "this app shows its results here, answer done again with the result")
+_NOT_NAMED = ("no result on this page names '{}'. If a result is the same thing under another name, "
+              "answer done again with that result and match exact. If '{}' is a name or a model that "
+              "is not here, answer done with match similar")
+_NOT_A_RESULT = "element '{}' is only the search words. Name a result, or go on with the task"
+
+
+_WRONG_ICON = ("the icon without a name that was pressed last was not {}: this is another page. Go back "
+               "if it does not help, and choose another way")
+
+
+def _nameless(step: WireStep, snap: ScreenSnapshot) -> Element | None:
+    el = next((e for e in snap.elements if e.id == step.element_id), None)
+    if step.action != "tap" or el is None or _label(el) or el.role.value in _UNLABELLED_OK:
+        return None
+    return el
+
+
+def _icon_key(el: Element, snap: ScreenSnapshot) -> str:
+    return f"{signature(snap)}|{[round(x, 2) for x in el.bounds_norm]}"
+
+
+def _icon_was_wrong(run: ActionRun, snap: ScreenSnapshot) -> str | None:
+    """What the icon pressed last was taken for, when the page after it shows something else."""
+    claim, run.icon_claim = run.icon_claim, None
+    if claim is None or not run.executed or run.executed[-1]["action"] != "tap":
+        return None
+    purpose, key = claim.split("|", 1)
+    if outcome_seen(purpose, key.rsplit("|", 1)[0], snap):
+        return None
+    run.wrong_icons = [*run.wrong_icons, key][-_WRONG_ICONS_KEPT:]
+    return purpose
+
+
+def _searched(run: ActionRun) -> str | None:
+    """What was searched for in this run, once its words were sent."""
+    subject = search_subject(run.goal)
+    sent = run.intent_kind == "SEARCH" or any(s["action"] == "type_text" for s in run.executed)
+    return subject if subject and sent else None
+
+
+def _not_found(run: ActionRun, subject: str, *, nothing: bool) -> dict[str, Any]:
+    """The search was done and what was asked for is not there: said plainly, never "done"."""
+    code = "no_results" if nothing else "no_exact_match"
+    return _done(run, "stopped", code, run.language,
+                 speech=msg(code, run.language).format(x=subject))
+
+
+def _judge_search(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot, *, told: bool,
+                  ) -> tuple[dict[str, Any] | None, str | None]:
+    """The end of a search that found something else, or why "done" is not accepted yet."""
+    subject = _searched(run)
+    if subject is None or "launcher" in snap.package or goes_past_results(run.goal):
+        return None, None
+    found = classify(subject, snap)
+    if (found.kind in ("similar", "unrelated") and found.results < _FEW_RESULTS and run.executed
+            and run.executed[-1]["action"] in _OPENS_A_PAGE and not snap.keyboard_visible
+            and decision.match != "exact"):
+        return _command(run, snap, "tree", [WireStep(action="wait")]), None  # they may still load
+    if found.kind == "none" or decision.match == "none":
+        return _not_found(run, subject, nothing=True), None
+    if snap.keyboard_visible and not told:
+        return None, _ONLY_SUGGESTIONS
+    if found.kind == "exact":
+        return None, None
+    if surely_missing(found) or decision.match == "similar":
+        return _not_found(run, subject, nothing=False), None
+    proof = next((e for e in snap.elements if e.id == decision.element_id), None)
+    if proof is None or is_echo(proof, snap, subject):
+        return None, _NOT_A_RESULT.format(decision.element_id)
+    if not told or decision.match is None:
+        words = spoken_words(subject, found.missing)
+        return None, _NOT_NAMED.format(words, words)
+    return None, None
+
+
+def _chooses_address(step: WireStep, snap: ScreenSnapshot) -> bool:
+    return step.action in ("tap", "long_press", "type_text") and address_choice(
+        step.element_id, step.label, [e.model_dump() for e in snap.elements])
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
         speech = msg("ride_options", run.language)
@@ -717,10 +824,15 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             and not _just_waited(run, _EMPTY_LOOKS)):
         return _command(run, snap, "tree", [WireStep(action="wait")])
     err = _CANNOT_SCROLL.format(run.dead_scroll) if run.dead_scroll else None
+    if (wrong := _icon_was_wrong(run, snap)) is not None:
+        err = _WRONG_ICON.format(wrong)
     unproven = False
     whole = False
+    told = False  # a search that looks unfinished is questioned once, with one more try
     raw: dict[str, Any] | None = None
-    for attempt in range(_MODEL_TRIES):
+    for attempt in range(_MODEL_TRIES + 1):
+        if attempt >= _MODEL_TRIES + told:
+            break
         if attempt and budget.is_low():
             return _done(run, "failed", "out_of_time", run.language)
         prompt = build_prompt(run, snap, err, whole=whole)
@@ -755,6 +867,12 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             if err is not None:
                 unproven = True
                 continue
+            ended, err = _judge_search(run, decision, snap, told=told)
+            if ended is not None:
+                return ended
+            if err is not None:
+                unproven = told = True
+                continue
             return _done(run, "done", "model_done", run.language)
         if decision.action == "ask_user":
             if attempt == 0 and _asks_before_starting(run, snap):
@@ -770,9 +888,23 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                          chip_list=[o for o in decision.options if o.strip()][:3])
         if steps[0].action == "tap" and _under_floating_bar(steps[0].element_id, snap):
             steps = [WireStep(action="scroll_down")]
+        if attempt == 0 and _chooses_address(steps[0], snap):
+            err = _ADDRESS_IS_THE_USERS.format(mask_private(steps[0].label or "this"))
+            continue
+        typed = next((s.text for s in steps if s.action == "type_text"), None)
+        if typed and attempt == 0 and loses_the_words(run.goal, typed):
+            err = _OTHER_WORDS.format(typed)
+            continue
         if tried_in_vain(run, steps[0], snap):
             err = _IN_VAIN.format(steps[0].label)
             continue
+        icon = _nameless(steps[0], snap)
+        if icon is not None and steps[0].label:
+            if _icon_key(icon, snap) in run.wrong_icons:
+                err = _IN_VAIN.format("the icon")
+                continue
+            run.icon_claim = f"{steps[0].label.lower()}|{_icon_key(icon, snap)}"
+            steps = steps[:1]  # what follows depends on what the icon really does
         steps, run.pending_switch, err = _stop_at_switch(run, steps, snap)
         if err is not None:
             continue
@@ -781,6 +913,12 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             return _wait_for_fares(run, snap)
         rung = "vision" if steps and steps[0].action == "vision_tap" else "tree"
         return _command(run, snap, rung, steps, decision.say or msg("acting", run.language))
+    if told and run.executed and run.executed[-1]["action"] in _OPENS_A_PAGE:
+        return _command(run, snap, "tree", [WireStep(action="wait")])  # the results may still load
+    if told and not snap.keyboard_visible and not goes_past_results(run.goal):
+        # Pictures without words, or a page the model cannot name a result on: said, not claimed.
+        return _done(run, "stopped", "results_not_read", run.language,
+                     speech=msg("results_not_read", run.language))
     if unproven:
         return _done(run, "failed", "done_not_proven", run.language,
                      speech=guide_say("unproven", run.language))
@@ -1214,6 +1352,28 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
     return await _tree_rung(run, snap)
 
 
+def _search_opened(run: ActionRun, snap: ScreenSnapshot | None) -> dict[str, Any] | None:
+    """An intent opened the results of a search. Opening them proves nothing: they are read first.
+
+    None leaves a page that does not name what was asked for to the model.
+    """
+    spec = run.intent_spec or {}
+    subject = str(spec.get("query") or "")
+    if snap is None:
+        return _done(run, "stopped", "results_not_read", run.language,
+                     speech=msg("results_not_read", run.language))
+    if snap.package == spec.get("package"):
+        found = classify(subject, snap)
+        if found.kind == "exact":
+            return _done(run, "done", "intent_done", run.language)
+        if found.kind == "none":
+            return _not_found(run, subject, nothing=True)
+    if not _just_waited(run, _EDITOR_WAITS):
+        return _command(run, snap, "intent", [WireStep(action="wait")])
+    run.intent_used = False  # what follows is the model's work on this page
+    return None
+
+
 def _counts_as_invalid(run: ActionRun, event: dict[str, Any], snap: ScreenSnapshot | None) -> bool:
     """In guide mode only a step that fails again on an unchanged screen is a fault of ours."""
     if run.mode == "action":
@@ -1404,7 +1564,11 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         run.unshown_steps = 0
         run.dead_scroll = None
     to_play = bool((run.intent_spec or {}).get("play"))  # the video itself is still to be opened
-    if outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed and not to_play:
+    if outcome == "DONE" and run.intent_kind == "SEARCH" and run.executed and not to_play:
+        shown = _search_opened(run, snap)
+        if shown is not None:
+            return shown
+    elif outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed and not to_play:
         # The app is open and nothing is left to press, whether or not its screen can be read.
         speech = _left_to_user(run)
         return _done(run, "done", "intent_done", lang, speech=speech)

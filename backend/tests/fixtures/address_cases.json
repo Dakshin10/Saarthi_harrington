@@ -1,0 +1,41 @@
+{
+  "about": "Invented postal addresses for the server (addresses.py) and the phone (AddressText.kt). Both test suites read this file.",
+  "masked": [
+    ["Home, 12 Example Street, Sample Nagar, Town 600001", "Home, [address]"],
+    ["12/4 Example Street, Sample Nagar, Tamil Nadu 600 001, India", "[address]"],
+    ["Flat 3B, Example Towers, Sample Nagar, India", "[address]"],
+    ["14/1, 14/1, Example Colony, Sample Post, 169/1B2, Test Housing Unit Phase", "[address]"],
+    ["Other - 14/1, Example Colony, Sample Post", "Other, [address]"],
+    ["14/1 ,Example Colony, Sample Post, Test Housing Unit Phase 1, Sample Industrial Est", "[address]"],
+    ["Current Address Name is  Other , Address Description is : 14/1, 14/1, Example Colony", "[address]"],
+    ["Address Name is  Home, Address Description is  98, Sample, 327, Example Hall Rd, T", "[address]"],
+    ["Delivering to 12, Example Road", "[address]"],
+    ["Current location Sample Private Industrial Estate", "Current location [address]"],
+    ["Example Inn Hosur Road, 396/48, Hosur Rd, Sample Layou", "[address]"],
+    ["No. 7, Sample Apartments, Example Lane", "[address]"]
+  ],
+  "kept": [
+    "Biryani, Raita, Salad, ₹250000", "Bike, Auto, Cab", "Sample Nagar", "4.2, 25 mins, 3 km",
+    "1,00,000 views, 2 days ago", "Select your address", "Use my Current Location",
+    "Enable your current location for better services", "Search location manually",
+    "Road bike 26, size 17", "Abbey Road, 17 songs", "LAVA Bold N4 Lite (Ghost Silver, 32 GB), 4,",
+    "₹15, ₹14 OFF, MAGGI 2-Minute Instant Noodles", "Friday, 18 December, 1 event",
+    "6:00 AM, Every day", "Home", "Delivery in 9 mins", "Notifications, Block, Mute",
+    "Page 1 of 3", "Sort & Filter", "12, 13, 14"
+  ],
+  "with_a_goal": [
+    ["Central Station, Example Road, Town 600003, India", "book a ride to central station", "Central Station, Example Road, Town 600003, India"],
+    ["Home, 12 Example Street, Sample Nagar, Town 600001", "find dosa in sample nagar", "Home, [address]"],
+    ["14/1, Example Colony, Sample Post", "find food near example colony", "[address]"]
+  ],
+  "choosers": [
+    ["Select your address", "Home"], ["Select a saved address"], ["Use my Current Location"],
+    ["Choose delivery location"], ["Add new address"], ["Select Your Location", "Search for area, street name"]
+  ],
+  "not_choosers": [
+    ["Home, [address]", "Offers"], ["Where do you want to go?", "Select drop location"],
+    ["Choose pickup location", "Use current location"], ["Delivery in 9 mins"], ["Wi-Fi", "Location"]
+  ],
+  "choosing_buttons": ["Deliver here", "Deliver to this address", "Confirm address", "Confirm location",
+    "Save address", "Set as default address", "Enable your current location for better services"]
+}

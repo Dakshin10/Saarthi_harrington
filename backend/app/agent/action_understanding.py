@@ -32,6 +32,7 @@ from app.agent.action_messaging import parse_message_goal
 from app.agent.action_settings import match_setting
 from app.agent.intent_fidelity import extract_direction
 from app.agent.prompts.sanitization import UNTRUSTED_DATA_RULE, sanitize_untrusted_text
+from app.agent.search_proof import loses_the_words, search_subject
 from app.agent.spoken_language import language_label
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -191,6 +192,9 @@ def unfaithful(spoken: str, command: str) -> str | None:
         # A name in another script ("அம்மாவுக்கு") cannot be compared; the Send question shows it.
         if spoken.isascii() and not message.to_self and _plain(message.who) not in said:
             return "person_changed"
+    asked_for, kept = search_subject(spoken), search_subject(command)
+    if asked_for and kept and loses_the_words(spoken, kept):
+        return "search_words_lost"
     dial = match_dial(command)
     if dial is not None and _digits(str(dial["number"])) not in _digits(spoken):
         return "number_changed"

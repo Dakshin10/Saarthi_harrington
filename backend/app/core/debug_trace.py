@@ -23,6 +23,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.safety.private_numbers import mask_private
 
 log = get_logger(__name__)
 
@@ -60,7 +61,13 @@ def clean(value: Any) -> Any:
         return out
     if isinstance(value, list | tuple):
         return [clean(v) for v in value]
-    return value
+    return _masked(value) if isinstance(value, str) else value
+
+
+def _masked(text: str) -> str:
+    """Addresses, phone numbers and mails out of a label, or out of each field of a prompt."""
+    return "\n".join("|".join(mask_private(part) for part in line.split("|"))
+                     for line in text.split("\n"))
 
 
 def record(kind: str, *, image: bytes | None = None, **fields: Any) -> None:

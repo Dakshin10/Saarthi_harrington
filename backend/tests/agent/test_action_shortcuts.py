@@ -365,15 +365,17 @@ def test_longer_or_other_requests_are_not_searches(goal: str) -> None:
     assert match_search(goal) is None
 
 
-async def test_search_is_done_when_the_results_open(no_model: list[str]) -> None:
+async def test_search_is_not_done_when_the_results_cannot_be_read(no_model: list[str]) -> None:
     st = await start(new_state(), "Search for how to pay a bill on YouTube", HOME)
     if (st.directive or {})["type"] == "ACT_STEP":  # "pay" goals may be refused outright
         pytest.fail("a goal about paying must stay refused")
     st = await start(new_state(), "Search for old Tamil songs on YouTube", HOME)
     assert step(st)["label"] == "YouTube"  # the app's name, never the user's words
-    st = await result(st, None)  # its screen cannot be read: still done
+    st = await result(st, None)  # opening it proves nothing: the user is told to look
     d = st.directive or {}
-    assert (d["outcome"], d["reason_code"], d["speech_text"]) == ("done", "intent_done", "Done.")
+    assert (d["outcome"], d["reason_code"], d["speech_text"]) == (
+        "stopped", "results_not_read",
+        "I opened the search, but I cannot read the results. Please look at the screen.")
 
 
 async def test_number_is_typed_but_the_user_presses_call(no_model: list[str]) -> None:

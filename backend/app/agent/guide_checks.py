@@ -9,6 +9,7 @@ from app.agent.action_messaging import SELF_LABEL, parse_message_goal
 from app.agent.action_schemas import ActionRun
 from app.agent.person_names import fits_name
 from app.agent.schemas import Element, ScreenSnapshot
+from app.agent.search_proof import classify, surely_missing
 
 _BUTTON_ROLES = frozenset({"button", "image_button", "image"})
 _BUTTON_SIDE = 0.25  # share of the screen: anything larger is a panel, not a button
@@ -55,7 +56,14 @@ def results_shown(run: ActionRun, snap: ScreenSnapshot) -> bool:
     last = next((s for s in reversed(run.executed) if s["action"] != "wait"), None)
     if last is None or not (last["action"] == "type_text" or _plain(last.get("label")) == words):
         return False
-    return any(e.visible and _plain(t) == words for e in snap.elements for t in (e.text, e.desc))
+    if not any(e.visible and _plain(t) == words for e in snap.elements for t in (e.text, e.desc)):
+        return False
+    shown = classify(query, snap)
+    if shown.kind == "exact":
+        return True
+    # A search for videos on a theme shows titles without its words. An invented name, a number that
+    # no result has, or a page without results is not shown.
+    return found is not None and shown.results > 0 and shown.kind != "none" and not surely_missing(shown)
 
 
 def _addressee(goal: str) -> str | None:

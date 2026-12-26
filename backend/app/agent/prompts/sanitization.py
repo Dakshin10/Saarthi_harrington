@@ -140,10 +140,10 @@ def shortlist_elements(
     return [elements[idx] for idx in chosen_indices]
 
 
-def format_compact_element_line(el: Element) -> str:
+def format_compact_element_line(el: Element, goal: str = "") -> str:
     """Format one UI node cleanly onto a single low-token line."""
-    txt = sanitize_untrusted_text(mask_private(el.text or ""), max_len=80)
-    desc = sanitize_untrusted_text(mask_private(el.desc or ""), max_len=80)
+    txt = sanitize_untrusted_text(mask_private(el.text or "", goal), max_len=80)
+    desc = sanitize_untrusted_text(mask_private(el.desc or "", goal), max_len=80)
     if txt and desc and desc.lower() != txt.lower():
         combined = f"{txt} ({desc})"
         label = combined[:79].rstrip() + "…" if len(combined) > 80 else combined
@@ -166,9 +166,9 @@ def format_compact_element_line(el: Element) -> str:
     return f"{el.id}|{el.role.value}|{label}|{flags}|{bounds}"
 
 
-def format_compact_elements(elements: list[Element]) -> str:
+def format_compact_elements(elements: list[Element], *, goal: str = "") -> str:
     """The chosen nodes, one per line, inside an untrusted data fence."""
-    return wrap_untrusted_ui_block("\n".join(format_compact_element_line(el) for el in elements))
+    return wrap_untrusted_ui_block("\n".join(format_compact_element_line(el, goal) for el in elements))
 
 
 def format_compact_snapshot(
@@ -179,4 +179,4 @@ def format_compact_snapshot(
 ) -> str:
     """Serialize shortlisted snapshot nodes inside an untrusted data fence."""
     return format_compact_elements(
-        shortlist_elements(list(snapshot.elements), goal=goal, max_items=max_items))
+        shortlist_elements(list(snapshot.elements), goal=goal, max_items=max_items), goal=goal)

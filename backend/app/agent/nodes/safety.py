@@ -6,6 +6,7 @@ from typing import Any
 from app.agent.prompts.messages import get_message
 from app.agent.schemas import AskDirective, HoldDirective, SpeakDirective
 from app.agent.state import SessionState
+from app.safety.addresses import address_choice
 from app.safety.emergency import is_emergency
 from app.safety.payment_screen import payment_or_otp_reason
 from app.safety.policy import (
@@ -19,6 +20,7 @@ from app.safety.policy import (
     is_refused_intent,
     veto_step_reason,
 )
+from app.safety.private_numbers import mask_private
 
 
 def _is_payment_or_otp_screen(snapshot: dict[str, Any] | None) -> tuple[bool, str]:
@@ -90,6 +92,9 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
             screen_sensitive=is_sens and action not in _NO_SCREEN_ACTIONS,
             page_texts=page_texts,
         )
+        if verdict == "allow" and action in ("tap", "long_press", "type_text") and address_choice(
+                step.get("element_id"), label, list(elements.values())):
+            verdict, reason = "confirm", "address_choice"
         if reason == "final_button" and run.mode == "guide":
             verdict = "confirm"  # the user presses it: a ring with a warning
         if verdict == "refuse":
@@ -113,7 +118,8 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
         directive.update(steps=kept, warning=True, reason=confirm_reason)
         if kept[0].get("action") in ("tap", "long_press"):
             shown = ScreenSnapshot.model_validate(snap) if snap else None
-            said = guide_warning(kept[0], shown, lang)
+            said = (msg("choose_address", lang) if confirm_reason == "address_choice"
+                    else guide_warning(kept[0], shown, lang))
             directive.update(speech_text=said, caption_text=said)
         return {"directive": directive, "action_run": run.model_dump()}
     directive["steps"] = kept
@@ -132,7 +138,9 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
             handed=asked.message if asked and not run.messaging_off else None,
         )
         directive["details"] = details.model_dump()
-        directive["speech_text"] = confirm_question(details, lang)
+        directive["speech_text"] = (
+            msg("ask_address", lang).format(x=mask_private(details.body or "?"))
+            if confirm_reason == "address_choice" else confirm_question(details, lang))
         directive["caption_text"] = directive["speech_text"]
     return {"directive": directive, "action_run": run.model_dump()}
 

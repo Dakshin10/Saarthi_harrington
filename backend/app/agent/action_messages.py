@@ -48,6 +48,52 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "చివరి అడుగు జరిగిందో లేదో తెలియదు. దయచేసి స్క్రీన్ చూడండి.",
         "ml": "അവസാന ഘട്ടം നടന്നോ എന്ന് ഉറപ്പില്ല. ദയവായി സ്ക്രീൻ നോക്കൂ.",
     },
+    # NEEDS NATIVE REVIEW: every line except English, down to "results_not_read".
+    "no_exact_match": {
+        "en": "I searched, but I do not see \"{x}\" here. The page shows other things.",
+        "ta": "தேடினேன், ஆனால் \"{x}\" இங்கே இல்லை. இந்தப் பக்கத்தில் வேறு பொருட்கள் உள்ளன.",
+        "ta_mixed": "Thedinen, aana \"{x}\" inga illa. Indha page-la vera items irukku.",
+        "hi": "मैंने खोजा, लेकिन \"{x}\" यहाँ नहीं दिखा। इस पेज पर दूसरी चीज़ें हैं।",
+        "kn": "ಹುಡುಕಿದೆ, ಆದರೆ \"{x}\" ಇಲ್ಲಿ ಕಾಣಲಿಲ್ಲ. ಈ ಪುಟದಲ್ಲಿ ಬೇರೆ ವಸ್ತುಗಳಿವೆ.",
+        "te": "వెతికాను, కానీ \"{x}\" ఇక్కడ కనిపించలేదు. ఈ పేజీలో వేరేవి ఉన్నాయి.",
+        "ml": "തിരഞ്ഞു, പക്ഷേ \"{x}\" ഇവിടെ കണ്ടില്ല. ഈ പേജിൽ മറ്റു സാധനങ്ങളാണ്.",
+    },
+    "no_results": {
+        "en": "I searched, but nothing was found for \"{x}\".",
+        "ta": "தேடினேன், ஆனால் \"{x}\" எதுவும் கிடைக்கவில்லை.",
+        "ta_mixed": "Thedinen, aana \"{x}\" edhuvum kidaikkala.",
+        "hi": "मैंने खोजा, लेकिन \"{x}\" के लिए कुछ नहीं मिला।",
+        "kn": "ಹುಡುಕಿದೆ, ಆದರೆ \"{x}\" ಗೆ ಏನೂ ಸಿಗಲಿಲ್ಲ.",
+        "te": "వెతికాను, కానీ \"{x}\" కోసం ఏమీ దొరకలేదు.",
+        "ml": "തിരഞ്ഞു, പക്ഷേ \"{x}\" ഒന്നും കിട്ടിയില്ല.",
+    },
+    "ask_address": {
+        "en": "This app wants a delivery address. Shall I choose \"{x}\"?",
+        "ta": "இந்த ஆப் டெலிவரி முகவரி கேட்கிறது. \"{x}\" தேர்ந்தெடுக்கட்டுமா?",
+        "ta_mixed": "Indha app delivery address kekkudhu. \"{x}\" select pannattuma?",
+        "hi": "यह ऐप डिलीवरी का पता माँग रहा है। क्या मैं \"{x}\" चुनूँ?",
+        "kn": "ಈ ಆ್ಯಪ್ ಡೆಲಿವರಿ ವಿಳಾಸ ಕೇಳುತ್ತಿದೆ. \"{x}\" ಆಯ್ಕೆ ಮಾಡಲೇ?",
+        "te": "ఈ యాప్ డెలివరీ చిరునామా అడుగుతోంది. \"{x}\" ఎంచుకోనా?",
+        "ml": "ഈ ആപ്പ് ഡെലിവറി വിലാസം ചോദിക്കുന്നു. \"{x}\" തിരഞ്ഞെടുക്കട്ടെ?",
+    },
+    "choose_address": {
+        "en": "The app asks for a delivery address. Please choose the right one yourself.",
+        "ta": "ஆப் டெலிவரி முகவரி கேட்கிறது. சரியானதை நீங்களே தேர்ந்தெடுங்கள்.",
+        "ta_mixed": "App delivery address kekkudhu. Sariyaanadha neengale select pannunga.",
+        "hi": "ऐप डिलीवरी का पता पूछ रहा है। सही पता आप ख़ुद चुनिए।",
+        "kn": "ಆ್ಯಪ್ ಡೆಲಿವರಿ ವಿಳಾಸ ಕೇಳುತ್ತಿದೆ. ಸರಿಯಾದದ್ದನ್ನು ನೀವೇ ಆಯ್ಕೆ ಮಾಡಿ.",
+        "te": "యాప్ డెలివరీ చిరునామా అడుగుతోంది. సరైనది మీరే ఎంచుకోండి.",
+        "ml": "ആപ്പ് ഡെലിവറി വിലാസം ചോദിക്കുന്നു. ശരിയായത് നിങ്ങൾ തന്നെ തിരഞ്ഞെടുക്കൂ.",
+    },
+    "results_not_read": {
+        "en": "I opened the search, but I cannot read the results. Please look at the screen.",
+        "ta": "தேடலைத் திறந்தேன், ஆனால் முடிவுகளைப் படிக்க முடியவில்லை. திரையைப் பாருங்கள்.",
+        "ta_mixed": "Search open panniten, aana results padikka mudiyala. Screen-a paarunga.",
+        "hi": "खोज खोल दी, लेकिन नतीजे मैं पढ़ नहीं पा रहा। कृपया स्क्रीन देखिए।",
+        "kn": "ಹುಡುಕಾಟ ತೆರೆದೆ, ಆದರೆ ಫಲಿತಾಂಶಗಳನ್ನು ಓದಲಾಗುತ್ತಿಲ್ಲ. ದಯವಿಟ್ಟು ಪರದೆ ನೋಡಿ.",
+        "te": "శోధన తెరిచాను, కానీ ఫలితాలు చదవలేకపోతున్నాను. దయచేసి స్క్రీన్ చూడండి.",
+        "ml": "തിരച്ചിൽ തുറന്നു, പക്ഷേ ഫലങ്ങൾ വായിക്കാനാവുന്നില്ല. ദയവായി സ്ക്രീൻ നോക്കൂ.",
+    },
     # NEEDS NATIVE REVIEW: every line except English. {x} is the name of a setting or an app.
     "setting_locked": {
         "en": "The phone does not let {x} be changed now. Power saving may be on. "
