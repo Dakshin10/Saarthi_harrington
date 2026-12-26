@@ -21,6 +21,8 @@ services:
       # Paused by the owner on 2026-12-23: no screenshot goes to Gemini.
       VISION_CLOUD_ENABLED: "false"
       APP_ENV: development
+      # Signs only the tokens of this throwaway backend on this computer.
+      JWT_SECRET: ${SAARTHI_DEV_JWT_SECRET:-local-development-only-placeholder}
       SAARTHI_MOCK: ${SAARTHI_MOCK:-true}
       PYTHONDONTWRITEBYTECODE: "1"
     ports:
