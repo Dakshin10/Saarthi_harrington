@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets. The same words as the app where it has them (see action_mode.dart and voice_session_widgets.dart). -->
+<resources>
+    <string name="widget_name">சாரதி</string>
+    <string name="widget_talk">பேசத் தட்டவும்</string>
+    <string name="widget_talk_label">சாரதியிடம் பேசவும்</string>
+    <string name="widget_talk_title">சாரதி: பேசத் தட்டவும்</string>
+    <string name="widget_talk_about">தட்டிவிட்டுப் பேசுங்கள். சாரதி திறந்து உடனே கேட்கும்.</string>
+    <string name="widget_small_title">சாரதி சிறியது</string>
+    <string name="widget_small_about">சாரதியிடம் பேச ஒரு சிறிய பொத்தான்.</string>
+    <string name="widget_guide">வழிகாட்டு</string>
+    <string name="widget_action">ஆக்ஷன்</string>
+    <string name="widget_chosen">%1$s, தேர்ந்தெடுக்கப்பட்டது</string>
+    <string name="widget_mode_title">சாரதி: வழிகாட்டு அல்லது ஆக்ஷன்</string>
+    <string name="widget_mode_about">சாரதி காட்ட வேண்டுமா, தானே செய்ய வேண்டுமா என்று தேர்ந்தெடுத்துப் பேசுங்கள்.</string>
+    <string name="widget_open_app">ஆப் திற</string>
+    <string name="widget_message">செய்தி</string>
+    <string name="widget_call">அழை</string>
+    <string name="widget_event">நிகழ்வு சேர்</string>
+    <string name="widget_shortcuts_title">சாரதி: குறுக்குவழிகள்</string>
+    <string name="widget_shortcuts_about">பேசியே ஆப் திறக்கலாம், செய்தி அனுப்பலாம், அழைக்கலாம், நிகழ்வு சேர்க்கலாம்.</string>
+</resources>

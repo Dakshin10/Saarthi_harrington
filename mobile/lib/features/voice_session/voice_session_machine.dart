@@ -45,6 +45,18 @@ class VoiceSessionMachine {
   static VoiceSessionTransition _opened(VoiceSessionState s, SessionOpened e) {
     final turn = s.turnId + 1;
     final listen = e.listenImmediately && !e.typedMode;
+    final question = e.question;
+    if (listen && question != null) {
+      return _speak(
+        VoiceSessionState(
+          turnId: turn,
+          promptText: question,
+          keepListening: e.keepListening,
+          openingQuestion: question,
+        ),
+        question,
+      );
+    }
     return VoiceSessionTransition(
       VoiceSessionState(
         stage: listen ? VoiceSessionStage.listening : VoiceSessionStage.idle,
@@ -147,6 +159,7 @@ class VoiceSessionMachine {
         silenceStreak: 0,
         thinkingFillerSpoken: false,
         clearPendingUnfinished: true,
+        clearOpeningQuestion: true,
         endAfterSpeech: false,
         launchAfterSpeech: false,
       ),
@@ -189,9 +202,10 @@ class VoiceSessionMachine {
     if (!_isHearing(s, turnId)) return VoiceSessionTransition(s);
     final firstHalf = s.pendingUnfinished;
     if (firstHalf != null) return _understand(s, firstHalf, fromVoice: true);
-    if (s.silenceStreak == 0 && s.keepListening) {
-      // With buttons on screen, ask the same question again; otherwise the general line.
-      final line = s.choices.isEmpty || s.promptText.isEmpty ? copy.firstSilence : s.promptText;
+    final question = s.openingQuestion;
+    if (s.silenceStreak == 0 && (s.keepListening || question != null)) {
+      // A question, or buttons on screen: ask the same again; otherwise the general line.
+      final line = question ?? (s.choices.isEmpty || s.promptText.isEmpty ? copy.firstSilence : s.promptText);
       return _speak(s.copyWith(turnId: s.turnId + 1, promptText: line, silenceStreak: 1), line, deviceOnly: s.isMedicine);
     }
     // Quiet again: stop without a word. The orb shows "Tap to talk"; any buttons still work.
@@ -276,7 +290,8 @@ class VoiceSessionMachine {
         [LaunchGuide(turn)],
       );
     }
-    final reopenMic = s.keepListening && !mediaPlaying && !s.typedMode && !s.permissionMissing;
+    final mayListen = s.openingQuestion != null || (s.keepListening && !mediaPlaying);
+    final reopenMic = mayListen && !s.typedMode && !s.permissionMissing;
     final stage = s.choices.isNotEmpty
         ? VoiceSessionStage.choosing
         : (reopenMic ? VoiceSessionStage.listening : VoiceSessionStage.idle);
@@ -296,6 +311,7 @@ class VoiceSessionMachine {
         stage: VoiceSessionStage.understanding,
         turnId: turn,
         userCaption: e.label,
+        clearOpeningQuestion: true,
         choices: const [],
         choosingYesNo: false,
         transcribing: false,

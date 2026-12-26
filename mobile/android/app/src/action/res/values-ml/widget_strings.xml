@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets. The same words as the app where it has them (see action_mode.dart and voice_session_widgets.dart). NEEDS NATIVE REVIEW. -->
+<resources>
+    <string name="widget_name">സാരഥി</string>
+    <string name="widget_talk">സംസാരിക്കാൻ ടാപ്പ് ചെയ്യൂ</string>
+    <string name="widget_talk_label">സാരഥിയോട് സംസാരിക്കൂ</string>
+    <string name="widget_talk_title">സാരഥി: സംസാരിക്കാൻ ടാപ്പ് ചെയ്യൂ</string>
+    <string name="widget_talk_about">ടാപ്പ് ചെയ്ത് സംസാരിക്കൂ. സാരഥി തുറന്ന് ഉടനെ കേൾക്കും.</string>
+    <string name="widget_small_title">സാരഥി ചെറുത്</string>
+    <string name="widget_small_about">സാരഥിയോട് സംസാരിക്കാൻ ഒരു ചെറിയ ബട്ടൺ.</string>
+    <string name="widget_guide">ഗൈഡ്</string>
+    <string name="widget_action">ആക്ഷൻ</string>
+    <string name="widget_chosen">%1$s, തിരഞ്ഞെടുത്തു</string>
+    <string name="widget_mode_title">സാരഥി: ഗൈഡ് അല്ലെങ്കിൽ ആക്ഷൻ</string>
+    <string name="widget_mode_about">സാരഥി കാണിച്ചുതരണോ സ്വയം ചെയ്യണോ എന്ന് തിരഞ്ഞെടുത്ത് സംസാരിക്കൂ.</string>
+    <string name="widget_open_app">ആപ്പ് തുറക്കൂ</string>
+    <string name="widget_message">സന്ദേശം</string>
+    <string name="widget_call">വിളിക്കൂ</string>
+    <string name="widget_event">ഇവന്റ് ചേർക്കൂ</string>
+    <string name="widget_shortcuts_title">സാരഥി: കുറുക്കുവഴികൾ</string>
+    <string name="widget_shortcuts_about">സംസാരിച്ച് ആപ്പ് തുറക്കാം, സന്ദേശം അയക്കാം, വിളിക്കാം, ഇവന്റ് ചേർക്കാം.</string>
+</resources>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'app_language.dart';
@@ -13,6 +15,9 @@ typedef ActionStatusReader = Future<Map<String, dynamic>?> Function();
 /// Saves consent natively; returns whether native code accepted it.
 typedef ActionConsentWriter = Future<bool> Function(bool granted);
 
+/// Keeps the chosen mode on the phone, where the home screen widget shows it too.
+typedef AssistModeWriter = Future<void> Function(AssistMode mode);
+
 /// Starts a native run; false when it could not start.
 typedef ActionRunStarter = Future<bool> Function(
   String goal,
@@ -27,7 +32,7 @@ typedef GuideRunStarter = Future<bool> Function(String goal, String languageCode
 
 /// "Do it for me" state for the UI. Only the action build reports [available]; in the guide build
 /// nothing here is ever shown. Consent is stored natively and is OFF until the user agrees.
-/// The mode starts as [AssistMode.guide] on every app start.
+/// The mode is the one last chosen, here or on the home screen widget; without consent it is guide.
 class ActionMode {
   static final ValueNotifier<bool> available = ValueNotifier(false);
   static final ValueNotifier<bool> consent = ValueNotifier(false);
@@ -49,6 +54,11 @@ class ActionMode {
   static ActionConsentWriter writeConsent = SaarthiBridge.actionSetConsent;
 
   @visibleForTesting
+  static AssistModeWriter writeMode = _bridgeMode;
+
+  static Future<void> _bridgeMode(AssistMode m) => SaarthiBridge.actionSetMode(m.name);
+
+  @visibleForTesting
   static ActionRunStarter startRun = _bridgeStart;
 
   static Future<bool> _bridgeStart(String goal, String lang, String? url, String? jwt, bool vision) =>
@@ -66,7 +76,12 @@ class ActionMode {
     available.value = s?['available'] == true;
     guideLoop = available.value && s?['guideLoop'] == true;
     consent.value = available.value && s?['consent'] == true;
-    if (!consent.value) mode.value = AssistMode.guide;
+    final saved = s?['mode'];
+    if (!consent.value) {
+      mode.value = AssistMode.guide;
+    } else if (saved is String) {
+      mode.value = saved == AssistMode.action.name ? AssistMode.action : AssistMode.guide;
+    }
   }
 
   /// Granting turns action mode on. Revoking stops any run natively and goes back to guide mode.
@@ -79,6 +94,7 @@ class ActionMode {
     if (granted && ok) {
       consent.value = true;
       mode.value = AssistMode.action;
+      await writeMode(AssistMode.action);
     }
     return ok;
   }
@@ -87,6 +103,7 @@ class ActionMode {
   static bool select(AssistMode m) {
     if (m == AssistMode.action && !(available.value && consent.value)) return false;
     mode.value = m;
+    if (available.value) unawaited(writeMode(m));
     return true;
   }
 
@@ -99,6 +116,7 @@ class ActionMode {
     mode.value = AssistMode.guide;
     readStatus = SaarthiBridge.actionModeStatus;
     writeConsent = SaarthiBridge.actionSetConsent;
+    writeMode = _bridgeMode;
     startRun = _bridgeStart;
   }
 }

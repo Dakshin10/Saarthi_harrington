@@ -117,6 +117,13 @@ class SaarthiBridge {
     }
   }
 
+  /// Saves "guide" or "action" for the next start and for the home screen widget.
+  static Future<void> actionSetMode(String mode) async {
+    try {
+      await _channel.invokeMethod<bool>('actionSetMode', {'mode': mode});
+    } catch (_) {}
+  }
+
   /// Starts a "Do it for me" run. False when it could not start (the caller falls back to guiding).
   static Future<bool> actionStart({
     required String goal,
@@ -432,6 +439,23 @@ class SaarthiBridge {
   static Future<String?> takePendingRequest() async {
     try {
       return await _channel.invokeMethod<String>('takePendingRequest');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Draws the home screen widgets again after the app's language changed. The guide build has none.
+  static Future<void> redrawWidgets() async {
+    try {
+      await _channel.invokeMethod<bool>('actionRedrawWidgets');
+    } catch (_) {}
+  }
+
+  /// The last tap on a home screen widget, read once; null when none.
+  static Future<Map<String, String?>?> takeWidgetTap() async {
+    try {
+      final tap = await _channel.invokeMethod<Map<dynamic, dynamic>>('takeWidgetTap');
+      return tap?.map((k, v) => MapEntry(k.toString(), v?.toString()));
     } catch (_) {
       return null;
     }

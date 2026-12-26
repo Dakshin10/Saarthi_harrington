@@ -3,8 +3,10 @@ package ai.saarthi.action
 import ai.saarthi.action.control.ShizukuControlHost
 import ai.saarthi.action.exec.AccessibilityActionExecutor
 import ai.saarthi.action.exec.ActionTypist
+import ai.saarthi.action.widget.SaarthiWidget
 import ai.saarthi.mode.ModeHooks
 import ai.saarthi.mode.ModeHost
+import ai.saarthi.voice.WidgetTap
 import android.content.Context
 
 /**
@@ -13,10 +15,12 @@ import android.content.Context
  * Bridge methods (channel `ai.saarthi/host`):
  * - `actionModeStatus` → {available, consent, running, shizuku}
  * - `actionSetConsent` {granted} → revoking stops any run and clears action state
+ * - `actionSetMode` {mode} → Boolean: "guide" or "action", also shown on the home screen widget
  * - `actionSetOldGuide` {old} → Boolean: guide with the old engine, or on this loop (default)
  * - `actionSetGuideUserOpensApps` {on} → Boolean: in Guide the user opens the app, or Saarthi does
  * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent, mode?} → Boolean; mode "guide" needs no consent
  * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
+ * - `actionRedrawWidgets`: the app's language changed
  */
 class ActionModeHooks : ModeHooks {
     override val actionModeAvailable: Boolean get() = true
@@ -48,6 +52,7 @@ class ActionModeHooks : ModeHooks {
                 "available" to true,
                 "serviceConnected" to (host != null),
                 "consent" to (ctx?.let { ActionConsent.granted(it) } ?: false),
+                "mode" to (if (ctx != null && AssistModeStore.isAction(ctx)) WidgetTap.ACTION else WidgetTap.GUIDE),
                 "guideLoop" to (ctx?.let { GuideEngine.usesActionLoop(it) } ?: false),
                 "guideUserOpensApps" to (ctx?.let { GuideEngine.userOpensApps(it) } ?: false),
                 "running" to (controller?.running ?: false),
@@ -58,7 +63,14 @@ class ActionModeHooks : ModeHooks {
                 val granted = args["granted"] == true
                 if (!granted) controller?.stop()
                 ActionConsent.set(c, granted)
+                SaarthiWidget.redrawAll(c)
                 true
+            }
+            "actionSetMode" -> {
+                val c = ctx ?: return false
+                val saved = AssistModeStore.set(c, args["mode"] == WidgetTap.ACTION)
+                SaarthiWidget.redrawAll(c)
+                saved
             }
             "actionSetOldGuide" -> {
                 val c = ctx ?: return false
@@ -80,6 +92,11 @@ class ActionModeHooks : ModeHooks {
             }
             "actionSteer" -> {
                 (args["text"] as? String)?.let { controller?.steer(it) }
+                true
+            }
+            "actionRedrawWidgets" -> {
+                val c = ctx ?: return false
+                SaarthiWidget.redrawAll(c)
                 true
             }
             "actionTeachBack" -> {

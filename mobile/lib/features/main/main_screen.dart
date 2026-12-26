@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../companion/companion_bridge.dart';
 import '../../companion/family/family_link_api.dart';
@@ -19,6 +20,7 @@ import '../../core/vision_always_on.dart';
 import '../../core/speech_to_text.dart';
 import '../../core/starter_curriculum.dart';
 import '../../core/user_profile.dart';
+import '../../core/widget_tap.dart';
 import '../confirm/confirm_policy.dart';
 import '../conversation/conversation_controller.dart';
 import '../conversation/voice_screen_router.dart';
@@ -30,6 +32,7 @@ import 'home_scenery.dart';
 import 'main_header_widgets.dart';
 import 'main_talk_widgets.dart';
 import 'voice_interaction_view.dart';
+import 'widget_request.dart';
 
 /// Main (Talk) screen — the single primary screen for the elder.
 /// Holds the big microphone, a box to type in, the Guide | Action switch, and cards for Medicines and
@@ -93,6 +96,9 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   /// This screen started the open conversation, so it must end it when it goes away.
   bool _ownsConversation = false;
 
+  /// Done once the phone has said which modes it has and whether the user agreed to Action.
+  late Future<void> _modeRead;
+
   VoiceSessionDriver get _voice => _controller.voice;
 
   @override
@@ -109,7 +115,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       startPolling: widget.familyPolling,
     );
     _refreshPermissions();
-    unawaited(ActionMode.refresh());
+    _modeRead = ActionMode.refresh();
     unawaited(VisionAlwaysOn.ensure(setupDoneKey: kOnboardingDoneKey));
     if (widget.familyConnected == null) {
       unawaited(CompanionBridge.refreshLocalFamilyConnected());
@@ -214,27 +220,76 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _endVoice(appInBackground: true);
     if (state == AppLifecycleState.resumed) {
       _controller.onAppResumed();
+      _modeRead = ActionMode.refresh(); // the widget's switch may have been moved meanwhile
       _refreshPermissions();
       unawaited(_startPendingRequest());
       unawaited(_familyHost?.refreshNow() ?? Future<void>.value());
     }
   }
 
-  /// A request said during a guide ("actually, open YouTube") starts here as a new conversation.
+  /// What was asked for outside this screen: a tap on a home screen widget, or a request said during
+  /// a guide ("actually, open YouTube"), which starts here as a new conversation.
   Future<void> _startPendingRequest() async {
+    final tap = WidgetTap.from(await SaarthiBridge.takeWidgetTap());
+    if (tap != null) return _startWidgetTap(tap);
     final request = await SaarthiBridge.takePendingRequest();
     if (!mounted || request == null || request.trim().isEmpty) return;
     unawaited(_openVoice(text: request, fromVoice: true));
   }
 
+  /// Goes to the main page, takes over the widget's mode, then listens. An open conversation is ended
+  /// first, so two microphones never run.
+  Future<void> _startWidgetTap(WidgetTap tap) async {
+    await _modeRead;
+    final setupDone = await _setupDone();
+    if (!mounted) return;
+    if (!setupDone) {
+      unawaited(Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false));
+      return;
+    }
+    final page = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == page || route.isFirst);
+    _endVoice();
+    final mode = tap.mode;
+    if (mode != null && !ActionMode.select(mode) && tap.action == null && ActionMode.available.value) {
+      await chooseAssistMode(context, appLanguage.value, mode);
+      return;
+    }
+    final action = tap.action;
+    if (action == null) return;
+    unawaited(SaarthiBridge.stopActiveGuidance());
+    if (ActionMode.available.value) unawaited(SaarthiBridge.actionStop(silent: true));
+    unawaited(_openVoice(shortcut: action));
+  }
+
+  Future<bool> _setupDone() async {
+    try {
+      return (await SharedPreferences.getInstance()).getBool(kOnboardingDoneKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// The one way to start a request. Without [text] it listens at once; with [text] it answers that
   /// request. An open conversation takes the request instead of a second one starting.
-  Future<void> _openVoice({String? text, bool fromVoice = false, bool keepTask = false}) async {
+  /// A [shortcut] on a widget asks its question first.
+  Future<void> _openVoice({
+    String? text,
+    bool fromVoice = false,
+    bool keepTask = false,
+    WidgetAction shortcut = WidgetAction.talk,
+  }) async {
     if (!keepTask) _controller.setTask();
     final request = text?.trim() ?? '';
     if (!_voice.isOpen) {
       _ownsConversation = true;
-      _voice.open(listen: request.isEmpty, typed: request.isNotEmpty && !fromVoice);
+      final lang = conversationLanguage.value;
+      _voice.open(
+        listen: request.isEmpty,
+        typed: request.isNotEmpty && !fromVoice,
+        question: widgetQuestion(shortcut, lang),
+        shapeAnswer: shortcut == WidgetAction.talk ? null : (said) => widgetRequest(shortcut, said, lang),
+      );
     }
     if (request.isNotEmpty) _voice.submit(request, fromVoice: fromVoice);
   }

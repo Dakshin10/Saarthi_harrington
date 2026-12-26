@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The still flower for the widget list, which cannot run drawing code. The petals of overlay/FlowerArt.kt: change them together. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp" android:height="72dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <group android:pivotX="36" android:pivotY="36" android:rotation="302">
+        <path android:pathData="M36,36C33.02,30.12 26.7,24.24 26.7,16.3C26.7,9.83 30.98,6.6 36,6.6C41.02,6.6 45.3,9.83 45.3,16.3C45.3,24.24 38.98,30.12 36,36Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="36" android:endY="6.6">
+                    <item android:color="#F59B35" android:offset="0.05" />
+                    <item android:color="#FBC777" android:offset="0.55" />
+                    <item android:color="#FFE0A4" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <group android:pivotX="36" android:pivotY="36" android:rotation="60">
+        <path android:pathData="M36,36C33.02,30.12 26.7,24.24 26.7,16.3C26.7,9.83 30.98,6.6 36,6.6C41.02,6.6 45.3,9.83 45.3,16.3C45.3,24.24 38.98,30.12 36,36Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="36" android:endY="6.6">
+                    <item android:color="#D96322" android:offset="0.05" />
+                    <item android:color="#D57C55" android:offset="0.55" />
+                    <item android:color="#DC9474" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <group android:pivotX="36" android:pivotY="36" android:rotation="156">
+        <path android:pathData="M36,36C33.02,30.12 26.7,24.24 26.7,16.3C26.7,9.83 30.98,6.6 36,6.6C41.02,6.6 45.3,9.83 45.3,16.3C45.3,24.24 38.98,30.12 36,36Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="36" android:endY="6.6">
+                    <item android:color="#DF6A1E" android:offset="0.05" />
+                    <item android:color="#CB5A2C" android:offset="0.55" />
+                    <item android:color="#C4623F" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <group android:pivotX="36" android:pivotY="36" android:rotation="256">
+        <path android:pathData="M36,36C33.02,30.12 26.7,24.24 26.7,16.3C26.7,9.83 30.98,6.6 36,6.6C41.02,6.6 45.3,9.83 45.3,16.3C45.3,24.24 38.98,30.12 36,36Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="36" android:endY="6.6">
+                    <item android:color="#E67322" android:offset="0.05" />
+                    <item android:color="#C9562B" android:offset="0.55" />
+                    <item android:color="#C56A4D" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <group android:pivotX="36" android:pivotY="36" android:rotation="4">
+        <path android:pathData="M36,36C33.02,30.12 26.7,24.24 26.7,16.3C26.7,9.83 30.98,6.6 36,6.6C41.02,6.6 45.3,9.83 45.3,16.3C45.3,24.24 38.98,30.12 36,36Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="36" android:endY="6.6">
+                    <item android:color="#F0802A" android:offset="0.05" />
+                    <item android:color="#DA662F" android:offset="0.55" />
+                    <item android:color="#D27650" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <group android:pivotX="36" android:pivotY="36" android:rotation="203">
+        <path android:pathData="M36,36C33.02,30.12 26.7,24.24 26.7,16.3C26.7,9.83 30.98,6.6 36,6.6C41.02,6.6 45.3,9.83 45.3,16.3C45.3,24.24 38.98,30.12 36,36Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="36" android:endY="6.6">
+                    <item android:color="#F39A45" android:offset="0.05" />
+                    <item android:color="#F8B57E" android:offset="0.55" />
+                    <item android:color="#FAC79C" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <group android:pivotX="36" android:pivotY="36" android:rotation="102">
+        <path android:pathData="M36,36C33.02,30.12 26.7,24.24 26.7,16.3C26.7,9.83 30.98,6.6 36,6.6C41.02,6.6 45.3,9.83 45.3,16.3C45.3,24.24 38.98,30.12 36,36Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="36" android:endY="6.6">
+                    <item android:color="#F1913A" android:offset="0.05" />
+                    <item android:color="#F7AC6E" android:offset="0.55" />
+                    <item android:color="#FAC394" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <path android:fillColor="#E98A45" android:pathData="M30.45,36a5.55,5.55 0 1,0 11.1,0a5.55,5.55 0 1,0 -11.1,0Z" />
+</vector>

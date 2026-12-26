@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget C: Guide or Action. The switch is 60 dp high, because One UI draws widgets at 80 %:
+     it must still be 48 dp on the screen. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_card"
+    android:forceDarkAllowed="false"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="12dp">
+
+    <ImageView
+        android:id="@+id/widget_flower"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_saarthi_flower" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_name"
+            style="@style/WidgetName"
+            android:layout_width="match_parent"
+            android:layout_height="22dp"
+            android:layout_marginStart="6dp"
+            android:autoSizeMaxTextSize="20sp"
+            android:gravity="center_vertical|start"
+            android:text="@string/widget_name" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:background="@drawable/widget_switch"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/widget_guide"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
+
+                <ImageView
+                    android:id="@+id/widget_guide_icon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_ic_guide" />
+
+                <TextView
+                    android:id="@+id/widget_guide_text"
+                    style="@style/WidgetLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical|start"
+                    android:text="@string/widget_guide" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_action"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_switch_chosen"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="4dp">
+
+                <ImageView
+                    android:id="@+id/widget_action_icon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_ic_action" />
+
+                <TextView
+                    android:id="@+id/widget_action_text"
+                    style="@style/WidgetLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical|start"
+                    android:text="@string/widget_action"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/widget_mic"
+        android:layout_width="60dp"
+        android:layout_height="60dp"
+        android:background="@drawable/widget_mic_circle"
+        android:contentDescription="@string/widget_talk_label"
+        android:padding="14dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_ic_mic" />
+</LinearLayout>
