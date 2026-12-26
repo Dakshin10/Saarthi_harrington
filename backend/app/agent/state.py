@@ -81,3 +81,5 @@ class SessionState(BaseModel):
     action_run: dict[str, Any] | None = None
     # The current action_* client message (ACTION_START / ACTION_RESULT / ACTION_CONTROL).
     action_event: dict[str, Any] | None = Field(default=None, exclude=True)
+    # The last answer in action mode and the message it was given to, for a phone that asks again.
+    action_reply: dict[str, Any] | None = None

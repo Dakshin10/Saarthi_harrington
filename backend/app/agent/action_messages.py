@@ -118,6 +118,16 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "రైడ్‌లు, వాటి ధరలు ఇక్కడ ఉన్నాయి. ఒకటి ఎంచుకుని మీరే బుక్ చేయండి.",
         "ml": "യാത്രകളും അവയുടെ നിരക്കും ഇവിടെയുണ്ട്. ഒന്ന് തിരഞ്ഞെടുത്ത് നിങ്ങൾ തന്നെ ബുക്ക് ചെയ്യൂ.",
     },
+    # NEEDS NATIVE REVIEW: every line except English.
+    "check_place": {
+        "en": "I do not see {place} on this page, so please check where the ride goes first.",
+        "ta": "இந்தப் பக்கத்தில் {place} தெரியவில்லை. பயணம் எங்கே போகிறது என்று முதலில் பாருங்கள்.",
+        "ta_mixed": "Indha page-la {place} theriyala. Ride enga pogudhunu mudhalla paarunga.",
+        "hi": "इस पेज पर {place} नहीं दिख रहा। पहले देख लीजिए कि सवारी कहाँ जाएगी।",
+        "kn": "ಈ ಪುಟದಲ್ಲಿ {place} ಕಾಣುತ್ತಿಲ್ಲ. ಸವಾರಿ ಎಲ್ಲಿಗೆ ಹೋಗುತ್ತದೆ ಎಂದು ಮೊದಲು ನೋಡಿ.",
+        "te": "ఈ పేజీలో {place} కనిపించడం లేదు. రైడ్ ఎక్కడికి వెళ్తుందో ముందు చూడండి.",
+        "ml": "ഈ പേജിൽ {place} കാണുന്നില്ല. യാത്ര എങ്ങോട്ടാണെന്ന് ആദ്യം നോക്കൂ.",
+    },
     "call_button": {
         "en": "The number is ready. Press the green call button yourself.",
         "ta": "எண் தயார். பச்சை அழைப்பு பொத்தானை நீங்களே அழுத்துங்கள்.",

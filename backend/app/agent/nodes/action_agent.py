@@ -59,7 +59,7 @@ from app.agent.action_prompt import (
     choose_elements,
     vision_may_help,
 )
-from app.agent.action_rides import fares_missing, looks_left, ride_options_shown
+from app.agent.action_rides import fares_missing, looks_left, place_not_seen, ride_options_shown
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
     ActionChunkStep,
@@ -681,8 +681,10 @@ def _wait_for_fares(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
 
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
-        return _done(run, "done", "ride_options", run.language,
-                     speech=msg("ride_options", run.language), chip_list=[])
+        speech = msg("ride_options", run.language)
+        if place := place_not_seen(run.goal, snap):
+            speech = f"{speech} {msg('check_place', run.language).format(place=place)}"
+        return _done(run, "done", "ride_options", run.language, speech=speech, chip_list=[])
     if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
         return _done(run, "done", "switch_set", run.language)
     if choice_as_asked(run.goal, snap):

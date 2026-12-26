@@ -17,6 +17,11 @@ _OTHER_GOAL = re.compile(r"\b(?:history|past|previous|last|cancel|my (?:rides?|t
                          r"insurance|rental)\b", re.IGNORECASE)
 _PRICE = re.compile(r"(?:₹|\brs\.?)\s*\d", re.IGNORECASE)
 _FARE = re.compile(r"\bfare\b|\bdrop[- ]?off\b", re.IGNORECASE)
+_PLACE = re.compile(
+    r"\bto (?!book\b|get\b|go\b|call\b|find\b|order\b|take\b|a\b)(?:the )?(.+?)"
+    rf"(?= (?:from|in an?|by|with|on|using|for|now|today|tomorrow|at \d)\b| in {_RIDE_APP}\b|[.,?!]|$)",
+    re.IGNORECASE)
+_NO_PLACE = frozenset({"home", "work", "office", "the", "near", "road", "street"})
 _LOOKS = 4  # each look is a "wait" on the phone, about a second
 _ENOUGH = 2  # one fare may be an advert or a ride that is already chosen
 
@@ -27,6 +32,20 @@ def ride_options_shown(goal: str, snap: ScreenSnapshot) -> bool:
         return False
     lines = (f"{e.text or ''} {e.desc or ''}" for e in snap.elements if e.visible)
     return sum(bool(_PRICE.search(t) and _FARE.search(t)) for t in lines) >= _ENOUGH
+
+
+def place_not_seen(goal: str, snap: ScreenSnapshot) -> str | None:
+    """The place the user named, when no word of it is on the page with the fares.
+
+    Some apps do not repeat it there, so this is no error: the user is asked to check it.
+    """
+    found = _PLACE.search(goal)
+    place = found.group(1).strip() if found else ""
+    if not place.isascii():
+        return None  # the app may write the name in another script
+    words = {w for w in re.findall(r"\w{3,}", place.lower()) if w not in _NO_PLACE}
+    page = " ".join(f"{e.text or ''} {e.desc or ''}" for e in snap.elements if e.visible).lower()
+    return place if words and not any(w in page for w in words) else None
 
 
 def fares_missing(goal: str, snap: ScreenSnapshot) -> bool:
