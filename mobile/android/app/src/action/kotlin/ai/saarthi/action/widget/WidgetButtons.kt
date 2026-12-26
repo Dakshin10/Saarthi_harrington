@@ -19,5 +19,16 @@ object WidgetButtons {
     val smallTalk = WidgetButton("small", WidgetTap.TALK, mode = null)
     val talk = WidgetButton("talk", WidgetTap.TALK, mode = null)
 
-    val all: List<WidgetButton> = listOf(smallTalk, talk)
+    val modeTalkGuide = WidgetButton("mode", WidgetTap.TALK, WidgetTap.GUIDE)
+    val modeTalkAction = WidgetButton("mode", WidgetTap.TALK, WidgetTap.ACTION)
+    val chooseGuide = WidgetButton("mode", action = null, mode = WidgetTap.GUIDE, opensApp = false)
+    private val switchToAction = WidgetButton("mode", action = null, mode = WidgetTap.ACTION, opensApp = false)
+    private val askForConsent = WidgetButton("mode", action = null, mode = WidgetTap.ACTION)
+
+    /** Without the user's consent, Action opens the app, which shows the consent page. */
+    fun chooseAction(consent: Boolean): WidgetButton = if (consent) switchToAction else askForConsent
+
+    val all: List<WidgetButton> = listOf(
+        smallTalk, talk, modeTalkGuide, modeTalkAction, chooseGuide, switchToAction, askForConsent,
+    )
 }

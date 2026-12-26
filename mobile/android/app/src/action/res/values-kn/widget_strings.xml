@@ -8,4 +8,9 @@
     <string name="widget_talk_about">ಒತ್ತಿ ಮಾತನಾಡಿ. ಸಾರಥಿ ತೆರೆದು ತಕ್ಷಣ ಕೇಳುತ್ತದೆ.</string>
     <string name="widget_small_title">ಸಾರಥಿ ಚಿಕ್ಕದು</string>
     <string name="widget_small_about">ಸಾರಥಿಯೊಂದಿಗೆ ಮಾತನಾಡಲು ಚಿಕ್ಕ ಬಟನ್.</string>
+    <string name="widget_guide">ಗೈಡ್</string>
+    <string name="widget_action">ಆಕ್ಷನ್</string>
+    <string name="widget_chosen">%1$s, ಆಯ್ಕೆಯಾಗಿದೆ</string>
+    <string name="widget_mode_title">ಸಾರಥಿ: ಗೈಡ್ ಅಥವಾ ಆಕ್ಷನ್</string>
+    <string name="widget_mode_about">ಸಾರಥಿ ತೋರಿಸಬೇಕೇ ಅಥವಾ ತಾನೇ ಮಾಡಬೇಕೇ ಎಂದು ಆರಿಸಿ, ನಂತರ ಮಾತನಾಡಿ.</string>
 </resources>

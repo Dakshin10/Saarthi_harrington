@@ -117,6 +117,13 @@ class SaarthiBridge {
     }
   }
 
+  /// Saves "guide" or "action" for the next start and for the home screen widget.
+  static Future<void> actionSetMode(String mode) async {
+    try {
+      await _channel.invokeMethod<bool>('actionSetMode', {'mode': mode});
+    } catch (_) {}
+  }
+
   /// Starts a "Do it for me" run. False when it could not start (the caller falls back to guiding).
   static Future<bool> actionStart({
     required String goal,

@@ -54,7 +54,7 @@ abstract class SaarthiWidget : AppWidgetProvider() {
         private const val MIN_WIDTH_DP = 100f
         private const val MIN_HEIGHT_DP = 40f
 
-        private val providers = listOf(SmallWidget::class.java, TalkWidget::class.java)
+        private val providers = listOf(SmallWidget::class.java, TalkWidget::class.java, ModeWidget::class.java)
 
         /** Draws every widget on the home screen again, after the language or the mode changed. */
         fun redrawAll(context: Context) {
@@ -104,13 +104,17 @@ internal fun RemoteViews.onTap(context: Context, viewId: Int, button: WidgetButt
     setContentDescription(viewId, label)
 }
 
-private fun WidgetButton.pendingIntent(context: Context): PendingIntent {
-    val intent = Intent(context, MainActivity::class.java)
+internal fun WidgetButton.pendingIntent(context: Context): PendingIntent {
+    val intent = Intent(context, if (opensApp) MainActivity::class.java else WidgetSwitchReceiver::class.java)
         .setAction(WidgetTap.INTENT_ACTION)
         .setData(Uri.parse(data))
         .putExtra(WidgetTap.EXTRA_ACTION, action)
         .putExtra(WidgetTap.EXTRA_MODE, mode)
     val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    if (!opensApp) {
+        intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        return PendingIntent.getBroadcast(context, requestCode, intent, flags)
+    }
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     return PendingIntent.getActivity(context, requestCode, intent, flags)
 }

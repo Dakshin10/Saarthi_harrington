@@ -219,6 +219,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _endVoice(appInBackground: true);
     if (state == AppLifecycleState.resumed) {
       _controller.onAppResumed();
+      _modeRead = ActionMode.refresh(); // the widget's switch may have been moved meanwhile
       _refreshPermissions();
       unawaited(_startPendingRequest());
       unawaited(_familyHost?.refreshNow() ?? Future<void>.value());

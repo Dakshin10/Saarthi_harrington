@@ -15,6 +15,13 @@ class WidgetButtonsTest {
     }
 
     @Test
+    fun actionOpensTheAppOnlyToAskForConsent() {
+        assertEquals(true, WidgetButtons.chooseAction(consent = false).opensApp)
+        assertEquals(false, WidgetButtons.chooseAction(consent = true).opensApp)
+        assertEquals(false, WidgetButtons.chooseGuide.opensApp)
+    }
+
+    @Test
     fun everyButtonSendsATapTheAppAccepts() {
         for (b in WidgetButtons.all) {
             assertNotNull(b.data, WidgetTap.parse(WidgetTap.INTENT_ACTION, b.action, b.mode))

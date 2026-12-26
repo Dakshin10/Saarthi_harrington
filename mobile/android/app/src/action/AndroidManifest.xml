@@ -48,5 +48,20 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_small_info" />
         </receiver>
+        <!-- Moves the switch without opening the app. Only our own widget can reach it. -->
+        <receiver
+            android:name="ai.saarthi.action.widget.WidgetSwitchReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="ai.saarthi.action.widget.ModeWidget"
+            android:exported="false"
+            android:label="@string/widget_mode_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mode_info" />
+        </receiver>
     </application>
 </manifest>

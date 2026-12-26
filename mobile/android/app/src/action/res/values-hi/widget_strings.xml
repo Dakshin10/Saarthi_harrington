@@ -8,4 +8,9 @@
     <string name="widget_talk_about">दबाएँ और बोलें। सारथी खुलकर तुरंत सुनता है।</string>
     <string name="widget_small_title">सारथी छोटा</string>
     <string name="widget_small_about">सारथी से बात करने का छोटा बटन।</string>
+    <string name="widget_guide">गाइड</string>
+    <string name="widget_action">एक्शन</string>
+    <string name="widget_chosen">%1$s, चुना हुआ</string>
+    <string name="widget_mode_title">सारथी: गाइड या एक्शन</string>
+    <string name="widget_mode_about">चुनें कि सारथी तरीका दिखाए या खुद करे, फिर बोलें।</string>
 </resources>

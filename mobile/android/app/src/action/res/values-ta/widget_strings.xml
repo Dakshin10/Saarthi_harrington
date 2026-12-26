@@ -8,4 +8,9 @@
     <string name="widget_talk_about">தட்டிவிட்டுப் பேசுங்கள். சாரதி திறந்து உடனே கேட்கும்.</string>
     <string name="widget_small_title">சாரதி சிறியது</string>
     <string name="widget_small_about">சாரதியிடம் பேச ஒரு சிறிய பொத்தான்.</string>
+    <string name="widget_guide">வழிகாட்டு</string>
+    <string name="widget_action">ஆக்ஷன்</string>
+    <string name="widget_chosen">%1$s, தேர்ந்தெடுக்கப்பட்டது</string>
+    <string name="widget_mode_title">சாரதி: வழிகாட்டு அல்லது ஆக்ஷன்</string>
+    <string name="widget_mode_about">சாரதி காட்ட வேண்டுமா, தானே செய்ய வேண்டுமா என்று தேர்ந்தெடுத்துப் பேசுங்கள்.</string>
 </resources>

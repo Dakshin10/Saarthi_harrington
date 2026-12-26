@@ -8,4 +8,9 @@
     <string name="widget_talk_about">నొక్కి మాట్లాడండి. సారథి తెరుచుకుని వెంటనే వింటుంది.</string>
     <string name="widget_small_title">సారథి చిన్నది</string>
     <string name="widget_small_about">సారథితో మాట్లాడటానికి చిన్న బటన్.</string>
+    <string name="widget_guide">గైడ్</string>
+    <string name="widget_action">యాక్షన్</string>
+    <string name="widget_chosen">%1$s, ఎంచుకోబడింది</string>
+    <string name="widget_mode_title">సారథి: గైడ్ లేదా యాక్షన్</string>
+    <string name="widget_mode_about">సారథి చూపించాలా లేక తానే చేయాలా ఎంచుకుని, మాట్లాడండి.</string>
 </resources>

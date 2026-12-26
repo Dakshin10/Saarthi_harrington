@@ -8,4 +8,9 @@
     <string name="widget_talk_about">ടാപ്പ് ചെയ്ത് സംസാരിക്കൂ. സാരഥി തുറന്ന് ഉടനെ കേൾക്കും.</string>
     <string name="widget_small_title">സാരഥി ചെറുത്</string>
     <string name="widget_small_about">സാരഥിയോട് സംസാരിക്കാൻ ഒരു ചെറിയ ബട്ടൺ.</string>
+    <string name="widget_guide">ഗൈഡ്</string>
+    <string name="widget_action">ആക്ഷൻ</string>
+    <string name="widget_chosen">%1$s, തിരഞ്ഞെടുത്തു</string>
+    <string name="widget_mode_title">സാരഥി: ഗൈഡ് അല്ലെങ്കിൽ ആക്ഷൻ</string>
+    <string name="widget_mode_about">സാരഥി കാണിച്ചുതരണോ സ്വയം ചെയ്യണോ എന്ന് തിരഞ്ഞെടുത്ത് സംസാരിക്കൂ.</string>
 </resources>

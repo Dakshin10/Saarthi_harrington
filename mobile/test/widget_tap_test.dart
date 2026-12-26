@@ -165,6 +165,51 @@ void main() {
     expect(controller.voice.state.stage, VoiceSessionStage.listening);
   });
 
+  group('one mode for the app and the widget', () {
+    late Map<String, dynamic> status;
+    late List<AssistMode> saved;
+
+    setUp(() {
+      status = {'available': true, 'consent': true, 'mode': 'action'};
+      saved = [];
+      ActionMode.readStatus = () async => status;
+      ActionMode.writeMode = (m) async => saved.add(m);
+      ActionMode.writeConsent = (_) async => true;
+    });
+
+    test('the mode chosen on the widget is read at the start', () async {
+      await ActionMode.refresh();
+      expect(ActionMode.mode.value, AssistMode.action);
+      status = {'available': true, 'consent': true, 'mode': 'guide'};
+      await ActionMode.refresh();
+      expect(ActionMode.mode.value, AssistMode.guide);
+      expect(saved, isEmpty, reason: 'reading is not a new choice');
+    });
+
+    test('without consent the mode is Guide, whatever was saved', () async {
+      status = {'available': true, 'consent': false, 'mode': 'action'};
+      await ActionMode.refresh();
+      expect(ActionMode.mode.value, AssistMode.guide);
+    });
+
+    test('a choice in the app is saved for the widget', () async {
+      await ActionMode.refresh();
+      ActionMode.select(AssistMode.guide);
+      expect(saved, [AssistMode.guide]);
+      await ActionMode.setConsent(true);
+      expect(saved, [AssistMode.guide, AssistMode.action]);
+    });
+
+    testWidgets('a mode changed on the home screen shows when the user comes back', (tester) async {
+      status = {'available': true, 'consent': true, 'mode': 'guide'};
+      await openMain(tester);
+      expect(ActionMode.mode.value, AssistMode.guide);
+      status = {'available': true, 'consent': true, 'mode': 'action'};
+      await comeBack(tester);
+      expect(ActionMode.mode.value, AssistMode.action);
+    });
+  });
+
   testWidgets('without consent a tap on Action shows the consent page and does not listen', (tester) async {
     ActionMode.readStatus = () async => {'available': true, 'consent': false};
     waitingTap = {'mode': 'action'};

@@ -8,4 +8,9 @@
     <string name="widget_talk_about">Tap it and speak. Saarthi opens and listens at once.</string>
     <string name="widget_small_title">Saarthi small</string>
     <string name="widget_small_about">A small button to talk to Saarthi.</string>
+    <string name="widget_guide">Guide</string>
+    <string name="widget_action">Action</string>
+    <string name="widget_chosen">%1$s, chosen</string>
+    <string name="widget_mode_title">Saarthi: Guide or Action</string>
+    <string name="widget_mode_about">Choose if Saarthi shows you how or does it for you, then speak.</string>
 </resources>
