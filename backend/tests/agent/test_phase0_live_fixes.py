@@ -139,7 +139,7 @@ async def test_plan_node_falls_back_to_local_recipe_on_structured_failure() -> N
         prefs=Preferences(language="en"),
     )
     with (
-        patch("app.agent.nodes.plan.search_task_memory", new=AsyncMock(return_value=[])),
+        patch("app.agent.nodes.plan_candidates.search_task_memory", new=AsyncMock(return_value=[])),
         patch("app.agent.nodes.plan.plan_from_nav_kb", new=AsyncMock(return_value=None)),
         patch(
             "app.agent.nodes.plan.call_groq_structured",

@@ -1,0 +1,70 @@
+{
+  "about": "One list for the server (policy.py, payment_screen.py) and the phone (LocalActionSafety, SensitiveScreenDetector). Both test suites read this file.",
+  "final": [
+    "Book", "Request", "Book Bike", "Book ride", "Request ride", "Confirm booking", "Place order",
+    "Book now", "Double tap to book Scooty", "Checkout", "Check out", "Proceed to checkout",
+    "Make payment", "Continue to payment", "Proceed to payment", "Subscribe", "Confirm UberX",
+    "Confirm Uber Go", "Confirm ride", "Proceed to book", "Proceed to buy", "Recharge now",
+    "Start free trial"
+  ],
+  "final_beside_a_price": [
+    "Book Any", "Request Premier", "Confirm pickup", "Confirm Bolt", "Order", "Order 2 items",
+    "Buy", "Buy for ₹99", "Checkout 3 items", "Subscribe yearly", "Confirm", "BOOK SCOOTY",
+    "Choose Uber Go", "Choose UberXL", "Choose Bike", "Recharge"
+  ],
+  "never_final": [
+    "Bookings", "Bookmark", "Bookmarks", "Facebook", "My bookings", "Orders", "Your orders",
+    "Bike", "Subscriptions", "Requests", "Notebook", "Search for biryani",
+    "Choose destination", "Choose on map", "Trial room"
+  ],
+  "banned": ["Pay", "Pay ₹499", "Pay now", "Confirm payment", "Send money", "Enter UPI PIN"],
+  "price_pages": [
+    ["Bike ₹45", "Auto ₹80"], ["Total", "₹ 499"], ["Rs. 499"], ["INR 250"], ["$12.50"]
+  ],
+  "pages_open": [
+    ["₹200 OFF", "Paytm", "Search for biryani"],
+    ["Bike ₹45", "Auto ₹80", "Confirm pickup"],
+    ["Bike ₹45", "Auto ₹80", "Payment", "Paytm"],
+    ["UberX ₹210", "Confirm UberX", "Paytm UPI"],
+    ["Hotpot 2 km", "₹300 for two"],
+    ["Footprint sale 50% off", "₹999"],
+    ["₹50 off with UPI", "HDFC Bank"],
+    ["UPI", "HDFC Bank", "₹80"]
+  ],
+  "pages_held": [
+    ["Enter UPI PIN"], ["Enter UPI PIN", "₹500"], ["Enter 6-digit UPI PIN", "₹500"],
+    ["Your OTP is 4821"], ["Enter OTP"], ["482113 is your OTP"]
+  ],
+  "asks_first": [
+    ["com.google.android.gms", "Turn on"], ["com.google.android.gms", "OK"], ["com.google.android.gms", ""],
+    ["in.ride", "Turn on device location"], ["in.ride", "Enable location"], ["in.food", "Turn on notifications"],
+    ["in.food", "I agree"], ["in.food", "Accept all cookies"], ["in.food", "Agree and continue"],
+    ["in.food", "Grant access"], ["in.food", "Allow access"], ["in.food", "Yes, turn on"]
+  ],
+  "asks_nothing": [
+    ["com.google.android.gms", "No thanks"], ["com.google.android.gms", "Not now"],
+    ["com.google.android.gms", "Cancel"], ["com.android.settings", "Turn on now"],
+    ["in.video", "How to turn on the lights at home"], ["in.video", "Turn on the lights official lyric video"],
+    ["in.food", "Agreement history"], ["in.food", "Continue"]
+  ],
+  "system_prompts": [
+    "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+    "com.android.packageinstaller", "com.google.android.packageinstaller"
+  ],
+  "private_masked": [
+    ["Call 98765 43210", "Call [phone]"], ["+91 98765-43210", "[phone]"], ["+919876543210", "[phone]"],
+    ["9876 543 210", "[phone]"], ["98 76 54 32 10", "[phone]"], ["987-654-3210", "[phone]"],
+    ["Ramesh 098765 43210 Home", "Ramesh [phone] Home"], ["98765 43210 2026", "[phone] 2026"]
+  ],
+  "private_kept": [
+    "7 8 9 10 11 12 13 14", "28/11/2026 10:30", "₹8500 ₹9000 ₹10000", "999 1299 799", "Order 123456789",
+    "12 min · 3.4 km", "v2.24.18"
+  ],
+  "fields_held": ["Password", "OTP", "UPI PIN"],
+  "denied_packages": [
+    "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp",
+    "com.google.android.apps.nbu.paisa.user", "com.amazon.mShop.android.shopping",
+    "com.sbi.lotusintouch", "com.snapwork.hdfc", "com.csam.icici.bank.imobile", "com.axis.mobile",
+    "com.msf.kbank.mobile", "in.gov.uidai.mAadhaarPlus", "com.digilocker.android"
+  ]
+}

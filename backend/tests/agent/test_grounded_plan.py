@@ -43,7 +43,7 @@ async def test_plan_node_fetches_grounded_plan_and_hides_urls_from_user() -> Non
 
     with (
         patch("app.agent.nodes.plan.plan_from_nav_kb", return_value=None),
-        patch("app.agent.nodes.plan.find_recipe", return_value=None),
+        patch("app.agent.nodes.plan.rank_known_plans", return_value=[]),
         patch(
             "app.agent.nodes.plan.fetch_grounded_high_level_plan",
             return_value=(sample_steps, sample_urls),

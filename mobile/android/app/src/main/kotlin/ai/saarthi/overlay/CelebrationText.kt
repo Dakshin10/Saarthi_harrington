@@ -103,9 +103,35 @@ object CelebrationText {
         else -> en
     }
 
-    fun message(kind: Kind, lang: String, variant: Int): String {
-        val lines = table(lang).getValue(kind)
+    /** The second ALREADY_DONE line says "already on", so it is left out unless the user asked for on. */
+    fun message(kind: Kind, lang: String, variant: Int, askedForOn: Boolean = true): String {
+        val all = table(lang).getValue(kind)
+        val lines = if (kind == Kind.ALREADY_DONE && !askedForOn) all.filterIndexed { i, _ -> i != ALREADY_ON_LINE } else all
         return lines[Math.floorMod(variant, lines.size)]
+    }
+
+    private const val ALREADY_ON_LINE = 1
+
+    // NEEDS NATIVE REVIEW
+    private val question = mapOf(
+        "en" to "Did it work?",
+        "ta" to "அது வேலை செய்ததா?",
+        "hi" to "क्या काम हो गया?",
+        "kn" to "ಅದು ಕೆಲಸ ಮಾಡಿತೇ?",
+        "te" to "అది పని చేసిందా?",
+        "ml" to "അത് ശരിയായോ?",
+    )
+
+    /** Asked when the phone cannot prove that the task is done. */
+    fun didItWork(lang: String): String = question.getValue(GuidedStrings.normalizeLang(lang).takeIf { it in question } ?: "en")
+
+    fun yesLabel(lang: String) = when (GuidedStrings.normalizeLang(lang)) {
+        "ta" -> "ஆம்"
+        "hi" -> "हाँ"
+        "kn" -> "ಹೌದು"
+        "te" -> "అవును"
+        "ml" -> "അതെ"
+        else -> "Yes"
     }
 
     fun doneLabel(lang: String) = when (GuidedStrings.normalizeLang(lang)) {
@@ -142,5 +168,6 @@ object CelebrationText {
 
     /** Every fixed line, for the startup TTS warm-up cache. */
     fun allSpokenLines(): List<String> =
-        listOf(en, ta, hi, kn, te, ml).flatMap { t -> Kind.values().flatMap { t.getValue(it) } }.map(::forSpeech)
+        listOf(en, ta, hi, kn, te, ml).flatMap { t -> Kind.values().flatMap { t.getValue(it) } }.map(::forSpeech) +
+            question.values
 }

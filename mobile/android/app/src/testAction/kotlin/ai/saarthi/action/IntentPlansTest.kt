@@ -130,6 +130,21 @@ class IntentPlansTest {
     }
 
     @Test
+    fun anEmailIsFilledInAndNeverSent() {
+        val plan = planOf("kind" to "WRITE_EMAIL", "to" to "test@example.com", "subject" to "Leave", "text" to "I am unwell & need rest")!!
+        assertEquals(android.content.Intent.ACTION_SENDTO, plan.action)
+        assertEquals("mailto:test@example.com?subject=Leave&body=I%20am%20unwell%20%26%20need%20rest", plan.data)
+    }
+
+    @Test
+    fun anUnknownAddressStaysEmptyAndABadOneIsRefused() {
+        assertEquals("mailto:?body=Hello", planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to "Hello")!!.data)
+        assertNull(planOf("kind" to "WRITE_EMAIL", "to" to "a@b.com?cc=x@y.com", "text" to "Hello"))
+        assertNull(planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to " "))
+        assertEquals("mailto:?", planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to "", "empty" to true)!!.data)
+    }
+
+    @Test
     fun `a number is only typed into the dialer and short numbers and codes are refused`() {
         val plan = planOf("kind" to "DIAL", "number" to "+919876543210")!!
         assertEquals(Intent.ACTION_DIAL, plan.action)
@@ -152,6 +167,8 @@ class IntentPlansTest {
         assertEquals(IntentPlans.PLAY_STORE, store.packageName)
         val tube = planOf("kind" to "SEARCH", "package" to IntentPlans.YOUTUBE, "query" to words)!!
         assertEquals(words, tube.extras[IntentPlans.EXTRA_QUERY])
+        val play = planOf("kind" to "SEARCH", "package" to IntentPlans.YOUTUBE, "query" to words, "play" to true)!!
+        assertEquals(listOf(IntentPlans.ACTION_PLAY, IntentPlans.YOUTUBE, words), listOf(play.action, play.packageName, play.extras[IntentPlans.EXTRA_QUERY]))
         assertNull(planOf("kind" to "SEARCH", "package" to "com.evil", "query" to "x"))
         assertNull(planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to " "))
         assertNull(planOf("kind" to "SEARCH", "package" to IntentPlans.MAPS, "query" to "x".repeat(101)))

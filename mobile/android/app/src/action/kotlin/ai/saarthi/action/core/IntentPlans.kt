@@ -20,12 +20,16 @@ data class IntentPlan(
  * The intent rung on the phone. Only these kinds exist: a prefilled calendar entry (the user still
  * saves it, after a confirm), a timer, an alarm, the dialer with a number typed in (the user presses
  * call), a search in YouTube, Maps or Chrome, WhatsApp's own "Send to..." list with the message
- * filled in (the user still confirms Send), and an allow-listed settings page. Nothing here can
+ * filled in (the user still confirms Send), an email with its text filled in (the user taps Send), and an allow-listed settings page. Nothing here can
  * call, pay or send. Pure Kotlin, so the builders are unit-tested.
  */
 object IntentPlans {
     // Values of android.provider.CalendarContract / AlarmClock / Intent constants (checked in tests).
     const val ACTION_INSERT = "android.intent.action.INSERT"
+    const val ACTION_SENDTO = "android.intent.action.SENDTO"
+    private const val MAX_SUBJECT = 120
+    private const val MAX_EMAIL = 1_200
+    private val ADDRESS = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$")
     const val ACTION_SEND = "android.intent.action.SEND"
     const val EXTRA_TEXT = "android.intent.extra.TEXT"
     private const val MAX_TEXT = 300
@@ -46,6 +50,7 @@ object IntentPlans {
     /** Opens the dialer only. ACTION_CALL, which places the call, must never appear here. */
     const val ACTION_DIAL = "android.intent.action.DIAL"
     const val ACTION_SEARCH = "android.intent.action.SEARCH"
+    const val ACTION_PLAY = "android.media.action.MEDIA_PLAY_FROM_SEARCH"
     const val ACTION_VIEW = "android.intent.action.VIEW"
     const val EXTRA_QUERY = "query"
     const val YOUTUBE = "com.google.android.youtube"
@@ -84,6 +89,7 @@ object IntentPlans {
         "android.settings.ZEN_MODE_SETTINGS",
         "android.settings.AUTO_ROTATE_SETTINGS",
         "android.settings.DARK_THEME_SETTINGS",
+        "android.settings.DEVICE_INFO_SETTINGS",
         "android.intent.action.POWER_USAGE_SUMMARY",
     )
 
@@ -96,6 +102,7 @@ object IntentPlans {
             "DIAL" -> dial(spec)
             "SEARCH" -> search(spec)
             "SEND_TEXT" -> sendText(spec)
+            "WRITE_EMAIL" -> email(spec)
             "OPEN_SETTINGS" -> (spec["action"] as? String)?.takeIf { it in SETTINGS_ACTIONS }?.let { IntentPlan(it) }
             else -> null
         }
@@ -144,6 +151,20 @@ object IntentPlans {
         return IntentPlan(ACTION_SEND, mimeType = "text/plain", extras = mapOf(EXTRA_TEXT to text), packageName = pkg)
     }
 
+    /** Fills an email in. An unknown address stays empty; the user checks it and taps Send. */
+    fun email(spec: Map<String, Any?>): IntentPlan? {
+        val to = (spec["to"] as? String).orEmpty().trim()
+        if (to.isNotEmpty() && !ADDRESS.matches(to)) return null
+        val subject = (spec["subject"] as? String).orEmpty().trim().take(MAX_SUBJECT)
+        // Without text something went wrong, unless the user asked for an empty email to write in.
+        val text = (spec["text"] as? String)?.trim()
+            ?.takeIf { (it.isNotEmpty() || spec["empty"] == true) && it.length <= MAX_EMAIL } ?: return null
+        val parts = listOf("subject" to subject, "body" to text).filter { it.second.isNotEmpty() }
+        // A space is %20 in an address of this kind, never "+".
+        val query = parts.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8").replace("+", "%20")}" }
+        return IntentPlan(ACTION_SENDTO, data = "mailto:$to?$query")
+    }
+
     fun timer(spec: Map<String, Any?>): IntentPlan? {
         val seconds = (spec["seconds"] as? Number)?.toInt() ?: return null
         if (seconds !in 1..MAX_TIMER_SECONDS) return null
@@ -164,12 +185,12 @@ object IntentPlans {
         return IntentPlan(ACTION_DIAL, data = "tel:$number")
     }
 
-    /** Opens the results page for the user's own words. */
+    /** Opens the results page for the user's own words, or plays the best match when asked to. */
     fun search(spec: Map<String, Any?>): IntentPlan? {
         val query = (spec["query"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_QUERY } ?: return null
         val encoded = URLEncoder.encode(query, "UTF-8")
         return when (spec["package"]) {
-            YOUTUBE -> IntentPlan(ACTION_SEARCH, extras = mapOf(EXTRA_QUERY to query), packageName = YOUTUBE)
+            YOUTUBE -> IntentPlan(if (spec["play"] == true) ACTION_PLAY else ACTION_SEARCH, extras = mapOf(EXTRA_QUERY to query), packageName = YOUTUBE)
             MAPS -> IntentPlan(ACTION_VIEW, data = "geo:0,0?q=$encoded", packageName = MAPS)
             CHROME -> IntentPlan(ACTION_VIEW, data = "https://www.google.com/search?q=$encoded", packageName = CHROME)
             PLAY_STORE -> IntentPlan(ACTION_VIEW, data = "market://search?q=$encoded", packageName = PLAY_STORE)
@@ -213,5 +234,6 @@ object IntentHandlers {
         "com.samsung.android.dialer",
         "com.google.android.dialer",
         "com.android.dialer",
+        "com.google.android.gm",
     )
 }

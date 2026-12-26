@@ -32,6 +32,7 @@ from app.companion.family import setup as family_setup
 from app.companion.family import router as family_link_router
 from app.companion.scam import router as scam_router
 from app.core.config import get_settings
+from app.core.debug_trace import DebugTraceMiddleware
 from app.core.errors import ApiError
 from app.core.logging import configure_logging, get_logger
 from app.core.tracing import configure_tracing
@@ -113,6 +114,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    app.add_middleware(DebugTraceMiddleware)  # does nothing unless DEBUG_TRACE_DIR is set
 
     @app.exception_handler(ApiError)
     async def api_error_handler(_req: Request, exc: ApiError) -> JSONResponse:

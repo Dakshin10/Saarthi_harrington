@@ -9,7 +9,8 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from starlette.websockets import WebSocketDisconnect
 
-from app.agent.schemas import Element, ElementRole, ScreenDiff, ScreenRegion, ScreenSnapshot
+from app.agent.nodes.intent_plan import IntentPlanOutcome
+from app.agent.schemas import Element, ElementRole, Plan, ScreenDiff, ScreenRegion, ScreenSnapshot
 from app.agent.session_store import RedisSessionStore, apply_screen_diff, set_session_store
 from app.agent.state import SessionState
 from app.core import config as app_config
@@ -142,55 +143,54 @@ def test_whatsapp_font_size_full_session_websocket_disconnect_resume_and_otel(
         }
     )
 
-    plan_mock = AsyncMock(
-        return_value={
-            "plan_version": 1,
-            "goal": "Increase WhatsApp font size",
-            "app_package": "com.whatsapp",
-            "steps": [
-                {
-                    "step_id": "s1",
-                    "instruction_key": "ensure_whatsapp_open",
-                    "speech_text": "Open WhatsApp.",
-                    "caption_text": "Open WhatsApp",
-                    "target_spec": {"labels": ["WhatsApp"]},
-                    "expected_after": {"package": "com.whatsapp"},
-                    "risk": "none",
-                },
-                {
-                    "step_id": "s2",
-                    "instruction_key": "tap_overflow_menu",
-                    "speech_text": "Tap More options.",
-                    "caption_text": "Tap More options",
-                    "target_spec": {"labels": ["More options"], "region_hint": "top_right"},
-                    "expected_after": {
-                        "any_of_labels": ["Settings", "Linked devices"],
-                        "package": "com.whatsapp",
-                    },
-                    "risk": "none",
-                },
-                {
-                    "step_id": "s3",
-                    "instruction_key": "tap_settings",
-                    "speech_text": "Tap Settings.",
-                    "caption_text": "Tap Settings",
-                    "target_spec": {"labels": ["Settings"]},
-                    "expected_after": {
-                        "any_of_labels": ["Chats", "Font size"],
-                        "package": "com.whatsapp",
-                    },
-                    "risk": "none",
-                },
-            ],
-            "completion_check": {
-                "row_subtitle": {
-                    "row_label_any": ["Font size"],
-                    "subtitle_any": ["Large"],
-                },
-                "package": "com.whatsapp",
+    plan_json = {
+        "plan_version": 1,
+        "goal": "Increase WhatsApp font size",
+        "app_package": "com.whatsapp",
+        "steps": [
+            {
+                "step_id": "s1",
+                "instruction_key": "ensure_whatsapp_open",
+                "speech_text": "Open WhatsApp.",
+                "caption_text": "Open WhatsApp",
+                "target_spec": {"labels": ["WhatsApp"]},
+                "expected_after": {"package": "com.whatsapp"},
+                "risk": "none",
             },
-        }
-    )
+            {
+                "step_id": "s2",
+                "instruction_key": "tap_overflow_menu",
+                "speech_text": "Tap More options.",
+                "caption_text": "Tap More options",
+                "target_spec": {"labels": ["More options"], "region_hint": "top_right"},
+                "expected_after": {
+                    "any_of_labels": ["Settings", "Linked devices"],
+                    "package": "com.whatsapp",
+                },
+                "risk": "none",
+            },
+            {
+                "step_id": "s3",
+                "instruction_key": "tap_settings",
+                "speech_text": "Tap Settings.",
+                "caption_text": "Tap Settings",
+                "target_spec": {"labels": ["Settings"]},
+                "expected_after": {
+                    "any_of_labels": ["Chats", "Font size"],
+                    "package": "com.whatsapp",
+                },
+                "risk": "none",
+            },
+        ],
+        "completion_check": {
+            "row_subtitle": {
+                "row_label_any": ["Font size"],
+                "subtitle_any": ["Large"],
+            },
+            "package": "com.whatsapp",
+        },
+    }
+    server_plan = Plan.model_validate({"plan_id": "plan_ws", **plan_json})
 
     resolve_mock = AsyncMock(
         side_effect=[
@@ -212,11 +212,14 @@ def test_whatsapp_font_size_full_session_websocket_disconnect_resume_and_otel(
     try:
         with (
             patch("app.agent.nodes.intent.call_groq_structured", new=intent_mock),
-            patch("app.agent.nodes.plan.plan_from_nav_kb", new=AsyncMock(return_value=None)),
-            # Curated recipes are plan-ahead (the device drives the steps and the server only
-            # acks), so skip the recipe plan here to exercise the server-driven step_directive path.
-            patch("app.agent.nodes.plan._plan_from_recipe", return_value=None),
-            patch("app.agent.nodes.plan.call_groq_structured", new=plan_mock),
+            # Known plans are plan-ahead (the device drives the steps and the server only acks), so
+            # none is offered here: the planner's own plan takes the step_directive path.
+            patch("app.agent.nodes.plan.rank_known_plans", new=AsyncMock(return_value=[])),
+            patch("app.agent.nodes.plan.has_app_map", return_value=False),
+            patch(
+                "app.agent.nodes.plan.plan_intent_with_llm",
+                new=AsyncMock(return_value=IntentPlanOutcome(plan=server_plan, confidence=0.9)),
+            ),
             patch("app.agent.nodes.resolve.call_groq_structured", new=resolve_mock),
             patch("app.nav.search.embed_text", new=AsyncMock(return_value=None)),
             patch("app.llm.groq.GroqLLMClient._post_chat", new=AsyncMock(return_value="")),

@@ -18,6 +18,7 @@ from app.agent.nodes.verify import verify_node
 from app.agent.nodes.vision_fallback import is_tree_sparse, vision_fallback_node
 from app.agent.schemas import ScreenSnapshot
 from app.agent.state import SessionState
+from app.safety.emergency import is_emergency
 
 
 def _should_use_vision(state: SessionState) -> bool:
@@ -34,7 +35,8 @@ def _route_event(state: SessionState) -> str:
     if state.event_type == "SENSITIVE" or state.is_sensitive:
         return "safety"
     if state.event_type == "UTTERANCE":
-        return "intent"
+        # A call for help is answered at once, before any model is asked.
+        return "safety" if is_emergency(state.transcript) else "intent"
     if state.event_type == "SCREEN_CHANGED":
         if state.live_agent_active or state.plan is None:
             return "vision_fallback" if _should_use_vision(state) else "live_agent"

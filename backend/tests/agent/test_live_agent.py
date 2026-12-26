@@ -314,7 +314,7 @@ async def test_plan_node_falls_back_to_live_agent_when_kb_miss() -> None:
 
     with (
         patch("app.agent.nodes.plan.plan_from_nav_kb", side_effect=_no_nav),
-        patch("app.agent.nodes.plan.find_recipe", return_value=None),
+        patch("app.agent.nodes.plan.rank_known_plans", return_value=[]),
     ):
         out = await plan_node(
             SessionState(

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -99,9 +100,9 @@ class Settings(BaseSettings):
     groq_vision_model: str = "qwen/qwen3.8-27b"
     groq_temperature: float = 0.1
     # Which provider answers every text reasoning call (intent, plan, resolve, live agent,
-    # answers): "groq" (default) or "gemini" (GEMINI_MODEL, same key as grounding). With
+    # answers): "gemini" (default; GEMINI_MODEL, same key as grounding) or "groq". With
     # "gemini" there is no silent Groq substitution: a failed call returns no answer.
-    llm_provider: str = "groq"
+    llm_provider: str = "gemini"
     # Gemini text calls: lower bound on the caller's timeout (Gemini latency is higher than
     # Groq's), and the thinking level for the "fast" and "reasoning" tiers.
     gemini_text_min_timeout_seconds: float = 8.0
@@ -109,7 +110,7 @@ class Settings(BaseSettings):
     # Cloud vision candidate selection through Groq (/vision/select) when Gemini grounding
     # cannot answer. false = Gemini-only: the phone is told not to fall back, and the route
     # refuses with `fallback_disabled` before any provider call.
-    vision_groq_fallback_enabled: bool = True
+    vision_groq_fallback_enabled: bool = False
     # Financial apps (UPI, banks, ID wallets): "app" holds every screen of a listed app (legacy
     # deny-list); "screen" classifies each screen and holds only credential, payment-authorisation,
     # unreadable or unclassified screens. Default stays "app" until the phone's shadow data and the
@@ -146,6 +147,8 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str | None = None
     # Misc
     app_env: str = "development"
+    # Debug only (app/core/debug_trace.py): folder for full request traces. Empty = off.
+    debug_trace_dir: str = ""
     log_level: str = "INFO"
     # Keyless mock & latency instrumentation
     saarthi_mock: bool = False
@@ -196,6 +199,9 @@ class Settings(BaseSettings):
     # switch, consent, redaction allowlist and budgets as /vision/select. Key stays server-side.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-4-hydrogen"
+    # AI_ROUTING_POLICY=off keeps all Action navigation on the main model (a blank name does not:
+    # blank settings keep their default).
+    gemini_navigation_model: str = "gemini-3.1-flash-lite"
     # Official Hydrogen samples use the Gemini Enterprise (Vertex) surface. True = enterprise
     # client (API key or ADC, with project/location); False = Gemini Developer API with the key.
     gemini_use_enterprise: bool = False
@@ -206,8 +212,22 @@ class Settings(BaseSettings):
     gemini_media_resolution: str = "MEDIA_RESOLUTION_HIGH"
     gemini_timeout_seconds: float = 12.0
     gemini_max_output_tokens: int = 2048
-    # One extra attempt for transient provider errors (5xx / network), never for 4xx or bad output.
-    gemini_transient_retries: int = 1
+    # Extra attempts per model for transient provider errors (5xx / network), text and vision.
+    # No retries for 4xx or bad output. Waits double with jitter (app/llm/gemini_retry.py).
+    gemini_transient_retries: int = 2
+    gemini_retry_base_seconds: float = 0.4
+    gemini_retry_max_wait_seconds: float = 2.0
+    # The other Gemini model, tried when the main one keeps failing or is slow. Empty = no switch.
+    gemini_fallback_model: str = ""
+    # The other model starts as well when the main one is silent for this long.
+    gemini_backup_after_seconds: float = 3.0
+    # Never wait longer than this share of the time limit before that.
+    gemini_main_model_share: float = 0.55
+    # After one timeout of the main model, the other one goes first for this long.
+    gemini_main_rest_seconds: float = 300.0
+    # Every model call of one request together (app/llm/budget.py). The phone waits 15 s in guide
+    # mode and 30 s in action mode.
+    request_budget_seconds: float = 12.0
     # Google Search grounding (visual_research): text-only, opt-in, billed per query.
     gemini_search_enabled: bool = False
     # Below this model confidence a found target is reported as not found.
@@ -223,6 +243,35 @@ class Settings(BaseSettings):
     # USD per 1M tokens for cost estimates only; 0 = not configured (estimate reads 0).
     gemini_price_input_per_m_usd: float = 0.0
     gemini_price_output_per_m_usd: float = 0.0
+    # Cost of the cloud models (app/llm/cost_ledger.py, app/llm/pricing.py). A limit of 0 is off.
+    ai_cost_tracking_enabled: bool = True
+    # One JSON line per provider request: ids, counts and cost, no content. Empty = log lines only,
+    # and then the daily limit starts again at zero with every restart.
+    ai_cost_ledger_path: str = ""
+    ai_pricing_path: str = ""  # JSON file with other rates; empty = the built-in ones
+    ai_cost_daily_limit_usd: float = 0.0
+    ai_cost_session_limit_usd: float = 0.0
+    ai_cost_task_limit_usd: float = 0.0
+    ai_benchmark_limit_usd: float = 0.0
+    # Retries, the other model, schema repair and a second model after bad JSON all count.
+    ai_max_provider_attempts_per_decision: int = 4
+    ai_max_model_decisions_per_task: int = 30
+    # Ask the other model as well while the main one is silent. Faster on a bad day, but the call
+    # that loses may be charged.
+    ai_hedging_enabled: bool = False
+    # Cheap model for restating a request; empty = GEMINI_MODEL.
+    gemini_understanding_model: str = ""
+    # Which first decisions the navigation model may take: "routine" (plain English navigation) or
+    # "wide" (every low-risk first decision, all languages, guide mode too), or "off".
+    ai_routing_policy: Literal["off", "routine", "wide"] = "off"
+    # Rules by topic and no coordinates for items that are unique by name.
+    ai_compact_prompt: bool = False
+    # A "done" of the cheap model that the page itself does not prove is checked by the main one.
+    ai_verify_cheap_done: bool = True
+    # "Find kolam designs on Pinterest" is not restated by a model when the app is known.
+    ai_skip_clear_requests: bool = True
+    # "Open the comments", "type '...'": found on the page without a model when only one fits.
+    ai_milestones_enabled: bool = False
     # Action mode ("Do it for me", action flavor only; docs/ACTION_MODE_PLAN.md 1.7). Empty model
     # names mean GEMINI_MODEL. With LLM_PROVIDER=groq the Groq tiers are used instead (no silent
     # provider switch). Tiers are picked from scripts/action_bakeoff.py, not from model names.
@@ -231,6 +280,7 @@ class Settings(BaseSettings):
     action_step_model: str = ""
     action_vision_model: str = ""
     action_step_budget: int = 12
+    guide_step_budget: int = 25  # guide mode on the same loop; waits are not counted
     action_loop_repeat_limit: int = 3
     action_step_timeout_seconds: float = 15.0
     # One call that restates a naturally worded request; on a timeout the user's words are used.

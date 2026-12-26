@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -278,25 +279,30 @@ class SaarthiBackendApi {
     return res;
   }
 
-  List<String> effectiveCandidatesSync({required bool isEmulator}) {
-    final list = <String>[];
-    final custom = _normalizeBaseUrl(_customBaseUrl);
-    final envPrimary = _normalizeBaseUrl(_envBaseUrl);
-    final envLegacy = _normalizeBaseUrl(_legacyEnvBackendUrl);
-    if (custom != null) list.add(custom);
-    if (envPrimary != null && !list.contains(envPrimary)) list.add(envPrimary);
-    if (envLegacy != null && !list.contains(envLegacy)) list.add(envLegacy);
+  List<String> effectiveCandidatesSync({required bool isEmulator}) =>
+      serverCandidates(
+        custom: _normalizeBaseUrl(_customBaseUrl),
+        built: [_normalizeBaseUrl(_envBaseUrl), _normalizeBaseUrl(_legacyEnvBackendUrl)],
+        isEmulator: isEmulator,
+      );
 
-    final defaults = <String>[
+  /// The servers this app may talk to. The fastest one wins, so a server that is not meant must not
+  /// be in the list: a build made for one server ([built]) never tries the development defaults.
+  @visibleForTesting
+  static List<String> serverCandidates({
+    required String? custom,
+    required List<String?> built,
+    required bool isEmulator,
+  }) {
+    final chosen = {custom, ...built}.whereType<String>().toList();
+    if (built.any((base) => base != null)) return chosen;
+    final defaults = [
       'http://localhost:8010',
       if (isEmulator) 'http://10.0.2.2:8010',
       'http://localhost:8000',
       if (isEmulator) 'http://10.0.2.2:8000',
     ];
-    for (final c in defaults) {
-      if (!list.contains(c)) list.add(c);
-    }
-    return list;
+    return {...chosen, ...defaults}.toList();
   }
 
   Future<void> prewarmSession(AppLanguage lang) async {

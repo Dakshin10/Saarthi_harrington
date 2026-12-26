@@ -19,11 +19,6 @@ interface ModeHooks {
 
     fun onServiceDestroyed() {}
 
-    /**
-     * The service's own input connection on Android 13+ (type without switching keyboards).
-     * Returns an `android.accessibilityservice.InputMethod`, or null to keep the platform default.
-     */
-    fun createInputMethod(): Any? = null
 
     /**
      * A call from Flutter on the `ai.saarthi/host` channel that this flavor handles
@@ -45,8 +40,19 @@ interface ModeHost {
     /** Speaks in [language] (the run's own language can differ from the service's). */
     fun speak(text: String, language: String = this.language)
 
+    /** True while something is being read out. */
+    fun isSpeaking(): Boolean = false
+
+    fun stopSpeaking() {}
+
+    /** After a question: false while music plays, or when the user switched this off. */
+    fun mayListenAfterQuestion(): Boolean = false
+
     /** A redacted snapshot of the current screen, built like the guide's own, or null if unreadable. */
     fun captureScreen(): CapturedScreen?
+
+    /** Like [captureScreen] with nearly every element of a long list. Never send this one anywhere. */
+    fun captureWholeScreen(): CapturedScreen? = captureScreen()
 
     /**
      * Finds one described control on the current app screen through the guide's own vision path
@@ -55,8 +61,11 @@ interface ModeHost {
      */
     fun groundOnScreen(request: GroundRequest, onPoint: (Pair<Float, Float>?) -> Unit) = onPoint(null)
 
+    /** Reports what the user does in other apps (never in Saarthi) until called with null. Main thread. */
+    fun observeUser(listener: ((UserEvent) -> Unit)?) {}
+
     /** Starts ordinary guide mode with the given steps JSON (the user taps every step). */
-    fun startGuidedReplay(stepsJson: String, language: String, completionText: String)
+    fun startGuidedReplay(stepsJson: String, language: String, userRequest: String)
 }
 
 /** What to look for, and the backend session that asks Gemini. */

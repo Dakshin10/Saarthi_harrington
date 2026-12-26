@@ -8,7 +8,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import NavDestinationRow, NavEdgeRow
-from app.nav.search import normalize_search_lang, search_destinations
 from app.nav.seed_importer import load_kb_seed
 from app.nav.seed_schema import runtime_param_caption
 
@@ -74,51 +73,16 @@ def get_settings_search_fallback_hints(goal: str) -> list[str]:
     ]
 
 
-async def get_seed_hints_for_live_agent(
-    db: AsyncSession,
-    *,
-    query: str,
-    app_package: str | None = None,
-    language: str = "en",
-    oem: str | None = None,
-) -> list[str]:
+async def seed_route_hints(db: AsyncSession, destination_id: str) -> list[str]:
     """
-    Search seed-only (`status='seed'`) destinations strictly to provide non-binding
-    route hints to the Live Agent. Never emits a Plan-Ahead Plan.
+    Non-binding route hints from one unverified (`status='seed'`) destination that was chosen for
+    the request. Never emits a Plan-Ahead Plan.
     """
-    if not query.strip():
-        return []
-    hits = await search_destinations(
-        db,
-        query,
-        app_package=app_package,
-        language=normalize_search_lang(language, query),
-        oem=oem,
-        top_k=1,
-        fallback_on_rate_limit=True,
-        include_seed=True,
-    )
-    if not hits and oem is not None:
-        hits = await search_destinations(
-            db,
-            query,
-            app_package=app_package,
-            language=normalize_search_lang(language, query),
-            oem=None,
-            top_k=1,
-            fallback_on_rate_limit=True,
-            include_seed=True,
-        )
-    if not hits or hits[0].score < 0.48:
-        return []
-
-    dest = hits[0].destination
-    if dest.status != "seed" and dest.source.value != "web_seed":
-        return []
-
     dest_row = (
         await db.execute(
-            select(NavDestinationRow).where(NavDestinationRow.id == dest.id)
+            select(NavDestinationRow).where(
+                NavDestinationRow.id == destination_id, NavDestinationRow.status == "seed"
+            )
         )
     ).scalar_one_or_none()
     if dest_row is None:

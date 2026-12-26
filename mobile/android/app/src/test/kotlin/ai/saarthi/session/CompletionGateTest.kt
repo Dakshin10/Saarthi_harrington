@@ -1,7 +1,7 @@
 package ai.saarthi.session
 
 import ai.saarthi.net.model.StepAction
-import ai.saarthi.overlay.GuidedStrings
+import ai.saarthi.resolve.PostSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,17 +22,29 @@ class CompletionGateTest {
         assertEquals("no goal to check -> not verified", CompletionGate.Outcome.UNVERIFIED, CompletionGate.decide(CompletionGate.Source.SERVER_DIRECTIVE, localGoalHolds = null))
     }
 
-    @Test fun `a tap on the target is not success`() {
-        assertFalse(CompletionGate.showTickOnTap)
+    @Test fun `a model that says 'done' needs the phone to agree`() {
+        val source = CompletionGate.Source.VISUAL_STATE
+        assertEquals(CompletionGate.Outcome.VERIFIED, CompletionGate.decide(source, localGoalHolds = true))
+        assertEquals(CompletionGate.Outcome.UNVERIFIED, CompletionGate.decide(source, localGoalHolds = false))
+        assertEquals("nothing on the phone to check", CompletionGate.Outcome.UNVERIFIED, CompletionGate.decide(source, localGoalHolds = null))
     }
 
-    @Test fun `unverified ending is honest and has no praise`() {
-        for (lang in listOf("en", "ta", "hi")) {
-            val t = CompletionGate.unverifiedText(lang)
-            assertTrue(t.isNotBlank())
-            assertFalse(t.contains(GuidedStrings.recapDoneSummary(lang, "").trim().take(4)))
-        }
-        assertEquals("I can't confirm it's finished. Please check the screen.", CompletionGate.unverifiedText("en"))
+    @Test fun `being in the right app does not prove the goal`() {
+        fun post(json: String) = PostSpec.fromJsonString(json)!!
+        // Device run 2026-12-23: any Settings page met this check, so "already done" went through.
+        assertFalse(post("""{"package":"com.android.settings"}""").provesGoal)
+        assertFalse(post("""{"type":"SCREEN","screen":{"package":"com.android.settings"}}""").provesGoal)
+        assertFalse(post("""{"type":"ANY_OF","any_of":[{"package":"a.b"},{"any_of_labels":["Sleep"],"package":"a.b"}]}""").provesGoal)
+        // F9: "Screen timeout" is a menu row. Seeing it ended five guides of five as "already done".
+        assertFalse(post("""{"any_of_labels":["Screen timeout"],"package":"com.android.settings"}""").provesGoal)
+        assertFalse(post("""{"row_subtitle":{"row_label_any":["Font size"],"subtitle_any":["Large"]}}""").provesGoal)
+        assertFalse(post("""{"element_state":{"label_any":["Wi-Fi"]}}""").provesGoal)
+        assertTrue(post("""{"type":"DEVICE_STATE","device":"wifi","want":"on","seconds":null}""").provesGoal)
+        assertTrue(post("""{"element_state":{"label_any":["Wi-Fi"],"checked":true}}""").provesGoal)
+    }
+
+    @Test fun `a tap on the target is not success`() {
+        assertFalse(CompletionGate.showTickOnTap)
     }
 
     @Test fun `long-press and swipe steps get a gesture hint, taps do not`() {

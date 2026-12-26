@@ -18,9 +18,8 @@ object CompletionGate {
         /** The backend live agent said the task is complete. */
         SERVER_DIRECTIVE,
         /**
-         * Gemini saw the wanted ON/OFF state on this phone's own screenshot, with named evidence, and the
-         * accessibility tree did not contradict it ([ai.saarthi.perception.VisualStateGate]). Refused when a
-         * local check says the goal does not hold.
+         * Gemini saw the goal met on this phone's own screenshot ([ai.saarthi.perception.VisualStateGate]).
+         * The phone's own state has to agree: a model's word alone never ends a task.
          */
         VISUAL_STATE,
     }
@@ -32,17 +31,8 @@ object CompletionGate {
 
     fun decide(source: Source, localGoalHolds: Boolean?): Outcome = when (source) {
         Source.ENGINE_GOAL_POST, Source.PHONE_POSTCONDITION -> Outcome.VERIFIED
-        Source.SERVER_DIRECTIVE -> if (localGoalHolds == true) Outcome.VERIFIED else Outcome.UNVERIFIED
-        Source.VISUAL_STATE -> if (localGoalHolds == false) Outcome.UNVERIFIED else Outcome.VERIFIED
-    }
-
-    fun unverifiedText(lang: String): String = when (GuidedStrings.normalizeLang(lang)) {
-        "ta" -> "முடிந்ததா என்று என்னால் உறுதிசெய்ய முடியவில்லை. திரையைச் சரிபார்க்கவும்."
-        "hi" -> "मैं पक्का नहीं कर पा रहा कि काम पूरा हुआ। कृपया स्क्रीन देख लीजिए।"
-        "kn" -> "ಕೆಲಸ ಮುಗಿದಿದೆಯೇ ಎಂದು ನನಗೆ ಖಚಿತಪಡಿಸಲು ಆಗುತ್ತಿಲ್ಲ. ದಯವಿಟ್ಟು ಪರದೆಯನ್ನು ನೋಡಿ."
-        "te" -> "పని పూర్తయిందో లేదో నేను నిర్ధారించలేకపోతున్నాను. దయచేసి స్క్రీన్ చూడండి."
-        "ml" -> "ജോലി കഴിഞ്ഞോ എന്ന് എനിക്ക് ഉറപ്പിക്കാൻ കഴിയുന്നില്ല. ദയവായി സ്ക്രീൻ നോക്കൂ."
-        else -> "I can't confirm it's finished. Please check the screen."
+        Source.SERVER_DIRECTIVE, Source.VISUAL_STATE ->
+            if (localGoalHolds == true) Outcome.VERIFIED else Outcome.UNVERIFIED
     }
 
     /** Plain-words hint for steps that need a gesture other than a tap. */

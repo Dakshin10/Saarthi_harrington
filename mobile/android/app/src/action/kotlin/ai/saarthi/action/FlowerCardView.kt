@@ -16,10 +16,10 @@ import android.widget.LinearLayout
 /** A glowing card with the flower standing half out of its top edge. [ActionCards] fills it. */
 @SuppressLint("ViewConstructor")
 internal class FlowerCardView(private val kit: OverlayKit, mood: FlowerArt.Mood) : FrameLayout(kit.context) {
-    private val flower = SaarthiFlowerView(context, flowerShare = RunDockView.FLOWER_SHARE)
+    private val flower = SaarthiFlowerView(context, flowerShare = FLOWER_SHARE)
     private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(kit.dp(18), kit.dp(RunDockView.FLOWER_DP / 2 + 20), kit.dp(18), kit.dp(18))
+        setPadding(kit.dp(18), kit.dp(FLOWER_DP / 2 + 20), kit.dp(18), kit.dp(18))
     }
 
     /** Called when the user presses Back (only for a card that takes the keyboard). */
@@ -34,8 +34,8 @@ internal class FlowerCardView(private val kit: OverlayKit, mood: FlowerArt.Mood)
             addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         val below = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        addView(sheet, below.apply { topMargin = kit.dp(RunDockView.SHEET_TOP_DP) })
-        val size = kit.dp(RunDockView.FLOWER_VIEW_DP)
+        addView(sheet, below.apply { topMargin = kit.dp(SHEET_TOP_DP) })
+        val size = kit.dp(FLOWER_VIEW_DP)
         addView(flower, LayoutParams(size, size, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         post { flower.setMood(mood) }
     }
@@ -83,6 +83,11 @@ internal class FlowerCardView(private val kit: OverlayKit, mood: FlowerArt.Mood)
     private fun wide() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
     private companion object {
+        /** The flower, the view around it that has room for its rings, and the half that stands out. */
+        const val FLOWER_DP = 104
+        const val FLOWER_VIEW_DP = 208
+        const val FLOWER_SHARE = FLOWER_DP / FLOWER_VIEW_DP.toFloat()
+        const val SHEET_TOP_DP = FLOWER_VIEW_DP / 2 - RunDockView.GLOW_DP
         const val RADIUS_DP = 36f
         const val ENTER_MS = 320L
     }

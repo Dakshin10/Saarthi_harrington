@@ -43,6 +43,8 @@ object GuidanceConfig {
     const val CLICK_BOUNDS_IOU_THRESHOLD = 0.60f
     /** A click is only attributed to the next settle if it happened at most this long before it. */
     const val CLICK_ATTRIBUTION_TTL_MS = 3000L
+    /** How long a tap on the target explains the page that follows it: a slow page may take this long. */
+    const val TAP_MEMORY_MS = 6000L
     const val AMBIGUITY_GAP = 0.08f
     const val RESOLVE_THRESHOLD = 0.55f
     const val MAX_CLICKABLE_ANCESTOR_AREA_RATIO = 0.60f

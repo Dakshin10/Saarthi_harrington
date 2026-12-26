@@ -18,7 +18,6 @@ import ai.saarthi.perception.OcrScript
 import ai.saarthi.perception.ocr.OcrScriptRouter
 import ai.saarthi.safety.ScamGuard
 import ai.saarthi.safety.SensitiveScreenDetector
-import ai.saarthi.session.CompletionGate
 import ai.saarthi.session.GuidanceSessionController
 import ai.saarthi.session.TeachingHintPolicy
 import org.junit.Assert.assertEquals
@@ -86,7 +85,7 @@ class KannadaTeluguMalayalamTest {
             assertScript(lang, CardText.title(ai.saarthi.net.model.StepAction.TAP, "Wi-Fi", lang, null))
             assertScript(lang, OrbA11y.label(lang, resume = true))
             assertScript(lang, HighlightGate.positionCue(listOf(0.8f, 0.05f, 0.95f, 0.1f), lang))
-            assertScript(lang, CompletionGate.unverifiedText(lang))
+            assertScript(lang, ai.saarthi.overlay.CelebrationText.didItWork(lang))
             assertScript(lang, TeachingHintPolicy.cueFor(TeachingHintPolicy.HintLevel.FADING, lang)!!)
             assertScript(lang, SensitiveScreenDetector.localizedHaltCaption(lang))
         }

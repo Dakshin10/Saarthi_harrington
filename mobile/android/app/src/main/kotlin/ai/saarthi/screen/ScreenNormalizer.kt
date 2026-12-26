@@ -12,7 +12,18 @@ import ai.saarthi.safety.SensitiveScreenDetector
  */
 object ScreenNormalizer {
     const val MAX_ELEMENTS = 60
+
+    /** For a screen that is read on the phone only and never sent: a full app list has over 100 parts. */
+    const val MAX_LOCAL_ELEMENTS = 400
     const val MAX_TEXT_LEN = 80
+
+    /** Items past the first 60 that are sent too: the model gets them when it misses its target. */
+    private const val MAX_LEFT_OUT = 100
+    private const val MAX_BAR_BUTTONS = 12
+    private const val MAX_SEARCH_PARTS = 8
+    private val SEARCH = Regex("""\bsearch\b|खोज|தேட""", RegexOption.IGNORE_CASE)
+    private const val TOP_BAR = 0.16
+    private const val BOTTOM_BAR = 0.86
 
     data class RawNode(
         val text: String?,
@@ -33,6 +44,10 @@ object ScreenNormalizer {
         val windowKind: String = "application",
         val windowPackage: String? = null,
         val fromChatContainer: Boolean = false,
+        /** Inside something that scrolls up and down. */
+        val inList: Boolean = false,
+        /** False when the app shows it greyed out. */
+        val enabled: Boolean = true,
     )
 
     private val IME_PACKAGE_HINTS = listOf("inputmethod", "gboard", "swiftkey", "honeyboard")
@@ -93,6 +108,8 @@ object ScreenNormalizer {
         windowClass: String?,
         rawNodes: List<RawNode>,
         imeVisible: Boolean = false,
+        keepBars: Boolean = false,
+        maxElements: Int = MAX_ELEMENTS,
     ): RedactedSnapshot? = buildSnapshot(
         snapshotId = snapshotId,
         packageName = packageName,
@@ -101,7 +118,64 @@ object ScreenNormalizer {
         imeVisible = imeVisible,
         redactAndHash = true,
         mergeAndFilter = true,
+        keepBars = keepBars,
+        maxElements = maxElements,
     )
+
+    /**
+     * At most [max] items, in the order of the page. What goes first is the end of the scrolling list:
+     * a scroll brings it back, while a button outside the list ("Compose") has no other place.
+     */
+    private fun cap(nodes: List<RawNode>, keepBars: Boolean, max: Int, boxOf: (RawNode) -> RawNode?): List<RawNode> {
+        if (!keepBars || nodes.size <= max) return nodes.take(max)
+        val late = nodes.drop(max - MAX_BAR_BUTTONS - MAX_SEARCH_PARTS)
+        val search = late.filter(::isSearchOrField).take(MAX_SEARCH_PARTS / 2).flatMap { listOfNotNull(boxOf(it), it) }
+        val inBars = late.filter { isBarButton(it, boxOf(it)) }
+            .flatMap { listOfNotNull(boxOf(it), it) }.distinct().take(MAX_BAR_BUTTONS)
+        val outside = if (nodes.none { it.inList }) {
+            emptyList() // no list was found on this page: nothing says what floats over it
+        } else {
+            nodes.filter { !it.inList && isNamedButton(it, boxOf(it)) }.flatMap { listOfNotNull(boxOf(it), it) }
+        }
+        val keep = identitySet(search + inBars + outside)
+        val (kept, others) = nodes.partition { it in keep }
+        val (listed, around) = others.partition { it.inList }
+        val leaving = identitySet((listed.asReversed() + around.asReversed() + kept.asReversed()).take(nodes.size - max))
+        return nodes.filterNot { it in leaving }
+    }
+
+    private fun leftOut(nodes: List<RawNode>, first: List<RawNode>): List<RawNode> {
+        val sent = identitySet(first)
+        return nodes.filterNot { it in sent }.take(MAX_LEFT_OUT)
+    }
+
+    private fun identitySet(nodes: List<RawNode>): Set<RawNode> =
+        java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RawNode, Boolean>()).apply { addAll(nodes) }
+
+    /** A place to type, or the box that opens a search. A long page above it must not push it out. */
+    private fun isSearchOrField(n: RawNode): Boolean =
+        n.boundsNorm.size == 4 &&
+            (n.editable || n.role == "edit_text" || SEARCH.containsMatchIn("${n.text.orEmpty()} ${n.desc.orEmpty()}"))
+
+    /**
+     * "e12" in [RawNode.clickableAncestorId] counts the nodes as they were read. Items that were left
+     * out shift the ids, so each one is pointed at its box again, or at none when the box is gone.
+     */
+    private fun repoint(sent: List<RawNode>, boxOf: (RawNode) -> RawNode?): List<RawNode> {
+        val place = java.util.IdentityHashMap<RawNode, Int>()
+        sent.forEachIndexed { i, n -> place[n] = i }
+        return sent.map { n ->
+            if (n.clickableAncestorId == null) n else n.copy(clickableAncestorId = boxOf(n)?.let(place::get)?.let { "e$it" })
+        }
+    }
+
+    private fun isNamedButton(n: RawNode, box: RawNode?): Boolean =
+        (n.clickable || box?.clickable == true) && !(n.text ?: n.desc).isNullOrBlank()
+
+    /** The name of a bar's button is often a text of its own, inside a [box] without a name. */
+    private fun isBarButton(n: RawNode, box: RawNode?): Boolean =
+        isNamedButton(n, box) && n.boundsNorm.size == 4 &&
+            (n.boundsNorm[3] < TOP_BAR || n.boundsNorm[1] > BOTTOM_BAR)
 
     /**
      * On-device fast snapshot used solely for local StepResolver & PostconditionEvaluator matching.
@@ -217,6 +291,8 @@ object ScreenNormalizer {
         imeVisible: Boolean,
         redactAndHash: Boolean,
         mergeAndFilter: Boolean,
+        keepBars: Boolean = false,
+        maxElements: Int = MAX_ELEMENTS,
     ): RedactedSnapshot? {
         return try {
             var effectiveIme = imeVisible
@@ -237,10 +313,14 @@ object ScreenNormalizer {
             val visibleNodes = if (mergeAndFilter) mergeClickableContainers(preFiltered) else preFiltered
             val localDetection = SensitiveScreenDetector.evaluate(packageName, visibleNodes)
             var sensitive = localDetection.isSensitive
-            val truncated = visibleNodes.size > MAX_ELEMENTS
-            val capped = visibleNodes.take(MAX_ELEMENTS)
+            val truncated = visibleNodes.size > maxElements
+            val boxOf: (RawNode) -> RawNode? = { n ->
+                n.clickableAncestorId?.removePrefix("e")?.toIntOrNull()?.let(rawNodes::getOrNull)
+            }
+            val first = cap(visibleNodes, keepBars, maxElements, boxOf)
+            val all = if (keepBars) repoint(first + leftOut(visibleNodes, first), boxOf) else first
 
-            val elements = capped.mapIndexed { idx, node ->
+            val elements = all.mapIndexed { idx, node ->
                 val isPwd = node.isPassword || SensitiveScreenDetector.isPasswordInputType(node.role, node.inputType)
                 if (isPwd) {
                     sensitive = true
@@ -290,11 +370,14 @@ object ScreenNormalizer {
                     scrollable = node.scrollable,
                     clickableAncestorId = node.clickableAncestorId,
                     checked = node.checked,
+                    inList = node.inList,
+                    leftOut = idx >= first.size,
+                    enabled = node.enabled,
                 )
             }
 
             val signature = if (redactAndHash) {
-                ScreenSignature.compute(packageName, windowClass, elements)
+                ScreenSignature.compute(packageName, windowClass, elements.take(first.size))
             } else {
                 ""
             }

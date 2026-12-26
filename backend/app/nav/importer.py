@@ -315,6 +315,11 @@ _RECIPE_META: dict[str, dict[str, Any]] = {
 }
 
 
+def recipe_meta(recipe_id: str) -> dict[str, Any]:
+    """Title, phrases and destination id of a built-in recipe; empty for an unknown one."""
+    return _RECIPE_META.get(recipe_id, {})
+
+
 @dataclass
 class ImportSummary:
     apps: int = 0
@@ -645,7 +650,7 @@ async def import_all_recipes(
 
     summary = ImportSummary()
     for recipe_id, recipe in sorted(recipes.items()):
-        meta = _RECIPE_META.get(recipe_id, {})
+        meta = recipe_meta(recipe_id)
         pkg = recipe["app_package"]
         display_name = meta.get("display_name") or pkg.rsplit(".", 1)[-1].capitalize()
         app = NavApp(

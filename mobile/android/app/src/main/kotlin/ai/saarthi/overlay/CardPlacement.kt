@@ -13,7 +13,10 @@ object CardPlacement {
         val cutoutTop: Float = 0f,
         val cutoutLeft: Float = 0f,
         val cutoutRight: Float = 0f,
+        /** Height of the bottom swipe area. Saarthi's own windows stay above it. */
         val gestureBottom: Float = 0f,
+        /** Height of the navigation bar itself. App rows between it and the swipe area are visible and tappable. */
+        val navigationBottom: Float = gestureBottom,
     )
 
     enum class Position { TOP, BOTTOM, PILL_TOP }

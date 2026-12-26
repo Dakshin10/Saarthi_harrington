@@ -34,6 +34,7 @@ class SaarthiBridge {
   static Future<bool> startGuidance({
     required List<Map<String, dynamic>> steps,
     required AppLanguage language,
+    String userRequest = '',
     String completionText = '',
     String? packageName,
     String? settingsAction,
@@ -52,6 +53,8 @@ class SaarthiBridge {
       final ok = await _channel.invokeMethod<bool>('startGuidance', {
         'steps': steps,
         'language': language.code,
+        // What the user asked for, in their own words. Kept in memory only, for this guide.
+        'userRequest': userRequest,
         'completionText': completionText,
         'package': packageName,
         if (settingsAction != null) 'settingsAction': settingsAction,
@@ -121,6 +124,7 @@ class SaarthiBridge {
     required String? backendUrl,
     required String? deviceJwt,
     required bool visionConsent,
+    bool guide = false,
   }) async {
     try {
       return await _channel.invokeMethod<bool>('actionStart', {
@@ -129,6 +133,7 @@ class SaarthiBridge {
             'backendUrl': backendUrl,
             'deviceJwt': deviceJwt,
             'visionConsent': visionConsent,
+            'mode': guide ? 'guide' : 'action',
           }) ??
           false;
     } catch (_) {
@@ -136,9 +141,10 @@ class SaarthiBridge {
     }
   }
 
-  static Future<void> actionStop() async {
+  /// [silent]: ends the run without saying "Stopped", because something new begins.
+  static Future<void> actionStop({bool silent = false}) async {
     try {
-      await _channel.invokeMethod<bool>('actionStop');
+      await _channel.invokeMethod<bool>('actionStop', {'silent': silent});
     } catch (_) {}
   }
 

@@ -6,7 +6,6 @@ import ai.saarthi.action.exec.ActionTypist
 import ai.saarthi.mode.ModeHooks
 import ai.saarthi.mode.ModeHost
 import android.content.Context
-import android.os.Build
 
 /**
  * Action flavor entry point, reached from the accessibility service and the Flutter bridge.
@@ -14,7 +13,9 @@ import android.os.Build
  * Bridge methods (channel `ai.saarthi/host`):
  * - `actionModeStatus` → {available, consent, running, shizuku}
  * - `actionSetConsent` {granted} → revoking stops any run and clears action state
- * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent} → Boolean
+ * - `actionSetOldGuide` {old} → Boolean: guide with the old engine, or on this loop (default)
+ * - `actionSetGuideUserOpensApps` {on} → Boolean: in Guide the user opens the app, or Saarthi does
+ * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent, mode?} → Boolean; mode "guide" needs no consent
  * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
  */
 class ActionModeHooks : ModeHooks {
@@ -22,7 +23,6 @@ class ActionModeHooks : ModeHooks {
 
     private var host: ModeHost? = null
     private var appContext: Context? = null
-    private var typist: ActionTypist? = null
     private var controller: ActionSessionController? = null
 
     override fun attachAppContext(context: Context) {
@@ -32,21 +32,13 @@ class ActionModeHooks : ModeHooks {
     override fun onServiceConnected(host: ModeHost) {
         this.host = host
         if (appContext == null) appContext = host.service.applicationContext
-        val t = ActionTypist(host.service)
-        typist = t
-        controller = ActionSessionController(host, AccessibilityActionExecutor(host.service, t))
+        controller = ActionSessionController(host, AccessibilityActionExecutor(host.service, ActionTypist(host.service)))
     }
 
     override fun onServiceDestroyed() {
         controller?.stop()
         controller = null
         host = null
-        typist = null
-    }
-
-    override fun createInputMethod(): Any? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        return typist?.createInputMethod()
     }
 
     override fun handleBridgeCall(method: String, args: Map<String, Any?>): Any? {
@@ -56,6 +48,8 @@ class ActionModeHooks : ModeHooks {
                 "available" to true,
                 "serviceConnected" to (host != null),
                 "consent" to (ctx?.let { ActionConsent.granted(it) } ?: false),
+                "guideLoop" to (ctx?.let { GuideEngine.usesActionLoop(it) } ?: false),
+                "guideUserOpensApps" to (ctx?.let { GuideEngine.userOpensApps(it) } ?: false),
                 "running" to (controller?.running ?: false),
                 "shizuku" to (ctx?.let { ShizukuControlHost(it).availability().name } ?: "UNKNOWN"),
             )
@@ -66,10 +60,22 @@ class ActionModeHooks : ModeHooks {
                 ActionConsent.set(c, granted)
                 true
             }
+            "actionSetOldGuide" -> {
+                val c = ctx ?: return false
+                controller?.stop()
+                GuideEngine.useOld(c, args["old"] == true)
+                true
+            }
+            "actionSetGuideUserOpensApps" -> {
+                val c = ctx ?: return false
+                controller?.stop()
+                GuideEngine.letUserOpenApps(c, args["on"] == true)
+                true
+            }
             "actionStart" -> controller?.start(args) ?: false
             "actionAgain" -> controller?.startAgain(args) ?: false
             "actionStop" -> {
-                controller?.stop()
+                controller?.stop(silent = args["silent"] == true)
                 true
             }
             "actionSteer" -> {

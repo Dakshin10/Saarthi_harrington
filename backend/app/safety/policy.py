@@ -214,13 +214,74 @@ _ACTION_CALL_LABELS = frozenset([
     "அழை", "அழைப்பு", "कॉल करें", "कॉल",
 ])
 
+# Android's own questions ("Allow Rapido to use this device's location?"): only the user answers them.
+SYSTEM_PROMPT_PACKAGES = frozenset([
+    "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+    "com.android.packageinstaller", "com.google.android.packageinstaller",
+])
+
+# Google's dialogs over any app ("For a better experience, turn on device location"): a tap may
+# switch something on or share something, whatever its button is called.
+_CONSENT_PACKAGES = frozenset(["com.google.android.gms"])
+_DECLINES = re.compile(
+    r"^\W*(?:no|no,? thanks?(?: you)?|not now|cancel|close|dismiss|skip|later|maybe later|deny|back|"
+    r"navigate up|never)\W*$", re.IGNORECASE)
+# A button that gives something away, or switches something on, that the user did not ask for. Longer
+# labels are titles of videos and articles. In Settings the user asked for the switch itself.
+_GRANTS = re.compile(
+    r"^\W*(?:(?:yes|ok|okay)\W+)?(?:i\s+)?(?:turn on|switch on|enable|activate|agree|accept|grant)\b",
+    re.IGNORECASE)
+_GRANT_LABELS = frozenset(["சம்மதம்", "ஏற்கிறேன்", "सहमत", "स्वीकार करें", "चालू करें"])
+_MAX_BUTTON_WORDS = 5
+_SETTINGS_PACKAGES = frozenset(["com.android.settings"])
+
+
+def grants_something(label: str, package: str | None) -> bool:
+    """Would this tap agree to, or switch on, something? The user is asked first."""
+    if package in _CONSENT_PACKAGES:
+        return _DECLINES.match(label) is None
+    if package in _SETTINGS_PACKAGES or len(label.split()) > _MAX_BUTTON_WORDS:
+        return False
+    return _GRANTS.match(label) is not None or label.strip() in _GRANT_LABELS
+
+
 # Asked aloud and on a card before the step runs.
 _ACTION_CONFIRM_LABELS = frozenset([
     "send", "delete", "remove", "install", "uninstall", "update", "save", "post", "share",
-    "submit", "block", "report", "screen lock", "lock screen", "fingerprint", "password",
+    "submit", "confirm", "block", "report", "screen lock", "lock screen", "fingerprint", "password",
     "security", "permission", "allow", "turn off", "disable",
     "அனுப்பு", "நீக்கு", "சேமி", "भेजें", "हटाएँ", "सहेजें",
 ])
+
+# The button that books or orders (mirrored in the phone's LocalActionSafety). Action never presses
+# it, not even after a "yes"; in Guide the user presses it, after a warning.
+FINAL_BUTTON = re.compile(
+    r"^\W*(?:the\s+)?(?:book|request)(?:\s+button)?\W*$"
+    r"|\bcheck\s?out\b|\bsubscribe\b"
+    r"|\b(?:make|continue to|proceed to|go to)\s+(?:the\s+)?payment\b"
+    r"|\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b"
+    r"|\brequest\s+(?:\w+\s+){0,2}(?:ride|bike|auto|cab|car|taxi|trip|uber\w*)\b"
+    r"|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase|uber\w*)\b"
+    r"|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request|recharge) now\b"
+    r"|\bproceed to (?:book|buy|order)\b|\bstart\s+(?:\w+\s+){0,3}trial\b"
+    r"|\b(?:slide|swipe) to (?:book|order|confirm|request)\b|\btap to (?:book|order)\b"
+    r"|बुक करें|ऑर्डर करें|புக் செய்|ஆர்டர் செய்",
+    re.IGNORECASE)
+
+# Beside a price, a button that starts like this is the last one, whatever follows ("Confirm Bolt").
+_PRICE = re.compile(r"[₹$€£]\s*\d|\b(?:rs|inr)\b\.?\s*\d", re.IGNORECASE)
+_FINAL_BESIDE_A_PRICE = re.compile(
+    r"^\W*(?:book|request|confirm|order|buy|pay|recharge|check\s?out|subscribe)\b"
+    r"|^\W*choose\s+(?:\w+\s+){0,2}(?:uber\w*|bike|auto|cab|car|ride|taxi|moto|go|premier|xl)\b",
+    re.IGNORECASE)
+
+
+def is_final_button(label: str, page_texts: Sequence[str] = ()) -> bool:
+    if FINAL_BUTTON.search(label):
+        return True
+    return (_FINAL_BESIDE_A_PRICE.search(label) is not None
+            and _PRICE.search(" ".join(page_texts)) is not None)
+
 
 # Field labels where Saarthi never types or taps.
 _ACTION_SECRET_FIELD_TERMS = frozenset([
@@ -252,14 +313,20 @@ def action_step_verdict(
     typed_text: str | None = None,
     model_risk: str = "none",
     screen_sensitive: bool = False,
+    page_texts: Sequence[str] = (),
 ) -> tuple[ActionVerdict, str]:
-    """Verdict for one action-mode step on the screen it was planned on. Fails closed."""
+    """Verdict for one action-mode step on the screen it was planned on. Fails closed.
+
+    [page_texts] is every text on that screen: beside a price more buttons are final.
+    """
     if screen_sensitive:
         return "refuse", "sensitive_screen"
     acts_on_screen = action in ("tap", "long_press", "type_text", "vision_tap", "scroll_up",
-                                "scroll_down")
+                                "scroll_down", "slider_up", "slider_down")
     if acts_on_screen and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
         return "refuse", "deny_package"
+    if acts_on_screen and package in SYSTEM_PROMPT_PACKAGES:
+        return "refuse", "system_prompt"
     if action == "open_app" and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
         return "refuse", "deny_package"
     text = (label or "").strip()
@@ -275,15 +342,19 @@ def action_step_verdict(
             return "refuse", "secret_field"
         if typed_text and is_refused_intent(typed_text):
             return "refuse", "refused_text"
-    if action in ("tap", "long_press", "vision_tap") and text:
+    if action in ("tap", "long_press", "vision_tap", "slider_up", "slider_down") and text:
         if role == "edit_text" and _any_term(text, _ACTION_SECRET_FIELD_TERMS):
             return "refuse", "secret_field"
         if _any_term(text, _ACTION_CALL_LABELS):
             return "refuse", "call_button"
+        if is_final_button(text, page_texts):
+            return "refuse", "final_button"
         if _any_term(text, _SECURITY_SETTINGS_TERMS):
             return "confirm", "security_setting"
         if _any_term(text, _ACTION_CONFIRM_LABELS):
             return "confirm", "irreversible_label"
+    if action in ("tap", "long_press", "vision_tap") and grants_something(text, package):
+        return "confirm", "grants_something"
     if model_risk in ("medium", "high"):
         return "confirm", f"risk_{model_risk}"
     return "allow", "ok"

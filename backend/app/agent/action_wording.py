@@ -210,6 +210,10 @@ def app_name(package: str | None) -> str | None:
     return _APP_NAMES.get(package or "")
 
 
+def open_sentence(name: str, language: str) -> str:
+    return _say("open", language, x=name)
+
+
 def setting_sentence(name: str, direction: str, language: str) -> str:
     return _say("turn_off" if direction == "off" else "turn_on", language, x=name)
 
@@ -219,7 +223,7 @@ def step_sentence(step: dict[str, Any], language: str) -> str | None:
     action = step.get("action")
     if action == "open_app":
         package = str(step.get("package") or "")
-        name = _APP_NAMES.get(package)
+        name = _APP_NAMES.get(package) or str(step.get("label") or "")[:40]
         if package == "com.android.settings":
             name = _SETTINGS.get(language, _SETTINGS["en"])
         return _say("open", language, x=name) if name else None
@@ -232,10 +236,14 @@ def step_sentence(step: dict[str, Any], language: str) -> str | None:
             return _say("set_timer", language)
         if kind == "SET_ALARM":
             return _say("set_alarm", language)
+        if kind == "SET_TORCH":
+            return setting_sentence("Torch", "on" if intent.get("on") else "off", language)
         if kind == "DIAL":
             return _say("open", language, x="Phone")
         if kind == "SEARCH":
             return _say("search", language, x=app_name(intent.get("package")) or "")
+        if kind == "WRITE_EMAIL":
+            return _say("open", language, x="Email")
         if kind == "SEND_TEXT":
             return _say("open", language, x="WhatsApp")
         return _say("open", language, x=_SETTINGS.get(language, _SETTINGS["en"]))

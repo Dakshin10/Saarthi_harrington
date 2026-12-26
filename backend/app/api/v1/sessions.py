@@ -11,6 +11,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
@@ -82,6 +83,8 @@ from app.db.models import (
 )
 from app.db.models import Session as DbSession
 from app.integrations.groq_client import GroqRateLimitedError, call_groq_structured
+from app.llm import cost_ledger
+from app.llm.budget import request_budget
 from app.llm.factory import llm_configured
 from app.llm.groq import get_turn_usage, reset_turn_usage
 from app.nav.freshness import check_version_staleness, record_consented_field_outcome
@@ -326,6 +329,8 @@ async def _run_agent(
         state.control_command = event.control.command
 
     reset_turn_usage()
+    cost_ledger.bind(session_ref=cost_ledger.anonymous(session_id), mode="conversation",
+                     task_id=None, language=state.prefs.language)
     try:
         out_dict = await _GRAPH.ainvoke(state)
     except GroqRateLimitedError as exc:
@@ -754,7 +759,8 @@ async def handle_event(
                 )
             )
             cp_row = cp_res.scalar_one_or_none()
-            response = await _run_agent(session_id, install_id, body, cp_row, db)
+            with request_budget(settings.request_budget_seconds):
+                response = await _run_agent(session_id, install_id, body, cp_row, db)
 
     db_sess.last_event_seq = body.event_seq
     db_sess.last_response_json = response.model_dump_json()
@@ -953,23 +959,31 @@ async def _run_action_agent(
         state.snapshot = msg.screen.model_dump() if msg.screen is not None else None
 
     reset_turn_usage()
-    out = await _GRAPH.ainvoke(state)
+    cost_ledger.bind(session_ref=cost_ledger.anonymous(session_id))
+    with request_budget(get_settings().request_budget_seconds):
+        out = await _GRAPH.ainvoke(state)
     new_state = SessionState.model_validate(out)
     run = new_state.action_run or {}
     if run.get("status") in ("done", "stopped", "failed"):
         # The run is over: the session goes back to guide behaviour for its next event.
         new_state.mode = "guide"
     turn_u = get_turn_usage()
+    gemini_usage = {k: v for k, v in turn_u.items() if k.startswith("gemini.")}
+    if gemini_usage:
+        log.info("action_gemini_usage", run_id=run.get("run_id"), seq=msg.seq,
+                 usage=gemini_usage)
     merged_u = dict(new_state.token_usage)
     for k, v in turn_u.items():
         merged_u[k] = merged_u.get(k, 0) + v
     new_state.token_usage = merged_u
+    directive = new_state.directive
+    wire = _action_directive_to_wire(msg.seq, directive) if directive else None
+    messages = [wire] if wire else []
+    new_state.action_reply = {"to": _fingerprint(msg), "messages": messages}
     await store.save(session_id, new_state)
     if cp_row is not None:
         cp_row.checkpoint_json = new_state.model_dump_json()
 
-    directive = new_state.directive
-    wire = _action_directive_to_wire(msg.seq, directive) if directive else None
     record_stage_latency(
         "action_turn",
         (time.monotonic() - started) * 1000.0,
@@ -977,7 +991,28 @@ async def _run_action_agent(
         plan_layer=str(directive.get("rung") or directive.get("type")) if directive else "none",
         outcome=str(run.get("status") or "none"),
     )
-    return [wire] if wire else []
+    return messages
+
+
+def _fingerprint(msg: ActionClientMessage) -> str:
+    return hashlib.sha256(msg.model_dump_json().encode()).hexdigest()
+
+
+async def _answered_before(
+    session_id: str, msg: ActionClientMessage
+) -> list[dict[str, object]] | None:
+    """The answer already given to this very message.
+
+    The phone sends a message again when the connection broke before the answer came. Planning it
+    twice would lose the first answer or move the run on without the phone.
+    """
+    state = await get_session_store().get(session_id)
+    reply = state.action_reply if state is not None else None
+    return reply["messages"] if reply and reply["to"] == _fingerprint(msg) else None
+
+
+# One turn at a time for a session: a repeated message waits for the answer to the first one.
+_ACTION_TURNS: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
 
 class ActionEventsResponse(BaseModel):
@@ -992,6 +1027,13 @@ async def handle_action_event(
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ) -> ActionEventsResponse:
     """HTTP twin of the action_* stream messages (same agent, same rules)."""
+    async with _ACTION_TURNS.setdefault(session_id, asyncio.Lock()):
+        return await _action_turn(session_id, body, install_id, db)
+
+
+async def _action_turn(
+    session_id: str, body: dict[str, object], install_id: str, db: AsyncSession
+) -> ActionEventsResponse:
     res = await db.execute(
         select(DbSession).where(
             DbSession.session_id == session_id,
@@ -1006,6 +1048,8 @@ async def handle_action_event(
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail="invalid action message") from exc
     if msg.seq <= db_sess.last_event_seq:
+        if (messages := await _answered_before(session_id, msg)) is not None:
+            return ActionEventsResponse(messages=messages)
         raise stale_event()
     if not get_settings().action_mode_enabled:
         return ActionEventsResponse(messages=[])
@@ -1417,7 +1461,10 @@ async def session_stream(
                                 )
                             )
                             cp_row = cp_res.scalar_one_or_none()
-                            resp = await _run_agent(session_id, install_id, event, cp_row, db)
+                            with request_budget(settings.request_budget_seconds):
+                                resp = await _run_agent(
+                                    session_id, install_id, event, cp_row, db
+                                )
                     finally:
                         ws_done.set()
                         if filler_task is not None:

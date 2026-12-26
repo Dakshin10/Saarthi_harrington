@@ -9,10 +9,10 @@ package ai.saarthi.perception
  *   turn it back.
  * - When Gemini and accessibility disagree about ON/OFF, the state is UNKNOWN: nothing is highlighted and
  *   nothing is marked done.
- * - A task is marked done from vision for an ON/OFF goal when Gemini saw the wanted state with evidence
- *   (the server enforces confidence and evidence) and accessibility does not say otherwise; for any other
- *   goal (a search, a page) only with the GOAL_ACHIEVED label and at least [MIN_GOAL_EVIDENCE] distinct signs
- *   seen on this screen. The caller still refuses completion when a local check says the goal does not hold.
+ * - "Done" is never shown on Gemini's word alone. An ON/OFF goal needs the wanted state from Gemini and the
+ *   same checked state from accessibility. Any other goal (a search, a page) needs the GOAL_ACHIEVED label and
+ *   at least [MIN_GOAL_EVIDENCE] distinct signs here, and the caller must confirm it with the phone's own goal
+ *   check. An unconfirmed "it is already done" is not spoken either.
  * - While the user types or the screen loads (ACTION_IN_PROGRESS), nothing is said.
  * - A question about the screen ("what is this icon?") is answered in words, never with a tap.
  * - A gesture (open Quick Settings, scroll, go back) or a clarifying question has no box: only words.
@@ -37,8 +37,16 @@ object VisualStateGate {
         /** The proposed target may be highlighted (it still goes through fusion and the validators). */
         data object Highlight : Decision
 
-        /** The ON/OFF goal already holds on this screen; [verifiedAfterAction] = the user just made it so. */
-        data class Satisfied(val text: String?, val verifiedAfterAction: Boolean, val evidence: List<String>) : Decision
+        /**
+         * Gemini saw the goal met; [verifiedAfterAction] = the user just made it so. [deviceAgrees] = the control
+         * itself reports the wanted state; when false the caller needs the phone's goal check to confirm.
+         */
+        data class Satisfied(
+            val text: String?,
+            val verifiedAfterAction: Boolean,
+            val evidence: List<String>,
+            val deviceAgrees: Boolean,
+        ) : Decision
 
         /** Words only, no box: a gesture to make, a question to ask, or why the control cannot be used. */
         data class Inform(val text: String, val reason: String, val nextAction: String) : Decision
@@ -90,17 +98,18 @@ object VisualStateGate {
                         reply.instruction,
                         verifiedAfterAction = reply.outcome == VERIFIED_COMPLETE,
                         evidence = reply.goalEvidence,
+                        deviceAgrees = false,
                     )
                 }
-                // Not proven: say what Gemini saw, but completion stays with the local verifier.
-                return reply.instruction?.let { Decision.Inform(it, "satisfied_unconfirmed", "NONE") }
-                    ?: Decision.Suppress("satisfied_unconfirmed")
+                // Not proven: completion stays with the local verifier.
+                return Decision.Suppress("satisfied_unconfirmed")
             }
-            if (seen != desired || (device != null && device != desired)) return Decision.Suppress("state_unverified")
+            if (seen != desired || device != desired) return Decision.Suppress("state_unverified")
             return Decision.Satisfied(
                 reply.instruction,
                 verifiedAfterAction = reply.outcome == VERIFIED_COMPLETE,
                 evidence = reply.stateAssessment?.evidence.orEmpty(),
+                deviceAgrees = true,
             )
         }
 

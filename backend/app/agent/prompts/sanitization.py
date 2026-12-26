@@ -4,6 +4,9 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from app.safety.addresses import HIDDEN, is_one_of, places_named
+from app.safety.private_numbers import mask_private
+
 if TYPE_CHECKING:
     from app.agent.schemas import Element, ScreenSnapshot
 
@@ -56,6 +59,9 @@ _GOAL_STOPWORDS = frozenset(
 )
 
 
+_SEARCH_RE = re.compile(r"\bsearch\b|खोज|தேட")
+
+
 def sanitize_untrusted_text(value: str | None, *, max_len: int = 80) -> str:
     """Strip delimiter breakout tokens, pipes, newlines, and excess whitespace."""
     if not value:
@@ -73,9 +79,24 @@ def wrap_untrusted_ui_block(content: str) -> str:
     return f"{UNTRUSTED_UI_OPEN}\n{content}\n{UNTRUSTED_UI_CLOSE}"
 
 
+_BOTTOM_BAR = 0.86  # as on the phone (ScreenNormalizer)
+
+
 def _goal_keywords(goal: str) -> set[str]:
     tokens = re.findall(r"[a-z0-9\u0900-\u097f\u0b80-\u0bff]+", goal.lower())
     return {t for t in tokens if len(t) >= 3 and t not in _GOAL_STOPWORDS}
+
+
+def _is_named(el: Element) -> bool:
+    return bool(f"{el.text or ''}{el.desc or ''}".strip())
+
+
+def _spoken_for(elements: list[Element]) -> set[str]:
+    """Nameless boxes that a named item inside them already stands for: a tap on it reaches them."""
+    reached = {el.clickable_ancestor_id for el in elements if _is_named(el)}
+    return {el.id for el in elements
+            if el.id in reached and not _is_named(el) and not el.scrollable and el.checked is None
+            and el.role.value != "edit_text"}
 
 
 def shortlist_elements(
@@ -88,15 +109,25 @@ def shortlist_elements(
     if len(elements) <= 25 or len(elements) <= max_items:
         return list(elements)
 
+    dropped = _spoken_for(elements)
     goal_kws = _goal_keywords(goal)
+    has_list = any(el.in_list for el in elements)
     scored: list[tuple[int, int, Element]] = []
     for idx, el in enumerate(elements):
         label = f"{el.text or ''} {el.desc or ''}".strip().lower()
         if not el.visible and not el.clickable and not el.scrollable:
             continue
+        if el.id in dropped:
+            continue
         score = 0
-        if el.clickable:
+        if el.clickable or el.clickable_ancestor_id in dropped:
             score += 3
+        if el.role.value == "edit_text" or _SEARCH_RE.search(label):
+            score += 5
+        if label and el.bounds_norm[1] > _BOTTOM_BAR:
+            score += 4  # the tabs come last in the list, and lead to every other page
+        elif label and has_list and not el.in_list and (el.clickable or el.clickable_ancestor_id):
+            score += 4  # "Compose" floats over the list: a scroll does not bring it back
         if el.scrollable:
             score += 2
         if label:
@@ -110,10 +141,17 @@ def shortlist_elements(
     return [elements[idx] for idx in chosen_indices]
 
 
-def format_compact_element_line(el: Element) -> str:
+def _needs_its_place(el: Element, twins: set[str]) -> bool:
+    """Does the model have to know where this element is, to choose it or to read it rightly?"""
+    label = f"{el.text or ''} {el.desc or ''}".strip().casefold()
+    return (not label or label in twins or el.checked is not None or el.scrollable
+            or el.role.value in ("switch", "checkbox", "radio", "edit_text", "other", "unlabeled"))
+
+
+def format_compact_element_line(el: Element, goal: str = "", *, place: bool = True) -> str:
     """Format one UI node cleanly onto a single low-token line."""
-    txt = sanitize_untrusted_text(el.text, max_len=80)
-    desc = sanitize_untrusted_text(el.desc, max_len=80)
+    txt = sanitize_untrusted_text(mask_private(el.text or "", goal), max_len=80)
+    desc = sanitize_untrusted_text(mask_private(el.desc or "", goal), max_len=80)
     if txt and desc and desc.lower() != txt.lower():
         combined = f"{txt} ({desc})"
         label = combined[:79].rstrip() + "…" if len(combined) > 80 else combined
@@ -125,14 +163,48 @@ def format_compact_element_line(el: Element) -> str:
             "C" if el.clickable else "",
             "S" if el.scrollable else "",
             "*" if el.checked is True else ("o" if el.checked is False else ""),
+            "x" if el.disabled else "",
         ]
     ) or "-"
     if not el.clickable and el.clickable_ancestor_id:
         flags = f"{flags}@{el.clickable_ancestor_id}"
 
+    if not place:
+        return f"{el.id}|{el.role.value}|{label}|{flags}"
     b = el.bounds_norm
     bounds = f"[{b[0]:.2f},{b[1]:.2f},{b[2]:.2f},{b[3]:.2f}]"
     return f"{el.id}|{el.role.value}|{label}|{flags}|{bounds}"
+
+
+def _without_echoes(elements: list[Element]) -> list[Element]:
+    """Drops a plain text that only repeats the name of the button it lies in."""
+    by_id = {el.id: el for el in elements}
+
+    def echoes(el: Element) -> bool:
+        box = by_id.get(el.clickable_ancestor_id or "")
+        said = (el.text or el.desc or "").strip().casefold()
+        return (box is not None and not el.clickable and not el.disabled and el.checked is None
+                and el.role.value in ("text", "image") and bool(said)
+                and said == (box.text or box.desc or "").strip().casefold())
+
+    return [el for el in elements if not echoes(el)]
+
+
+def format_compact_elements(elements: list[Element], *, goal: str = "",
+                            places_only_where_needed: bool = False) -> str:
+    """The chosen nodes, one per line, inside an untrusted data fence."""
+    places = places_named([t for el in elements for t in (el.text, el.desc) if t])
+    hidden = [el.model_copy(update={k: HIDDEN for k in ("text", "desc")
+                                    if is_one_of(getattr(el, k) or "", places)}) for el in elements]
+    if places_only_where_needed:
+        hidden = _without_echoes(hidden)
+        names = [f"{el.text or ''} {el.desc or ''}".strip().casefold() for el in hidden]
+        twins = {n for n in names if names.count(n) > 1}
+        return wrap_untrusted_ui_block("\n".join(
+            format_compact_element_line(el, goal, place=_needs_its_place(el, twins))
+            for el in hidden))
+    return wrap_untrusted_ui_block(
+        "\n".join(format_compact_element_line(el, goal) for el in hidden))
 
 
 def format_compact_snapshot(
@@ -142,6 +214,5 @@ def format_compact_snapshot(
     max_items: int = 32,
 ) -> str:
     """Serialize shortlisted snapshot nodes inside an untrusted data fence."""
-    kept = shortlist_elements(list(snapshot.elements), goal=goal, max_items=max_items)
-    lines = [format_compact_element_line(el) for el in kept]
-    return wrap_untrusted_ui_block("\n".join(lines))
+    return format_compact_elements(
+        shortlist_elements(list(snapshot.elements), goal=goal, max_items=max_items), goal=goal)

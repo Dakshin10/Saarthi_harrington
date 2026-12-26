@@ -5,13 +5,19 @@ import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.LocalActionSafety
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.Pane
+import ai.saarthi.action.core.ScrollRoom
+import ai.saarthi.action.core.ViewElement
+import ai.saarthi.action.core.WindowCover
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityWindowInfo
 
 /**
  * Default executor: the accessibility service's own gesture API (no root, no Shizuku).
@@ -28,23 +34,50 @@ import android.view.KeyEvent
 class AccessibilityActionExecutor(
     private val service: AccessibilityService,
     private val typist: ActionTypist,
+    private val sliders: SliderMover = SliderMover(service),
 ) : ActionExecutor {
     private val handler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var turn = 0
 
+    override var reason: String? = null
+        private set
+
     override val screenWidth: Int get() = service.resources.displayMetrics.widthPixels
     override val screenHeight: Int get() = service.resources.displayMetrics.heightPixels
 
     override fun canControl(): Boolean {
-        val keyguard = service.getSystemService(KeyguardManager::class.java)
-        if (keyguard?.isKeyguardLocked == true) return false
-        val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return false
+        if (isLocked()) return false
+        val pkg = frontPackage() ?: return false
         return !LocalActionSafety.isDeniedPackage(pkg)
     }
 
-    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) = stroke(point(x, y), TAP_MS, done)
+    override fun userMustAnswer(): Boolean = !isLocked() && frontPackage() in LocalActionSafety.SYSTEM_PROMPT_PACKAGES
+
+    override fun userIsInSaarthi(): Boolean = !isLocked() && frontPackage() == service.packageName
+
+    override fun coveredAt(x: Float, y: Float): Boolean {
+        val w = screenWidth.toFloat()
+        val h = screenHeight.toFloat()
+        val panes = runCatching { service.windows }.getOrNull().orEmpty().mapNotNull { window ->
+            val system = when (window.type) {
+                AccessibilityWindowInfo.TYPE_SYSTEM -> true
+                AccessibilityWindowInfo.TYPE_APPLICATION -> false
+                else -> return@mapNotNull null // the keyboard, and Saarthi's own windows
+            }
+            val at = Rect().also(window::getBoundsInScreen)
+            Pane(window.layer, system, at.left / w, at.top / h, at.right / w, at.bottom / h)
+        }
+        return WindowCover.covers(panes, x / w, y / h)
+    }
+
+    private fun isLocked(): Boolean = service.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    private fun frontPackage(): String? = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
+
+    override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) =
+        stroke(point(x, y), TAP_MS, done)
 
     override fun longPress(x: Float, y: Float, done: (Outcome) -> Unit) = stroke(point(x, y), LONG_PRESS_MS, done)
 
@@ -58,7 +91,61 @@ class AccessibilityActionExecutor(
         stroke(path, SWIPE_MS, done)
     }
 
+    private fun rowOf(slider: ViewElement) = Rect(
+        (slider.boundsNorm[0] * screenWidth).toInt(), (slider.boundsNorm[1] * screenHeight).toInt(),
+        (slider.boundsNorm[2] * screenWidth).toInt(), (slider.boundsNorm[3] * screenHeight).toInt(),
+    )
+
+    override fun sliderValue(slider: ViewElement): Float? = sliders.value(rowOf(slider))
+
+    override fun textBeforeCursor(length: Int): String? = typist.beforeCursor(length)
+
+    override fun canScroll(down: Boolean): Boolean {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return true
+        return ScrollRoom.has(ScrollReader.read(root), down)
+    }
+
+    override fun hasMoreBelow(): Boolean {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return false
+        return ScrollRoom.known(ScrollReader.read(root), down = true)
+    }
+
+    override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) {
+        reason = null
+        val myTurn = turn
+        val problem = sliders.move(rowOf(slider), up, isBrightness = slider.label.equals("brightness", ignoreCase = true))
+        if (problem != null) {
+            reason = problem
+            post(done, Outcome.REFUSED)
+            return
+        }
+        val handle = sliders.handle()
+        if (handle == null) {
+            reason = "slider_lost"
+            post(done, Outcome.REFUSED)
+            return
+        }
+        tap(handle.x, handle.y) { pressed ->
+            if (pressed == Outcome.DONE) awaitMoved(myTurn, MOVED_TRIES, done) else done(pressed)
+        }
+    }
+
+    private fun awaitMoved(myTurn: Int, triesLeft: Int, done: (Outcome) -> Unit) {
+        handler.postDelayed({
+            when {
+                myTurn != turn -> done(Outcome.REFUSED)
+                sliders.moved() -> done(Outcome.DONE)
+                triesLeft == 0 -> {
+                    reason = "slider_not_moved"
+                    done(Outcome.REFUSED)
+                }
+                else -> awaitMoved(myTurn, triesLeft - 1, done)
+            }
+        }, FOCUS_POLL_MS)
+    }
+
     override fun typeText(text: String, done: (Outcome) -> Unit) {
+        reason = null
         typeWhenFocused(text, turn, FOCUS_TRIES, done)
     }
 
@@ -67,7 +154,10 @@ class AccessibilityActionExecutor(
         when {
             myTurn != turn -> post(done, Outcome.REFUSED)
             typist.hasField() || triesLeft == 0 ->
-                typist.type(text) { outcome -> post(done, if (myTurn == turn) outcome else Outcome.REFUSED) }
+                typist.type(text) { outcome ->
+                    reason = typist.refusal
+                    post(done, if (myTurn == turn) outcome else Outcome.REFUSED)
+                }
             else -> handler.postDelayed({ typeWhenFocused(text, myTurn, triesLeft - 1, done) }, FOCUS_POLL_MS)
         }
     }
@@ -98,6 +188,7 @@ class AccessibilityActionExecutor(
     }
 
     private fun stroke(path: Path?, durationMs: Long, done: (Outcome) -> Unit) {
+        reason = null
         if (path == null) {
             post(done, Outcome.INVALID)
             return
@@ -122,13 +213,17 @@ class AccessibilityActionExecutor(
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
+                        reason = "gesture_cancelled"
                         once(Outcome.REFUSED)
                     }
                 },
                 handler,
             )
         }.getOrDefault(false)
-        if (!accepted) post(once, Outcome.REFUSED)
+        if (!accepted) {
+            reason = "gesture_not_accepted"
+            post(once, Outcome.REFUSED)
+        }
     }
 
     private fun point(x: Float, y: Float): Path? {
@@ -154,5 +249,6 @@ class AccessibilityActionExecutor(
         const val SWIPE_MS = 320L
         const val FOCUS_TRIES = 8
         const val FOCUS_POLL_MS = 150L
+        const val MOVED_TRIES = 8
     }
 }

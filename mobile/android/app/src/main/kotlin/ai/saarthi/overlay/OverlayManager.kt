@@ -185,11 +185,9 @@ class OverlayManager(private val context: Context) {
     private var lastBannerRect: CardPlacement.RectF? = null
     private var userManualFlip: CardPlacement.Position? = null
     /** Phase 1b A6: the Move control flips the card to the other side for the current step. */
-    private var moveCardAction: (() -> Unit)? = null
     /** §23.6: where the user dragged the guidance panel (null = automatic placement). Kept for the session. */
     private var userPanelRel: PanelDrag.Rel? = null
     /** Lays out the current step again with the same content (after a drag ends). */
-    private var relayoutCurrentStep: (() -> Unit)? = null
     /** Keyboard top of the current step (null = no keyboard), so a drag never goes under it. */
     private var panelKeyboardTopPx: Float? = null
 
@@ -251,7 +249,7 @@ class OverlayManager(private val context: Context) {
             panelSafeBounds(),
         )
         lastBannerKey = null
-        relayoutCurrentStep?.invoke()
+        redraws.layout?.invoke()
     }
     private var lastFlipStepIndex: Int = -1
     private var currentUiState: AssistantUiState = AssistantUiState.COLLAPSED
@@ -498,7 +496,7 @@ class OverlayManager(private val context: Context) {
     ) {
         if (!canDrawOverlays()) return
         // Phase 1b A5: re-render the same step when the card expands, minimises or is moved.
-        lastShowStepReplay = {
+        redraws.step = {
             showStep(
                 stepIndex, stepTotal, captionText, targetBoundsPx, targetCalloutText, language, noticeText, isHold,
                 isCompletion, offScreenDirection, strongPulse, showTick, keyboardVisible, keyboardTopPx, onRepeat,
@@ -531,6 +529,7 @@ class OverlayManager(private val context: Context) {
 
             // U9: validate geometry before any ring. A rejected box means no ring, and the callout
             // asks the user to look for the item (the caption still names it).
+            val requestedBoundsPx = targetBoundsPx
             val validation = targetBoundsPx?.let { t ->
                 TargetGeometryValidator.validate(
                     CardPlacement.RectF(t.left, t.top, t.right, t.bottom),
@@ -554,6 +553,10 @@ class OverlayManager(private val context: Context) {
                 GuidedStrings.cantPointExactly(language)
             } else {
                 noticeText
+            }
+            // Where the target is, ring or no ring: the panel must never sit on what the user is told to find.
+            val keepClear = requestedBoundsPx?.takeIf { !isHold && !isCompletion }?.let { t ->
+                TargetGeometryValidator.areaToKeepClear(CardPlacement.RectF(t.left, t.top, t.right, t.bottom), screenW, screenH)
             }
             val density = context.resources.displayMetrics.density
             val margin16 = (16f * density)
@@ -595,7 +598,7 @@ class OverlayManager(private val context: Context) {
                         stepIndex = stepIndex,
                         stepTotal = stepTotal,
                         captionText = captionText,
-                        targetBoundsPx = targetBoundsPx,
+                        targetBoundsPx = requestedBoundsPx,
                         targetCalloutText = targetCalloutText,
                         language = language,
                         noticeText = noticeText,
@@ -620,6 +623,7 @@ class OverlayManager(private val context: Context) {
                         onShowAgain = onShowAgain,
                         onSlower = onSlower,
                         onTryYourself = onTryYourself,
+                        targetIsFresh = targetIsFresh,
                     )
             }
             val flipCard: () -> Unit = {
@@ -633,8 +637,8 @@ class OverlayManager(private val context: Context) {
                 }
                 reshow()
             }
-            relayoutCurrentStep = reshow
-            moveCardAction = flipCard
+            redraws.layout = reshow
+            redraws.move = flipCard
             card.updateCallbacks(
                 onRepeat = onRepeat,
                 onBack = onBack,
@@ -681,9 +685,7 @@ class OverlayManager(private val context: Context) {
                 hasCompletionActions = (onShowAgain != null || onSlower != null || onTryYourself != null),
                 screenWidth = screenW,
                 screenHeight = screenH,
-                targetRect = targetBoundsPx?.let {
-                    CardPlacement.RectF(it.left, it.top, it.right, it.bottom)
-                },
+                targetRect = keepClear,
             )
             val cachedBannerRect = lastBannerRect
             val cachedPosition = lastBannerPosition
@@ -730,14 +732,9 @@ class OverlayManager(private val context: Context) {
                 val controlsGap = 6f * density
                 val reservedControlsH = if (!interactiveCard) measureControlsHeight(language) + controlsGap else 0f
                 val isTopHint = CardPlacement.inferTopRegionTarget(targetRegionHint, captionText)
-                val hasRealTarget = targetBoundsPx != null && !isHold && !isCompletion
-                val effectiveTarget = if (targetBoundsPx != null && !isHold && !isCompletion) {
-                    CardPlacement.RectF(
-                        targetBoundsPx.left,
-                        targetBoundsPx.top,
-                        targetBoundsPx.right,
-                        targetBoundsPx.bottom,
-                    )
+                val hasRealTarget = keepClear != null
+                val effectiveTarget = if (keepClear != null) {
+                    keepClear
                 } else if (isTopHint && !isHold && !isCompletion) {
                     // Keep top app-bar targets uncovered even before target bounds resolve or during recovery.
                     CardPlacement.RectF(0f, insets.statusBarTop, screenW.toFloat(), insets.statusBarTop + 120f * density)
@@ -795,7 +792,12 @@ class OverlayManager(private val context: Context) {
                 stepCardParams?.let { params ->
                     params.width = bannerWidthPx
                     params.x = targetBannerX
+                    val from = CardPlacement.RectF(
+                        targetBannerX.toFloat(), params.y.toFloat(), placement.cardRect.right, params.y + measuredBannerH + reservedControlsH,
+                    )
+                    // A panel on the target is moved off at once, so the ring below is drawn on a clear target.
                     val shouldAnimateMove = animEnabled &&
+                        !PanelDrag.crossesTarget(from, placement.cardRect, keepClear) &&
                         lastBannerPosition != null &&
                         lastBannerPosition != placement.position &&
                         params.y != targetBannerY
@@ -838,7 +840,7 @@ class OverlayManager(private val context: Context) {
                 showControlsNow(
                     language = language,
                     cardRect = finalBannerRect,
-                    target = targetBoundsPx,
+                    target = keepClear?.let { RectF(it.left, it.top, it.right, it.bottom) },
                     screenW = screenW,
                     screenH = screenH,
                     insets = insets,
@@ -957,11 +959,10 @@ class OverlayManager(private val context: Context) {
     private var cardExpanded = false
     private var cardMinimized = false
     private var lastPresentationStep = -1
-    private var lastShowStepReplay: (() -> Unit)? = null
 
     private fun replayStep() {
         lastBannerKey = null
-        lastShowStepReplay?.invoke()
+        redraws.step?.invoke()
     }
 
     /** Repeat / Help: show the reason line and the full hint on the card. */
@@ -972,7 +973,7 @@ class OverlayManager(private val context: Context) {
         replayStep()
     }
     private var controlsStep: Pair<Int, Int>? = null
-    private var lastControlsRebind: (() -> Unit)? = null
+    private val redraws = PanelRedraws()
     private var talkListening = false
 
     /** Shows "Listening" on the Talk control while the mic is open after a Talk tap. */
@@ -980,7 +981,7 @@ class OverlayManager(private val context: Context) {
         mainHandler.post {
             if (talkListening == listening) return@post
             talkListening = listening
-            lastControlsRebind?.invoke()
+            redraws.controls?.invoke()
         }
     }
 
@@ -1022,7 +1023,7 @@ class OverlayManager(private val context: Context) {
         onRepeat: () -> Unit,
         onStop: () -> Unit,
     ) {
-        lastControlsRebind = {
+        redraws.controls = {
             showControlsNow(language, cardRect, target, screenW, screenH, insets, keyboardTopPx, onRepeat, onStop)
         }
         val view = controlsView ?: GuidanceControlsView(context).also { v ->
@@ -1049,13 +1050,13 @@ class OverlayManager(private val context: Context) {
         view.bind(language, controlsLayout(language), stepText, stepDesc) { id ->
             if (id == GuidanceControls.Id.MORE) {
                 controlsExpanded = !controlsExpanded
-                lastControlsRebind?.invoke()
+                redraws.controls?.invoke()
                 return@bind
             }
             // A choice from the extra row closes it again.
             if (controlsExpanded) {
                 controlsExpanded = false
-                lastControlsRebind?.invoke()
+                redraws.controls?.invoke()
             }
             when (id) {
                 GuidanceControls.Id.PAUSE, GuidanceControls.Id.RESUME -> onPauseToggle?.invoke()
@@ -1070,7 +1071,7 @@ class OverlayManager(private val context: Context) {
                 }
                 GuidanceControls.Id.TALK -> onTalkRequested?.invoke()
                 GuidanceControls.Id.STOP -> onStop()
-                GuidanceControls.Id.MOVE -> moveCardAction?.invoke()
+                GuidanceControls.Id.MOVE -> redraws.move?.invoke()
                 GuidanceControls.Id.MORE -> Unit
             }
         }
@@ -1153,8 +1154,7 @@ class OverlayManager(private val context: Context) {
         lastBannerKey = null
         lastBannerRect = null
         userManualFlip = null
-        moveCardAction = null
-        relayoutCurrentStep = null
+        redraws.onPanelRemoved()
         lastFlipStepIndex = -1
         stepCardView?.let { v ->
             runCatching { windowManager.removeView(v) }
@@ -1257,44 +1257,58 @@ class OverlayManager(private val context: Context) {
      */
     fun showCelebration(text: String, language: String, onDone: () -> Unit, onShowAgain: () -> Unit) {
         runOnMainImmediate {
-            removeHighlightNow()
-            removeStepCardNow()
-            removeCelebrationNow()
-            val animate = !areAnimationsRemoved()
-            val confetti = ConfettiView(context, animate)
-            val confettiParams = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                overlayWindowType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT,
-            ).apply {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-            confetti.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            runCatching { windowManager.addView(confetti, confettiParams); confettiView = confetti }
+            showEndPanelNow(text, confetti = true) { it.bind(text, language, onDone, onShowAgain) }
+        }
+    }
 
-            val panel = CelebrationPanel(context)
-            panel.bind(text, language, onDone, onShowAgain)
-            val margin = (24 * context.resources.displayMetrics.density).toInt()
-            val screenW = context.resources.displayMetrics.widthPixels
-            val panelParams = WindowManager.LayoutParams(
-                (screenW - margin * 2).coerceAtLeast(1),
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                overlayWindowType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT,
-            ).apply { gravity = Gravity.CENTER }
-            runCatching {
-                windowManager.addView(panel, panelParams)
-                celebrationPanel = panel
-                panel.post { panel.announceOnce(text) }
+    /** The end of a guide whose result the phone cannot prove: a question, without confetti or praise. */
+    fun showDidItWork(text: String, language: String, onYes: () -> Unit, onShowAgain: () -> Unit) {
+        runOnMainImmediate {
+            showEndPanelNow(text, confetti = false) { it.bindQuestion(text, language, onYes, onShowAgain) }
+        }
+    }
+
+    private fun showEndPanelNow(text: String, confetti: Boolean, bind: (CelebrationPanel) -> Unit) {
+        removeHighlightNow()
+        removeStepCardNow()
+        removeCelebrationNow()
+        if (confetti) addConfettiNow()
+        val panel = CelebrationPanel(context)
+        bind(panel)
+        val margin = (24 * context.resources.displayMetrics.density).toInt()
+        val screenW = context.resources.displayMetrics.widthPixels
+        val panelParams = WindowManager.LayoutParams(
+            (screenW - margin * 2).coerceAtLeast(1),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.CENTER }
+        runCatching {
+            windowManager.addView(panel, panelParams)
+            celebrationPanel = panel
+            panel.post { panel.announceOnce(text) }
+        }
+    }
+
+    private fun addConfettiNow() {
+        val animate = !areAnimationsRemoved()
+        val confetti = ConfettiView(context, animate)
+        val confettiParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        confetti.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        runCatching { windowManager.addView(confetti, confettiParams); confettiView = confetti }
     }
 
     fun hideCelebration() {
@@ -1346,6 +1360,7 @@ class OverlayManager(private val context: Context) {
                     cutoutLeft = (cutout?.safeInsetLeft ?: 0).toFloat(),
                     cutoutRight = (cutout?.safeInsetRight ?: 0).toFloat(),
                     gestureBottom = maxOf(sys.bottom, gesture.bottom).toFloat(),
+                    navigationBottom = sys.bottom.toFloat(),
                 ),
             )
         }

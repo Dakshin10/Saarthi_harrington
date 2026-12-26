@@ -50,7 +50,7 @@ class ScreenRegion(StrEnum):
 class Element(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=r"^e([0-9]|[1-5][0-9])$")
+    id: str = Field(pattern=r"^e([0-9]|[1-9][0-9]|1[0-5][0-9])$")
     role: ElementRole
     text: str | None = Field(default=None, max_length=80)
     desc: str | None = Field(default=None, max_length=80)
@@ -62,6 +62,9 @@ class Element(BaseModel):
     visible: bool
     region: ScreenRegion
     bounds_norm: list[float] = Field(min_length=4, max_length=4)
+    in_list: bool = False  # inside something that scrolls up and down
+    left_out: bool = False  # past the first 60: shown to the model only on a second look
+    disabled: bool = False  # greyed out: a press does nothing now
 
 
 class LiveAgentDecision(BaseModel):
@@ -91,7 +94,7 @@ class ScreenSnapshot(BaseModel):
     sensitive: bool = False
     truncated: bool = False
     can_scroll_down: bool = False
-    elements: list[Element] = Field(default_factory=list, max_length=60)
+    elements: list[Element] = Field(default_factory=list, max_length=160)
 
 
 class WindowKind(StrEnum):
@@ -251,6 +254,17 @@ class PostconditionTextEntered(BaseModel):
     target: NodeMatcher | None = None
 
 
+class PostconditionDeviceState(BaseModel):
+    """A setting the phone reads for itself. "changed" means: not the value it had at the start."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["DEVICE_STATE"] = "DEVICE_STATE"
+    device: Literal["wifi", "bluetooth", "torch", "screen_timeout"]
+    want: Literal["on", "off", "changed"]
+    seconds: int | None = None
+
+
 class PostconditionAnyOf(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -267,6 +281,7 @@ Postcondition = (
     | PostconditionInPlace
     | PostconditionDialog
     | PostconditionTextEntered
+    | PostconditionDeviceState
     | PostconditionAnyOf
 )
 

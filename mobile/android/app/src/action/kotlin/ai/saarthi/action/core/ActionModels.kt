@@ -17,6 +17,12 @@ data class ViewElement(
     val scrollable: Boolean = false,
     /** Switch / checkbox state, when the element has one (the recipe rung reads it). */
     val checked: Boolean? = null,
+    /** Inside a list that scrolls. A button outside it stays where it is. */
+    val inList: Boolean = false,
+    /** Past the first 60: the model gets it only when it misses its target. */
+    val leftOut: Boolean = false,
+    /** False when the app shows it greyed out. */
+    val enabled: Boolean = true,
 ) {
     val label: String get() = (text ?: desc).orEmpty().trim()
     val isEditable: Boolean get() = role == "edit_text"
@@ -39,6 +45,8 @@ data class SnapshotView(
     /** Structural screen signature (loop detection on the server). */
     val signature: String? = null,
     val imeVisible: Boolean = false,
+    /** The page has more items than [elements]. */
+    val truncated: Boolean = false,
 ) {
     private val byId: Map<String, ViewElement> = elements.associateBy { it.id }
 
@@ -56,6 +64,8 @@ enum class StepAction(val wire: String) {
     HOME("home"),
     OPEN_APP("open_app"),
     OPEN_INTENT("open_intent"),
+    SLIDER_UP("slider_up"),
+    SLIDER_DOWN("slider_down"),
     WAIT("wait"),
     VISION_TAP("vision_tap"),
     ;
@@ -101,6 +111,8 @@ data class ActCommand(
     val captionText: String,
     val confirmReason: String? = null,
     val details: ConfirmDetails? = null,
+    /** Guide mode: the user presses this herself, after checking. */
+    val warning: Boolean = false,
 )
 
 /** Terminal message for a run. */
@@ -144,6 +156,7 @@ object ActionWire {
             captionText = obj.textOrNull("caption_text").orEmpty(),
             confirmReason = obj.textOrNull("reason"),
             details = obj.optJSONObject("details")?.let(::parseDetails),
+            warning = obj.optBoolean("warning", false),
         )
     }.getOrNull()
 
@@ -197,7 +210,7 @@ object ActionWire {
     }.getOrNull()
 
     /** Element list in the backend's ScreenSnapshot shape (ids, roles, labels, bounds only). */
-    fun snapshotJson(view: SnapshotView): JSONObject {
+    fun snapshotJson(view: SnapshotView, canScrollDown: Boolean = false): JSONObject {
         val els = JSONArray()
         for (e in view.elements) {
             els.put(
@@ -210,9 +223,12 @@ object ActionWire {
                     .put("scrollable", e.scrollable)
                     .put("clickable_ancestor_id", e.clickableAncestorId ?: JSONObject.NULL)
                     .put("visible", e.visible)
+                    .put("in_list", e.inList)
+                    .put("left_out", e.leftOut)
                     .put("region", region(e.boundsNorm))
                     .put("checked", e.checked ?: JSONObject.NULL)
-                    .put("bounds_norm", JSONArray(e.boundsNorm.map { it.toDouble() })),
+                    .put("bounds_norm", JSONArray(e.boundsNorm.map { it.toDouble() }))
+                    .apply { if (!e.enabled) put("disabled", true) },
             )
         }
         return JSONObject()
@@ -221,6 +237,8 @@ object ActionWire {
             .put("sensitive", view.sensitive)
             .put("screen_signature", view.signature ?: JSONObject.NULL)
             .put("keyboard_visible", view.imeVisible)
+            .put("truncated", view.truncated)
+            .put("can_scroll_down", canScrollDown)
             .put("elements", els)
     }
 

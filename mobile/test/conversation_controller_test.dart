@@ -18,6 +18,16 @@ class _FakeApi extends SaarthiBackendApi {
       );
 }
 
+class _AskingApi extends SaarthiBackendApi {
+  @override
+  Future<GuidancePlan> sendUtterance(String message, AppLanguage lang) async => const GuidancePlan(
+        replyText: 'In which app?',
+        appPackage: null,
+        steps: [],
+        chips: ['WhatsApp', 'Whole phone'],
+      );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late List<MethodCall> calls;
@@ -48,5 +58,28 @@ void main() {
     controller.setTask(taskId: 'lesson_1', taskTitle: 'Video call');
     expect(await taskIdAfter('make a video call to my daughter please'), 'lesson_1');
     expect(await taskIdAfter('now make the letters bigger on this phone'), isNull);
+  });
+
+  test('the phone gets the request in the user\'s own words, apart from the "done" text', () async {
+    final controller = ConversationController(backendApi: _FakeApi());
+    final progress = VoiceReplyProgress(onLocalLine: (_, {bool isMedicine = false}) {}, onBackendStart: () {});
+    const plan = GuidancePlan(replyText: 'Ready.', appPackage: null, steps: [], completionText: 'Done!');
+    await controller.reply('change the screen timeout', fromVoice: true, progress: progress);
+    await controller.startFloatingGuidance(plan);
+    final args = calls.lastWhere((c) => c.method == 'startGuidance').arguments as Map;
+    expect(args['userRequest'], 'change the screen timeout');
+    expect(args['completionText'], 'Done!');
+  });
+
+  test('an answer to a question adds to the request instead of replacing it', () async {
+    final controller = ConversationController(backendApi: _AskingApi());
+    final progress = VoiceReplyProgress(onLocalLine: (_, {bool isMedicine = false}) {}, onBackendStart: () {});
+    const plan = GuidancePlan(replyText: 'Ready.', appPackage: null, steps: []);
+
+    await controller.reply('make the letters bigger please', fromVoice: true, progress: progress);
+    await controller.reply('in the chat app', fromVoice: true, progress: progress);
+    await controller.startFloatingGuidance(plan);
+    final args = calls.lastWhere((c) => c.method == 'startGuidance').arguments as Map;
+    expect(args['userRequest'], 'make the letters bigger please (in the chat app)');
   });
 }

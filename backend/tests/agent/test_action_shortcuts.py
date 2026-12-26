@@ -228,6 +228,82 @@ async def test_unknown_page_goes_to_the_model(monkeypatch: pytest.MonkeyPatch) -
     assert (st.directive or {})["rung"] == "tree" and (st.action_run or {})["setting_off"]
 
 
+FRONT_PAGE = snap("front", SETTINGS,
+                  at("e0", "Display", ElementRole.link_or_row, (0.1, 0.5, 0.9, 0.6),
+                     clickable=True))
+MAIN_SETTINGS = {"kind": "OPEN_SETTINGS", "action": "android.settings.SETTINGS"}
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+@pytest.mark.parametrize("goal", ["Turn off dark mode", "Make the text bigger"])
+async def test_a_missing_settings_page_goes_on_from_the_main_settings(
+    monkeypatch: pytest.MonkeyPatch, mode: str, goal: str
+) -> None:
+    prompts = scripted(monkeypatch, {"action": "tap", "element_id": "e0", "say": "x"})
+    st = await start(new_state(), goal, HOME, mode=mode)
+    st = await result(st, HOME, outcome="REFUSED", executed=0, reason_code="open_intent_failed")
+    assert step(st)["intent"] == MAIN_SETTINGS and not prompts
+    assert (st.action_run or {})["setting_off"]
+    st = await result(st, FRONT_PAGE)
+    assert (st.directive or {})["rung"] == "tree" and step(st)["element_id"] == "e0"
+    assert len(prompts) == 1
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_the_light_or_dark_choice_proves_the_end_after_the_main_settings(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    prompts = scripted(monkeypatch, {"action": "wait", "say": "x"})
+    st = await start(new_state(), "Turn off dark mode", HOME, mode=mode)
+    st = await result(st, HOME, outcome="REFUSED", executed=0, reason_code="open_intent_failed")
+    st = await result(st, radio_page(dark=True))
+    assert step(st)["action"] == "wait"
+    st = await result(st, radio_page(dark=False))
+    d = st.directive or {}
+    assert (d["outcome"], d["reason_code"], len(prompts)) == ("done", "setting_done", 1)
+
+
+def samsung_front(top: float) -> dict[str, Any]:
+    """Samsung's front page: a Search bar floats over the rows (S24 FE, One UI 9)."""
+    row, bar = (0.024, top, 0.976, top + 0.058), (0.204, 0.914, 0.796, 0.972)
+    return snap(f"samsung_{top}", SETTINGS,
+                at("e0", None, ElementRole.other, row, clickable=True),
+                at("e1", "Display", ElementRole.text, row, ancestor="e0"),
+                at("e2", None, ElementRole.other, bar, clickable=True),
+                at("e3", "Search", ElementRole.text, bar, ancestor="e2"))
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_a_row_under_the_floating_search_bar_is_scrolled_free_first(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    tap = {"action": "tap", "element_id": "e1", "say": "x"}
+    scripted(monkeypatch, tap, tap)
+    st = await start(new_state(), "Open the display page and stop there", samsung_front(0.937),
+                     mode=mode)
+    assert step(st)["action"] == "scroll_down"
+    st = await result(st, samsung_front(0.6))
+    assert (step(st)["action"], step(st)["element_id"]) == ("tap", "e0")
+
+
+async def test_a_missing_brightness_page_goes_on_from_the_main_settings(
+    no_model: list[str],
+) -> None:
+    st = await start(new_state(), "Make the screen brighter", HOME)
+    st = await result(st, HOME, outcome="REFUSED", executed=0, reason_code="open_intent_failed")
+    assert step(st)["intent"] == MAIN_SETTINGS
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_the_main_settings_are_tried_once(no_model: list[str], mode: str) -> None:
+    st = await start(new_state(), "Turn off dark mode", HOME, mode=mode)
+    for _ in range(2):
+        st = await result(st, HOME, outcome="REFUSED", executed=0,
+                          reason_code="open_intent_failed")
+    d = st.directive or {}
+    assert (d["outcome"], d["reason_code"]) == ("failed", "phone_veto:open_intent_failed")
+
+
 # --- alarm, dialer, search --------------------------------------------------------------------
 
 
@@ -289,15 +365,17 @@ def test_longer_or_other_requests_are_not_searches(goal: str) -> None:
     assert match_search(goal) is None
 
 
-async def test_search_is_done_when_the_results_open(no_model: list[str]) -> None:
+async def test_search_is_not_done_when_the_results_cannot_be_read(no_model: list[str]) -> None:
     st = await start(new_state(), "Search for how to pay a bill on YouTube", HOME)
     if (st.directive or {})["type"] == "ACT_STEP":  # "pay" goals may be refused outright
         pytest.fail("a goal about paying must stay refused")
     st = await start(new_state(), "Search for old Tamil songs on YouTube", HOME)
     assert step(st)["label"] == "YouTube"  # the app's name, never the user's words
-    st = await result(st, None)  # its screen cannot be read: still done
+    st = await result(st, None)  # opening it proves nothing: the user is told to look
     d = st.directive or {}
-    assert (d["outcome"], d["reason_code"], d["speech_text"]) == ("done", "intent_done", "Done.")
+    assert (d["outcome"], d["reason_code"], d["speech_text"]) == (
+        "stopped", "results_not_read",
+        "I opened the search, but I cannot read the results. Please look at the screen.")
 
 
 async def test_number_is_typed_but_the_user_presses_call(no_model: list[str]) -> None:
@@ -470,3 +548,25 @@ async def test_opening_an_app_is_done_when_it_shows(no_model: list[str]) -> None
     d = st.directive or {}
     assert (d["outcome"], d["reason_code"]) == ("done", "app_opened")
     assert no_model == []
+
+
+@pytest.mark.parametrize(("asked", "display", "shown"), [
+    ("calculate 347 times 26", "9,022 Calculation result", True),
+    ("calculate 347 times 26", "9,021 Calculation result", False),
+    ("calculate 347 times 26", "Calculator input field 347 Times 26", None),
+    ("calculate 2 plus 3 times 4", "14", True), ("calculate 10 minus 4 minus 3", "3", True),
+    ("calculate 3 minus 10", "−7", True), ("calculate 10 divided by 3", "3.3333333333", True),
+    ("calculate 5 divided by 0", "0", None), ("calculate 347 times 26", None, None),
+])
+def test_the_answer_is_checked_when_the_display_can_be_read(
+    asked: str, display: str | None, shown: bool | None,
+) -> None:
+    from app.agent.action_calculator import answer_shown, match_sum
+    from app.agent.schemas import ScreenSnapshot
+    from tests.agent.test_crowded_pages import _el
+
+    keys = match_sum(asked)
+    assert keys is not None
+    page = ScreenSnapshot(snapshot_id="s", package="calc", elements=[
+        _el(0, display, role="edit_text"), _el(1, "7", role="button", clickable=True)])
+    assert answer_shown(keys, page) is shown

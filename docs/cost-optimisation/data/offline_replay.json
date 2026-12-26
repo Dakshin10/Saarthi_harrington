@@ -1,0 +1,29 @@
+{
+ "kind": "offline_replay",
+ "note": "no model was called; saved answers were used",
+ "runs": 94,
+ "turns": 434,
+ "configurations": {
+  "before (6a48dda)": {
+   "runs_differing_from_before": 0,
+   "understanding_calls": 67,
+   "decision_calls": 226,
+   "to_cheap_model": 0,
+   "characters_per_decision": 5392
+  },
+  "new defaults": {
+   "runs_differing_from_before": 0,
+   "understanding_calls": 32,
+   "decision_calls": 212,
+   "to_cheap_model": 98,
+   "characters_per_decision": 5254
+  },
+  "wide + compact + milestones": {
+   "runs_differing_from_before": 0,
+   "understanding_calls": 32,
+   "decision_calls": 212,
+   "to_cheap_model": 154,
+   "characters_per_decision": 4453
+  }
+ }
+}

@@ -45,7 +45,7 @@ def _session(client: TestClient) -> tuple[str, dict[str, str]]:
 
 @pytest.fixture
 def no_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(prompt: str) -> dict[str, Any]:
+    def boom(prompt: str, **kwargs: Any) -> dict[str, Any]:
         raise AssertionError("no model call expected")
 
     monkeypatch.setattr(aa, "call_action_model", boom)
@@ -121,3 +121,17 @@ def test_stream_action_messages_and_guide_traffic_unchanged(no_model: None) -> N
             ws.send_json({"type": "action_result", "seq": 3, "run_id": "r"})
             err = ws.receive_json()
             assert err["type"] == "error" and err["code"] == "INVALID_EVENT"
+
+
+def test_a_repeated_message_gets_the_same_answer_and_is_not_planned_twice(no_model: None) -> None:
+    with TestClient(app) as client:
+        sid, headers = _session(client)
+        start = {"type": "action_start", "seq": 1, "language": "en", "local_date": "2026-12-18",
+                 "goal": "Add Mother's birthday on 14 March at 9 am", "screen": LAUNCHER}
+        url = f"/v1/sessions/{sid}/action"
+        first = client.post(url, headers=headers, json=start)
+        again = client.post(url, headers=headers, json=start)
+        assert first.status_code == again.status_code == 200
+        assert first.json() == again.json() and first.json()["messages"]
+        other = client.post(url, headers=headers, json={**start, "goal": "Open the camera"})
+        assert other.status_code >= 400, "an old number with other words is still refused"

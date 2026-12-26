@@ -22,6 +22,9 @@ typedef ActionRunStarter = Future<bool> Function(
   bool visionConsent,
 );
 
+/// Starts guide mode on the action loop: Saarthi points, the user does every step.
+typedef GuideRunStarter = Future<bool> Function(String goal, String languageCode, String? backendUrl, String? deviceJwt);
+
 /// "Do it for me" state for the UI. Only the action build reports [available]; in the guide build
 /// nothing here is ever shown. Consent is stored natively and is OFF until the user agrees.
 /// The mode starts as [AssistMode.guide] on every app start.
@@ -29,6 +32,15 @@ class ActionMode {
   static final ValueNotifier<bool> available = ValueNotifier(false);
   static final ValueNotifier<bool> consent = ValueNotifier(false);
   static final ValueNotifier<AssistMode> mode = ValueNotifier(AssistMode.guide);
+
+  /// Guide mode runs on the action loop. False in the guide build, and when the old guide was chosen.
+  static bool guideLoop = false;
+
+  @visibleForTesting
+  static GuideRunStarter startGuide = _bridgeGuide;
+
+  static Future<bool> _bridgeGuide(String goal, String lang, String? url, String? jwt) => SaarthiBridge.actionStart(
+        goal: goal, languageCode: lang, backendUrl: url, deviceJwt: jwt, visionConsent: false, guide: true);
 
   @visibleForTesting
   static ActionStatusReader readStatus = SaarthiBridge.actionModeStatus;
@@ -52,6 +64,7 @@ class ActionMode {
   static Future<void> refresh() async {
     final s = await readStatus();
     available.value = s?['available'] == true;
+    guideLoop = available.value && s?['guideLoop'] == true;
     consent.value = available.value && s?['consent'] == true;
     if (!consent.value) mode.value = AssistMode.guide;
   }
@@ -80,6 +93,8 @@ class ActionMode {
   @visibleForTesting
   static void reset() {
     available.value = false;
+    guideLoop = false;
+    startGuide = _bridgeGuide;
     consent.value = false;
     mode.value = AssistMode.guide;
     readStatus = SaarthiBridge.actionModeStatus;
@@ -131,6 +146,17 @@ class ActionModeDisclosure {
         kn: 'ಸರಿ, ನಾನೇ ಮಾಡುತ್ತೇನೆ.',
         te: 'సరే, నేనే చేస్తాను.',
         ml: 'ശരി, ഞാൻ ചെയ്യാം.',
+      );
+
+  /// The same for guide mode.
+  static String startingGuide(AppLanguage lang) => pickLang(
+        lang,
+        en: "I'll show you how.",
+        ta: 'எப்படி என்று காட்டுகிறேன்.', // NEEDS NATIVE REVIEW
+        hi: 'मैं आपको दिखाता हूँ।', // NEEDS NATIVE REVIEW
+        kn: 'ಹೇಗೆಂದು ತೋರಿಸುತ್ತೇನೆ.', // NEEDS NATIVE REVIEW
+        te: 'ఎలాగో చూపిస్తాను.', // NEEDS NATIVE REVIEW
+        ml: 'എങ്ങനെയെന്ന് കാണിക്കാം.', // NEEDS NATIVE REVIEW
       );
 
   static String title(AppLanguage lang) => pickLang(

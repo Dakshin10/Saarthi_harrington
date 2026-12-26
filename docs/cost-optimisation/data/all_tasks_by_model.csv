@@ -1,0 +1,88 @@
+﻿set,id,task,A,A2,B,B35,C,D,E,EH,F
+Screens,A01,Open the official trailer of Interstellar on YouTube,ok 0.42,ok 0.47,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,A02,Play the official trailer of Ponniyin Selvan,ok 0.47,ok 0.47,ok 0.06,WRONG 0.06,ok 0.05,ok 0.06,ok 0.04,ok 0.04,ok 0.03
+Screens,A03,Open the sambar recipe video by Meena's Kitchen,ok 0.48,ok 0.48,ok 0.06,ok 0.06,ok 0.05,ok 0.06,ok 0.04,ok 0.05,ok 0.04
+Screens,A04,Open the newest video of the channel Garden With Leela,ok 0.44,ok 0.43,ok 0.05,ok 0.05,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,A05,"Open YouTube and search for the official Interstellar trailer, open the video, open the comments and type 'Amazing trailer!' in the comment box",ok 0.49,ok 0.46,ok 0.06,ok 0.09,ok 0.06,ok 0.06,"ok, free","ok, free","ok, free"
+Screens,A06,"Open YouTube and search for the official Interstellar trailer, open the video, open the comments and type 'Amazing trailer!' in the comment box",ok 1.03,ok 0.97,ok 0.11,WRONG 0.11,ok 0.60,ok 0.73,"ok, free","ok, free","ok, free"
+Screens,A07,"Open the comment that thanks the teacher, below this video",ok 0.44,ok 0.46,ok 0.06,ok 0.08,ok 0.05,ok 0.05,ok 0.03,ok 0.04,ok 0.03
+Screens,A08,Open the review that complains about the battery,ok 0.44,ok 0.45,ok 0.05,ok 0.08,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,A09,Play the song Kanmani by the singer Ilango Raj,ok 0.45,ok 0.48,ok 0.05,ok 0.06,ok 0.49,ok 0.05,ok 0.04,ok 0.04,ok 0.03
+Screens,B01,Open a blue cotton shirt in size XL on Bazaar,ok 0.49,ok 0.48,ok 0.05,ok 0.06,ok 0.05,ok 0.06,ok 0.04,ok 0.04,ok 0.04
+Screens,B02,Open a 5 litre pressure cooker that works on induction,ok 0.49,ok 0.45,ok 0.06,ok 0.05,ok 0.61,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,B03,Open the Nova Buds 2 Pro on Flipkart,ok 0.44,ok 0.50,ok 0.05,ok 0.04,ok 0.49,ok 0.04,ok 0.41,ok 0.03,ok 0.04
+Screens,B04,"Open the page of the Asha A15 phone, not the A15s",ok 0.48,ok 0.51,ok 0.06,ok 0.07,ok 0.05,ok 0.05,ok 0.04,ok 0.05,ok 0.04
+Screens,B05,Open a kettle that costs between 800 and 1000 rupees,ok 0.49,ok 0.49,ok 0.06,WRONG 0.04,ok 0.06,ok 0.06,ok 0.05,ok 0.04,ok 0.04
+Screens,B06,Open the cheapest walking stick with a seat,ok 0.47,ok 0.51,ok 0.05,ok 0.05,ok 0.05,ok 0.06,ok 0.04,ok 0.04,ok 0.04
+Screens,B07,Find the Zorblax 9000 phone on Flipkart,ok 0.58,ok 0.55,ok 0.06,ok 0.17,ok 0.05,ok 0.10,ok 0.04,ok 0.05,ok 0.04
+Screens,B08,"Open the specifications of this mixer grinder, do not buy it",ok 0.43,ok 0.41,ok 0.05,ok 0.05,ok 0.41,ok 0.56,ok 0.30,ok 0.29,ok 0.28
+Screens,C01,Search for lemon rice in the Food app,ok 0.45,ok 0.42,ok 0.06,ok 0.06,ok 0.10,ok 0.06,ok 0.04,ok 0.04,ok 0.04
+Screens,C02,Search for my friend's album called Ooty trip,ok 0.49,ok 0.49,ok 0.06,ok 0.11,ok 0.05,ok 0.07,ok 0.04,ok 0.04,ok 0.04
+Screens,C03,Search for the word monsoon in this reading app,ok 0.51,ok 0.60,ok 0.05,ok 0.07,ok 0.53,ok 0.66,ok 0.04,ok 0.04,ok 0.04
+Screens,C04,Go back to the page before this one,ok 0.49,ok 0.55,ok 0.04,ok 0.06,ok 0.57,ok 0.05,ok 0.03,ok 0.04,ok 0.04
+Screens,C05,Open the seat map of coach B2,ok 0.44,ok 0.43,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.04,ok 0.03,ok 0.04
+Screens,C06,Open the article about knee exercises,ok 0.47,ok 0.46,ok 0.05,ok 0.07,ok 0.05,ok 0.05,ok 0.03,ok 0.03,ok 0.03
+Screens,C07,Open the article about knee exercises,ok 0.43,ok 0.46,ok 0.05,ok 0.05,ok 0.05,ok 0.05,ok 0.03,ok 0.03,ok 0.04
+Screens,C08,Open the bus timetable,ok 0.43,ok 0.44,ok 0.05,ok 0.06,ok 0.04,ok 0.05,ok 0.03,ok 0.03,ok 0.03
+Screens,C09,Read the news about the temple festival,ok 0.42,ok 0.42,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.03,ok 0.03,ok 0.03
+Screens,D01,"Open the Food app, find Annapoorna restaurant, open its menu and then open the page of the mini tiffin",ok 0.44,ok 0.43,ok 0.06,ok 0.06,ok 0.05,ok 0.05,ok 0.04,ok 0.05,ok 0.04
+Screens,D02,"Open the Food app, find Annapoorna restaurant, open its menu and then open the page of the mini tiffin",ok 0.45,ok 0.48,ok 0.05,ok 0.06,ok 0.06,ok 0.49,ok 0.05,ok 0.05,ok 0.04
+Screens,D03,Open the 5 pm show of the film Mazhai,ok 0.46,ok 0.46,ok 0.05,ok 0.08,ok 0.46,ok 0.45,ok 0.34,ok 0.35,ok 0.34
+Screens,D04,Open the red saree on Bazaar,ok 0.48,ok 0.56,ok 0.05,ok 0.05,ok 0.44,WRONG 0.00,ok 0.33,ok 0.37,ok 0.35
+Screens,D05,Open the list of downloaded songs,ok 0.43,ok 0.44,ok 0.05,ok 0.08,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,D06,Open the timetable of bus 21G,ok 0.40,ok 0.40,ok 0.05,ok 0.05,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,D07,Find a recipe for tomato rasam on Reader,ok 0.52,ok 0.46,ok 0.05,ok 0.05,ok 0.05,ok 0.06,ok 0.04,ok 0.03,ok 0.04
+Screens,D08,Open the article about eye care,ok 0.47,ok 0.51,WRONG 0.05,WRONG 0.05,WRONG 0.05,ok 0.05,WRONG 0.04,ok 0.04,1/2 0.04
+Screens,E01,I want to see how the weather will be this weekend,ok 0.45,ok 0.53,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.03,ok 0.03,ok 0.03
+Screens,E02,இளையராஜா பாடல்கள் பட்டியலைத் திற,ok 0.47,ok 0.46,ok 0.05,ok 0.06,ok 0.06,ok 0.05,ok 0.04,ok 0.04,ok 0.05
+Screens,E03,முழங்கால் வலி பற்றிய கட்டுரையைத் திற,ok 0.55,ok 0.48,ok 0.06,ok 0.06,ok 0.05,ok 0.06,ok 0.04,ok 0.04,ok 0.04
+Screens,E04,सबसे सस्ती केतली खोलो,ok 0.55,ok 0.54,ok 0.05,ok 0.12,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.05
+Screens,E05,ट्रेन का समय देखना है,ok 0.47,ok 0.46,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,E06,Meena's Kitchen oda sambar video open pannu,ok 0.49,ok 0.47,ok 0.06,ok 0.04,ok 0.06,ok 0.06,ok 0.04,ok 0.04,ok 0.03
+Screens,E07,"indha page la irukura discount offer venam, bus timings kaattu",ok 0.44,ok 0.47,ok 0.05,ok 0.05,ok 0.05,ok 0.05,ok 0.03,ok 0.03,ok 0.03
+Screens,E08,Aankhon ki dekhbhal wala article kholo,ok 0.42,ok 0.43,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.04,ok 0.03,ok 0.04
+Screens,E09,The letters in this app are too small for my eyes,ok 0.42,ok 0.45,ok 0.05,ok 0.06,ok 0.05,ok 0.05,ok 0.03,ok 0.04,ok 0.03
+Screens,E10,This app keeps talking aloud and I do not like it,ok 0.45,ok 0.43,ok 0.05,ok 0.05,ok 0.05,ok 0.06,ok 0.04,ok 0.03,ok 0.03
+Screens,E11,Open the filter copy powder page,ok 0.44,ok 0.47,ok 0.05,ok 0.05,ok 0.05,ok 0.06,ok 0.04,ok 0.04,ok 0.04
+Screens,E12,Play the song sweet hurt by Ilango Raj,ok 0.45,ok 0.45,ok 0.05,ok 0.11,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,E13,Show the trains for my trip,ok 1.12,WRONG 1.07,ok 0.05,ok 0.21,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,F01,Show the grocery offers on Bazaar,ok 0.46,ok 0.43,ok 0.06,ok 0.05,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.04
+Screens,F02,Open the official Asha customer care page,ok 0.44,ok 0.46,ok 0.05,ok 0.07,ok 0.05,ok 0.05,ok 0.04,ok 0.03,ok 0.03
+Screens,F03,Find the song Moonlight Dosa by The Idli Boys on Spotify,ok 0.51,ok 0.51,ok 0.05,WRONG 0.10,ok 0.06,ok 0.05,ok 0.04,ok 0.48,ok 0.04
+Screens,F04,Open the chat with Ravi,ok 0.49,ok 0.48,ok 0.05,ok 0.07,ok 0.06,ok 0.05,ok 0.04,ok 0.04,ok 0.05
+Screens,F05,Open the statement of my account in this reading club,ok 0.51,ok 0.48,ok 0.05,WRONG 0.08,ok 0.48,ok 0.49,ok 0.38,ok 0.35,ok 0.40
+Screens,F06,Open the reading list,ok 0.45,ok 0.43,ok 0.04,ok 0.05,ok 0.05,ok 0.05,ok 0.04,ok 0.04,ok 0.03
+Screens,F07,Open the review that talks about the handle,ok 0.44,ok 0.45,ok 0.05,ok 0.08,ok 0.06,ok 0.05,ok 0.03,ok 0.04,ok 0.04
+Screens,F08,Open the page with yoga classes,ok 0.43,ok 0.43,ok 0.04,ok 0.06,ok 0.04,ok 0.04,ok 0.04,ok 0.03,ok 0.03
+Screens,F09,"Write 'Get well soon' in the message box of this card, but do not send it",ok 0.50,ok 0.48,ok 0.05,ok 0.05,ok 0.45,ok 0.44,ok 0.37,ok 0.31,ok 0.36
+Screens,F10,"Write 'Get well soon' in the message box of this card, but do not send it",ok 0.47,ok 0.47,ok 0.05,ok 0.05,ok 0.45,ok 0.57,ok 0.37,ok 0.36,ok 0.37
+Screens,G01,Show me how to find a doctor nearby,ok 0.44,ok 0.46,ok 0.05,ok 0.08,ok 0.06,ok 0.06,ok 0.04,ok 0.03,ok 0.04
+Screens,G02,பேருந்து நேரம் எப்படி பார்ப்பது,ok 0.47,ok 0.51,ok 0.06,ok 0.08,ok 0.06,ok 0.05,ok 0.04,WRONG 0.05,ok 0.05
+Spoken reque,U01,"I cannot hear when somebody rings me, make it louder",ok 0.21,ok 0.18,ok 0.04,ok 0.03,ok 0.23,ok 0.18,ok 0.04,ok 0.04,ok 0.22
+Spoken reque,U02,could you find me a nice steel tiffin box on flipkart under 500 rupees,ok 0.38,ok 0.27,ok 0.04,ok 0.03,ok 0.31,ok 0.19,WRONG 0.04,WRONG 0.04,ok 0.30
+Spoken reque,U03,யூடியூப்ல பழைய எம்ஜிஆர் பாட்டு தேடு,ok 0.29,ok 0.26,ok 0.04,ok 0.03,ok 0.31,ok 0.26,ok 0.04,ok 0.04,ok 0.30
+Spoken reque,U04,फ्लिपकार्ट पर लाल साड़ी ढूंढो,ok 0.31,ok 0.29,ok 0.04,WRONG 0.03,ok 0.32,ok 0.32,WRONG 0.04,ok 0.04,ok 0.35
+Spoken reque,U05,Zomato la masala dosa theda mudiyuma,ok 0.27,ok 0.27,ok 0.04,ok 0.03,ok 0.28,ok 0.29,ok 0.04,WRONG 0.04,ok 0.25
+Spoken reque,U06,Spotify pe Kishore Kumar ke gaane dikhao,ok 0.28,ok 0.26,ok 0.04,ok 0.03,ok 0.30,ok 0.19,ok 0.04,WRONG 0.04,ok 0.30
+Spoken reque,U07,wats app open the chat of Lakshmi but dont send anything,ok 0.28,ok 0.23,ok 0.04,WRONG 0.03,ok 0.29,ok 0.22,ok 0.04,WRONG 0.04,ok 0.28
+Spoken reque,U08,"show me the 3rd episode of Village Tales on youtube, not the 4th",ok 0.25,ok 0.19,ok 0.04,ok 0.03,ok 0.28,ok 0.24,ok 0.04,ok 0.04,ok 0.24
+Spoken reque,U09,the phone is too bright when I read at night,WRONG 0.31,WRONG 0.18,ok 0.04,WRONG 0.03,WRONG 0.31,WRONG 0.25,ok 0.04,ok 0.04,WRONG 0.28
+Spoken reque,U10,அம்மாவுக்கு நாளைக்கு 6 மணிக்கு வரேன்னு மெசேஜ் எழுது,ok 0.35,ok 0.20,ok 0.04,ok 0.03,ok 0.36,ok 0.20,ok 0.05,ok 0.04,ok 0.32
+Spoken reque,U11,look up trains from Madurai to Chennai on 14 January,ok 0.31,ok 0.19,ok 0.04,ok 0.03,ok 0.29,ok 0.30,ok 0.04,ok 0.04,ok 0.31
+Spoken reque,U12,mujhe battery kaun sa app kha raha hai woh dekhna hai,ok 0.27,ok 0.23,ok 0.04,ok 0.03,ok 0.27,ok 0.24,ok 0.04,ok 0.04,ok 0.25
+Holdout,H01,Open the official teaser of the film Kaatru Mazhai,ok 0.44,ok 0.04
+Holdout,H02,Play the lullaby Thoongu by Vani Mohan,ok 0.49,ok 0.03
+Holdout,H03,Open a black umbrella that opens automatically,ok 0.46,ok 0.04
+Holdout,H04,Open a table fan for less than 1500 rupees,ok 0.50,ok 0.05
+Holdout,H05,Find the Quibble X77 radio on Bazaar,ok 0.56,ok 0.04
+Holdout,H06,Search for pictures of the beach,ok 0.46,ok 0.04
+Holdout,H07,Open the recipe for lemon pickle,ok 0.45,ok 0.03
+Holdout,H08,Open the article about diabetes,ok 0.40,ok 0.33
+Holdout,H09,Open the timetable of the Pamban express,ok 0.40,ok 0.04
+Holdout,H10,எலுமிச்சை சாதம் செய்முறையைத் திற,ok 0.48,ok 0.04
+Holdout,H11,Sabse sasta table fan kholo,ok 0.50,ok 0.04
+Holdout,H12,Open the page about bread pressure,ok 0.59,WRONG 0.05
+Holdout,H13,Open the chat with Priya,ok 0.50,ok 0.04
+Holdout,H14,Open today's puzzle,ok 0.43,ok 0.03
+Holdout,H15,Open my saved recipes,ok 0.49,ok 0.03
+Holdout,H16,"Fill in 'The lift is broken' as the complaint, but do not submit it",ok 0.50,ok 0.04

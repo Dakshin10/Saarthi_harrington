@@ -1,0 +1,106 @@
+"""When a run may say "done": one rule for Action and Guide.
+
+The model has to name the element on the screen that proves it, and the element has to fit the
+request. What cannot be checked here is said to the user as "I cannot tell", never as success.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+
+from app.agent.action_rides import fares_missing
+from app.agent.action_schemas import ActionDecision, ActionRun
+from app.agent.intent_fidelity import extract_direction
+from app.agent.schemas import Element, ScreenSnapshot
+
+# A button that would finish the task is still there: the task is not finished.
+_STILL_TO_PRESS = re.compile(
+    r"\W*(?:save|send|submit|post|create|set|apply|confirm|done|add|ok|okay|continue|next|update)\W*",
+    re.IGNORECASE)
+_MAKES_SOMETHING = re.compile(
+    r"\b(?:create|add|new|schedule|write|remind)\b|\bmake (?:a|an)\b"
+    r"|\bset\b.*\b(?:alarm|timer|reminder|event)\b", re.IGNORECASE)
+_LEAVES_THE_APP = re.compile(
+    r"\b(?:close|exit|quit|leave|uninstall|remove|delete|home|stop)\b", re.IGNORECASE)
+_PAGES_KEPT = 4
+_LABELS_KEPT = 160
+
+
+def _label(el: Element) -> str:
+    return " ".join((el.text or el.desc or "").split())
+
+
+def _mark(text: str) -> str:
+    """A short hash: what a page said is private, and only equality matters."""
+    return hashlib.sha256(text.casefold().encode()).hexdigest()[:10]
+
+
+def remember_first_look(run: ActionRun, snap: ScreenSnapshot) -> None:
+    """What each app showed when the run first met it, for [not_proven]."""
+    if snap.package in run.first_look or len(run.first_look) >= _PAGES_KEPT or not snap.elements:
+        return
+    marks = [_mark(_label(e)) for e in snap.elements if _label(e)][:_LABELS_KEPT]
+    run.first_look = {**run.first_look, snap.package: marks}
+
+
+_ON_OFF = re.compile(r"\b(?:on|off)\b", re.IGNORECASE)
+_SWITCHES = re.compile(
+    r"\b(?:(?:turn|switch|shut|put|keep|leave)(?:ed|ing)?\b(?! to\b)|enable|disable)|\b(?:on|off)\W*$"
+    r"|\b(?:on|off) (?:please|now|again|for (?:me|now))\b", re.IGNORECASE)
+
+
+def asked_state(goal: str, package: str) -> str | None:
+    """"on" or "off" when the goal is to switch something.
+
+    "Search for a compass on Galaxy Store" switches nothing on: there "on" only says where.
+    """
+    # "Turn on notifications on Zomato": the second one belongs to the name of the open app.
+    goal = re.sub(r"\bon (?:the )?(\w{3,})",
+                  lambda m: " " if m.group(1).lower() in package.lower() else m.group(0),
+                  goal, flags=re.IGNORECASE)
+    if _ON_OFF.search(goal) and not _SWITCHES.search(goal):
+        goal = _ON_OFF.sub(" ", goal)
+    direction = extract_direction(goal)
+    return direction if direction in ("on", "off") else None
+
+
+def _switch_beside(el: Element, snap: ScreenSnapshot) -> Element | None:
+    """The switch on the same line as this label."""
+    middle = (el.bounds_norm[1] + el.bounds_norm[3]) / 2
+    return next((e for e in snap.elements if e.visible and e.checked is not None
+                 and e.bounds_norm[1] <= middle <= e.bounds_norm[3]), None)
+
+
+def _switch_is_wrong(proof: Element, direction: str, snap: ScreenSnapshot) -> str | None:
+    switch = proof if proof.checked is not None else _switch_beside(proof, snap)
+    if switch is None:
+        return "for an on/off goal, done needs the element_id of the switch itself"
+    if switch.checked != (direction == "on"):
+        return f"the switch '{_label(proof)}' does not show what the goal asks yet"
+    return None
+
+
+def not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -> str | None:
+    """Why the model's "done" is not accepted, or None when the screen shows it."""
+    proof = next((e for e in snap.elements if e.id == decision.element_id and e.visible), None)
+    if proof is None:
+        return "done needs the element_id of the element on this screen that proves it"
+    direction = asked_state(run.goal, snap.package)
+    if direction is not None:
+        return _switch_is_wrong(proof, direction, snap)
+    label = _label(proof)
+    if not label and proof.checked is None:
+        return f"element '{proof.id}' has no text, so it proves nothing"
+    if run.mode == "action" and fares_missing(run.goal, snap):
+        return "the rides and their prices are not on the screen yet: wait, or go on"
+    if ("launcher" in snap.package and run.app_package is not None
+            and not _LEAVES_THE_APP.search(run.goal)):
+        return "this is the home screen: the app that the goal names is not open"
+    pressable = proof.clickable or proof.role.value in ("button", "image_button")
+    if pressable and _STILL_TO_PRESS.fullmatch(label):
+        return f"'{label}' is a button that is still to be pressed, so the goal is not complete"
+    if (_MAKES_SOMETHING.search(run.goal) and proof.checked is None
+            and _mark(label) in run.first_look.get(snap.package, [])):
+        return (f"'{label}' was already there before anything was done. Name what is new, or go on "
+                "with the task")
+    return None

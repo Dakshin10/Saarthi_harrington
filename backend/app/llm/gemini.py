@@ -1,4 +1,4 @@
-"""Gemini implementation of LLMClient: every text reasoning call through `GEMINI_MODEL`.
+"""Gemini text client with optional lower-cost first-pass Action navigation.
 
 Selected with `LLM_PROVIDER=gemini`. Uses the official google-genai SDK and the same API key and
 model as visual grounding (app/vision/gemini). There is no provider substitution: a failed call
@@ -19,8 +19,11 @@ import json
 import time
 from typing import Any
 
+from app.core import debug_trace
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
+from app.llm import cost_ledger
+from app.llm.gemini_retry import GeminiCallError, RequestSize, call_gemini
 from app.llm.groq import _bump_turn_usage, strip_json_fences
 from app.llm.types import LlmHealthState, LlmTier, ReasoningEffort
 
@@ -32,6 +35,8 @@ _DEFAULT_SYSTEM = (
 )
 # The Gemini API rejects request deadlines under 10 s (see app/vision/gemini/client.py).
 _MIN_SERVER_DEADLINE_MS = 10_000
+# Only the action loop has no other answer to fall back on.
+_ASK_AGAIN = {"action_navigation", "action_decision"}
 _THINKING = {"LOW", "MEDIUM", "HIGH"}
 
 
@@ -114,14 +119,28 @@ class GeminiLLMClient:
         temperature: float | None = None,
         schema: dict[str, Any] | None = None,
         schema_in_prompt: bool = False,
+        deadline: float | None = None,
+        cheap: str = "",
+        stage: str = "text",
     ) -> str | None:
-        """Raw text of one call, or None (not configured, timeout, API error). Never raises."""
+        """Raw text of one call, or None (not configured, timeout, API error). Never raises.
+
+        Retries, the model switch and the schema-in-words retry share one time limit.
+        """
         if not self._configured():
             log.info("llm_call", provider=PROVIDER, tier=tier, ok=False, reason="missing_key")
             return None
         from google.genai import types
 
         s = self._s
+        if cheap:
+            # One inexpensive attempt, then one attempt on the normal model.
+            # Keep the SDK client, API key and original absolute deadline.
+            s = s.model_copy(update={
+                "gemini_model": cheap,
+                "gemini_fallback_model": s.gemini_model,
+                "gemini_transient_retries": 0,
+            })
         cfg: dict[str, Any] = {
             "system_instruction": (system_prefix or _DEFAULT_SYSTEM).strip(),
             "thinking_config": types.ThinkingConfig(
@@ -135,27 +154,35 @@ class GeminiLLMClient:
         if schema is not None:
             cfg["response_mime_type"] = "application/json"
             if schema_in_prompt:
-                schema_text = json.dumps(schema)
+                schema_text = json.dumps(schema, separators=(",", ":"), ensure_ascii=False)
                 contents = f"{prompt}\n\nReturn ONLY JSON matching this JSON Schema:\n{schema_text}"
             else:
                 cfg["response_json_schema"] = schema
         started = time.perf_counter()
+        if deadline is None:
+            deadline = started + self._timeout(timeout_seconds)
         self.calls += 1
         reason = "ok"
+        debug_trace.record(
+            "gemini_text_input", system=cfg["system_instruction"], prompt=contents, tier=tier
+        )
         try:
             client = self._sdk()
-            resp = await asyncio.wait_for(
-                client.aio.models.generate_content(
-                    model=s.gemini_model,
-                    contents=contents,
-                    config=types.GenerateContentConfig(**cfg),
+            resp, model = await call_gemini(
+                lambda model: client.aio.models.generate_content(
+                    model=model, contents=contents, config=types.GenerateContentConfig(**cfg)
                 ),
-                timeout=self._timeout(timeout_seconds),
+                s,
+                limit_seconds=deadline - started,
+                size=RequestSize(
+                    len(contents) + len(cfg["system_instruction"]), 0,
+                    s.gemini_max_output_tokens),
+                stage=stage,
             )
         except Exception as exc:  # mapped to a reason code; the message may echo input
             from app.vision.gemini.client import map_sdk_error
 
-            reason = map_sdk_error(exc)
+            reason = exc.reason if isinstance(exc, GeminiCallError) else map_sdk_error(exc)
             self.failures += 1
             log.info(
                 "llm_call",
@@ -166,6 +193,14 @@ class GeminiLLMClient:
                 reason=reason,
                 ms=round((time.perf_counter() - started) * 1000, 1),
             )
+            if reason == "cost_limit":
+                cost_ledger.bind(cost_limited=True)
+            if cheap and reason in ("model_unavailable", "provider_bad_request"):
+                return await self._generate(
+                    prompt, tier=tier, timeout_seconds=timeout_seconds,
+                    reasoning_effort=reasoning_effort, system_prefix=system_prefix,
+                    temperature=temperature, schema=schema, deadline=deadline, stage=stage,
+                )
             if reason == "provider_bad_request" and schema is not None and not schema_in_prompt:
                 # Some JSON Schema features are not accepted as response_json_schema: ask in words.
                 return await self._generate(
@@ -177,17 +212,22 @@ class GeminiLLMClient:
                     temperature=temperature,
                     schema=schema,
                     schema_in_prompt=True,
+                    deadline=deadline,
+                    stage=stage,
                 )
             return None
+        debug_trace.record("gemini_text_reply", raw=getattr(resp, "text", None), model=model)
         tin, tout = _usage(resp)
         _bump_turn_usage("calls", 1)
         _bump_turn_usage("prompt_tokens", tin)
         _bump_turn_usage("completion_tokens", tout)
         _bump_turn_usage("total_tokens", tin + tout)
+        _bump_turn_usage(f"gemini.{model}.input_tokens", tin)
+        _bump_turn_usage(f"gemini.{model}.output_tokens", tout)
         log.info(
             "llm_call",
             provider=PROVIDER,
-            model=s.gemini_model,
+            model=model,
             tier=tier,
             ok=True,
             reason=reason,
@@ -208,23 +248,42 @@ class GeminiLLMClient:
         system_prefix: str | None = None,
         schema_name: str = "response",
     ) -> dict[str, Any] | None:
-        del schema_name
-        text = await self._generate(
-            prompt,
-            tier=tier,
-            timeout_seconds=timeout_seconds,
-            reasoning_effort=reasoning_effort,
-            system_prefix=system_prefix,
-            schema=response_schema,
-        )
-        if not text:
-            return None
-        try:
-            data = json.loads(strip_json_fences(text))
-        except (ValueError, TypeError):
-            log.info("llm_call_parse", provider=PROVIDER, ok=False, reason="malformed_json")
-            return None
-        return data if isinstance(data, dict) else None
+        deadline = time.perf_counter() + self._timeout(timeout_seconds)
+        cheap = self._cheap_model(schema_name)
+        with cost_ledger.decision(schema_name):
+            # An answer that is no JSON is asked for once more, of the main model.
+            for first in (True, False):
+                text = await self._generate(
+                    prompt,
+                    tier=tier,
+                    timeout_seconds=timeout_seconds,
+                    reasoning_effort=reasoning_effort,
+                    system_prefix=system_prefix,
+                    schema=response_schema,
+                    deadline=deadline,
+                    cheap=cheap if first else "",
+                    stage=schema_name,
+                )
+                if not text:
+                    return None
+                try:
+                    data = json.loads(strip_json_fences(text))
+                except (ValueError, TypeError):
+                    log.info("llm_call_parse", provider=PROVIDER, ok=False,
+                             reason="malformed_json")
+                    if schema_name not in _ASK_AGAIN:
+                        return None
+                    continue
+                return data if isinstance(data, dict) else None
+        return None
+
+    def _cheap_model(self, schema_name: str) -> str:
+        """The lower-cost model that may answer first, or "" for the main one."""
+        s = self._s
+        name = {"action_navigation": s.gemini_navigation_model,
+                "action_understanding": s.gemini_understanding_model}.get(schema_name, "").strip()
+        pinned = bool(s.action_step_model) and schema_name == "action_navigation"
+        return "" if name == s.gemini_model or pinned or s.gemini_use_enterprise else name
 
     async def text(
         self,

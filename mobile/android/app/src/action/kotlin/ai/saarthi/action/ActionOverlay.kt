@@ -5,6 +5,7 @@ import ai.saarthi.action.core.ConfirmPrompt
 import ai.saarthi.action.core.ConfirmPrompter
 import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.RunSteps
+import ai.saarthi.action.core.SwipeWay
 import ai.saarthi.overlay.FlowerArt
 import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
@@ -15,6 +16,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.inputmethod.InputMethodManager
+import android.widget.TextView
 
 /** Lets the user change the message on the confirm card. */
 interface MessageEditing {
@@ -31,10 +33,10 @@ interface MessageEditing {
 
 /**
  * What the user sees during a run, drawn as accessibility overlays (no extra permission):
- * - the dock at the bottom: a pill with the current step, then a panel with the checklist. Touches
- *   go through it; it moves to the top before a tap that would land under it;
+ * - the dock at the bottom: a small bar with the current step. Touches go through it; it moves to
+ *   the top before a step near the bottom;
  * - the round Stop button, in a window of its own, there for the whole run;
- * - a light veil over the other app, and a short ripple where Saarthi taps;
+ * - a short ripple where Saarthi taps, and a light veil behind a question;
  * - the confirm card (No / Yes). Dismissing it or failing to show it counts as "No".
  *
  * Text is in the user's app language, not the phone's system language.
@@ -43,18 +45,25 @@ class ActionOverlay(
     private val service: AccessibilityService,
     private val language: String,
     private val editing: MessageEditing,
+    /** Guide mode: the user works in the other app, so it is never veiled. */
+    private val guided: Boolean = false,
     private val onStop: () -> Unit,
-) : ConfirmPrompter {
+) : ConfirmPrompter, MovableOverlay {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val kit = OverlayKit(service)
     private val cards = ActionCards(kit, language)
     private val screen = ScreenEdges.of(service)
+    private val screenHeight get() = service.resources.displayMetrics.heightPixels
     private var steps = RunSteps()
     private var veil: View? = null
     private var dock: RunDockView? = null
     private var dockOnTop = false
     private var stop: StopButtonView? = null
     private var card: FlowerCardView? = null
+    private var ring: GuideRingView? = null
+    private var arrow: SwipeArrowView? = null
+    private var help: GuideHelpBar? = null
+    private var hearing: TextView? = null
 
     private fun text(key: OverlayText.Key) = OverlayText.get(key, language)
 
@@ -64,25 +73,17 @@ class ActionOverlay(
 
     /** Shows the run with [caption] as its current step; a blank caption keeps the last one. */
     fun showRun(caption: String) {
-        steps = steps.plus(caption)
+        // Guide mode shows the one step to do now: a list would cover the page the user must tap on.
+        steps = (if (guided && caption.isNotBlank()) RunSteps() else steps).plus(caption)
         render(null)
     }
 
     /** Shows [line] for a moment without adding a step ("One moment."). */
     fun showWaiting(line: String) = render(line)
 
-    /** The run will stop and ask before it sends or saves. */
-    fun willAsk() {
-        steps = steps.askingLater()
-    }
-
-    fun confirmed() {
-        steps = steps.confirmed(text(OverlayText.Key.WILL_ASK))
-    }
-
     private fun render(line: String?) {
-        // Windows lie in the order they are added: the veil first, below everything else.
-        showVeil(if (steps.worthListing) VEIL_RUN else 0f)
+        // Windows lie in the order they are added: the ring first, below everything else.
+        if (guided) addRing()
         val view = dock ?: RunDockView(kit, language).also(::addDock)
         if (stop == null) addStop()
         view.showRun(steps, line)
@@ -97,8 +98,13 @@ class ActionOverlay(
             y = screen.bottom
         }
         runCatching { wm.addView(view, lp) }
-        // The panel grows with every step: while it hangs from the top, Stop follows its lower end.
-        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (dockOnTop) view.post(::placeStop) }
+        // The bar grows with a long line: while it hangs from the top, Stop follows its lower end.
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            view.post {
+                if (dockOnTop) placeStop()
+                placeHelp()
+            }
+        }
     }
 
     private fun addStop() {
@@ -137,8 +143,9 @@ class ActionOverlay(
         runCatching { wm.updateViewLayout(view, stopParams()) }
     }
 
-    /** True when (x, y) would land under the dock or on the Stop button. */
-    fun covers(x: Float, y: Float): Boolean = under(dock, x, y) || under(stop, x, y)
+    /** True when (x, y) would land under the dock or on the Stop button, or near the bottom beside them. */
+    override fun covers(x: Float, y: Float): Boolean =
+        (dock != null && !dockOnTop && y > screenHeight * LOW_SHARE) || under(dock, x, y) || under(stop, x, y) || under(help, x, y)
 
     private fun under(view: View?, x: Float, y: Float): Boolean {
         if (view == null || !view.isAttachedToWindow || view.visibility != View.VISIBLE) return false
@@ -148,14 +155,101 @@ class ActionOverlay(
     }
 
     /** Moves the dock and Stop to the other end of the screen, so the user can see what is tapped. */
-    fun moveAside() {
+    override fun moveAside() {
+        placeDock(onTop = !dockOnTop)
+    }
+
+    private fun placeDock(onTop: Boolean) {
         val view = dock ?: return
         val lp = view.layoutParams as? LayoutParams ?: return
-        dockOnTop = !dockOnTop
+        dockOnTop = onTop
         lp.gravity = if (dockOnTop) Gravity.TOP else Gravity.BOTTOM
         lp.y = if (dockOnTop) screen.top else screen.bottom
         runCatching { wm.updateViewLayout(view, lp) }
         placeStop()
+        placeHelp()
+    }
+
+    // --- while the user looks for an app ----------------------------------------------------
+
+    /** The ring, with Saarthi's own windows at the other end of the screen. */
+    fun showGuideRing(boundsNorm: List<Float>) {
+        placeDock(onTop = (boundsNorm[1] + boundsNorm[3]) / 2 > 0.5f)
+        showRing(boundsNorm, warning = false)
+    }
+
+    /** At the top, where neither the swipe from below nor the app list's search bar is. */
+    fun showHelp(label: String, talk: String, onHelp: () -> Unit, onTalk: () -> Unit) {
+        if (help != null) return
+        val view = GuideHelpBar(kit, label, talk, onHelp, onTalk)
+        if (ring?.marking != true) placeDock(onTop = true)
+        if (runCatching { wm.addView(view, helpParams()) }.isFailure) return
+        help = view
+    }
+
+    fun hideHelp() {
+        val view = help ?: return
+        help = null
+        remove(view)
+        placeDock(onTop = false)
+    }
+
+    /** Next to the dock, on the side of the page. */
+    private fun helpParams() = params(touchable = true).apply {
+        width = LayoutParams.MATCH_PARENT
+        gravity = if (dockOnTop) Gravity.TOP else Gravity.BOTTOM
+        y = (if (dockOnTop) screen.top else screen.bottom) + (dock?.height?.takeIf { it > 0 } ?: dp(HELP_GAP_DP))
+    }
+
+    private fun placeHelp() {
+        val view = help ?: return
+        val lp = helpParams()
+        val old = view.layoutParams as? LayoutParams
+        if (old?.y == lp.y && old.gravity == lp.gravity) return
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    fun showArrow(way: SwipeWay) {
+        hideArrow()
+        placeDock(onTop = true)
+        val view = SwipeArrowView(service, way, kit.palette.accent)
+        val lp = params(touchable = false).apply {
+            gravity = Gravity.CENTER
+            y = dp(ARROW_DOWN_DP)
+        }
+        if (runCatching { wm.addView(view, lp) }.isSuccess) arrow = view
+    }
+
+    fun hideArrow() {
+        arrow?.let(::remove)
+        arrow = null
+    }
+
+    /** A question in the middle of a run: Stop stays, and the page behind it stays clear. */
+    fun askDuringRun(question: String, options: List<String>, onPick: (Int) -> Unit) {
+        hideRing()
+        hideArrow()
+        val view = cards.offer(question, options, celebrate = false) { i -> if (card != null) onPick(i) }
+        val line = kit.label(" ", 17f, color = kit.palette.inkMuted).apply { gravity = Gravity.CENTER }
+        view.add(line, 12)
+        help?.visibility = View.GONE
+        if (runCatching { showCard(view) }.isFailure) {
+            help?.visibility = View.VISIBLE
+            return
+        }
+        hearing = line
+    }
+
+    fun closeQuestion() {
+        hearing = null
+        help?.visibility = View.VISIBLE
+        dismiss()
+    }
+
+    /** Shows that the microphone is open. */
+    fun showListening(on: Boolean, line: String) {
+        help?.setListening(on)
+        hearing?.text = if (on) line else " "
     }
 
     fun ripple(x: Float, y: Float) {
@@ -176,6 +270,24 @@ class ActionOverlay(
         }
         if (runCatching { wm.addView(dot, lp) }.isFailure) return
         dot.animate().scaleX(1.8f).scaleY(1.8f).alpha(0f).setDuration(RIPPLE_MS).withEndAction { remove(dot) }.start()
+    }
+
+    /** Marks the control the user should tap; [boundsNorm] is left, top, right, bottom from 0 to 1. */
+    fun showRing(boundsNorm: List<Float>, warning: Boolean, dim: Boolean = true) {
+        addRing()?.mark(boundsNorm, if (warning) kit.palette.danger else kit.palette.accent, dim)
+    }
+
+    /** Added below Saarthi's own windows, and unseen until it marks something: it never dims them. */
+    private fun addRing(): GuideRingView? {
+        ring?.let { return it }
+        val view = GuideRingView(service)
+        if (runCatching { wm.addView(view, coverParams()) }.isFailure) return null
+        ring = view
+        return view
+    }
+
+    fun hideRing() {
+        ring?.clear()
     }
 
     /** The last word of the run, as a pill that goes away by itself. */
@@ -221,7 +333,7 @@ class ActionOverlay(
     /** In the lower part of the screen, above the Stop button when there is one. */
     private fun showCard(view: FlowerCardView) {
         dismiss()
-        showVeil(VEIL_ASK)
+        if (!guided || dock == null) showVeil(VEIL_ASK)
         val lp = params(touchable = true).apply {
             width = LayoutParams.MATCH_PARENT
             gravity = Gravity.BOTTOM
@@ -275,7 +387,7 @@ class ActionOverlay(
         remove(view)
         if (dock != null) {
             dock?.visibility = View.VISIBLE
-            showVeil(if (steps.worthListing) VEIL_RUN else 0f)
+            if (!guided) showVeil(0f)
         } else {
             hideAll()
         }
@@ -283,7 +395,11 @@ class ActionOverlay(
     }
 
     fun hideAll() {
-        listOfNotNull(card, stop, dock, veil).forEach(::remove)
+        listOfNotNull(card, stop, dock, veil, ring, arrow, help).forEach(::remove)
+        ring = null
+        arrow = null
+        help = null
+        hearing = null
         card = null
         stop = null
         dock = null
@@ -304,18 +420,20 @@ class ActionOverlay(
             alpha = 0f
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val lp = params(touchable = false).apply {
-            width = LayoutParams.MATCH_PARENT
-            height = LayoutParams.MATCH_PARENT
-            flags = flags or LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                fitInsetsTypes = 0
-                layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            }
-        }
-        if (runCatching { wm.addView(view, lp) }.isFailure) return null
+        if (runCatching { wm.addView(view, coverParams()) }.isFailure) return null
         veil = view
         return view
+    }
+
+    /** The whole screen, edges included; touches go through. */
+    private fun coverParams() = params(touchable = false).apply {
+        width = LayoutParams.MATCH_PARENT
+        height = LayoutParams.MATCH_PARENT
+        flags = flags or LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            fitInsetsTypes = 0
+            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
     }
 
     private fun remove(view: View) {
@@ -335,10 +453,16 @@ class ActionOverlay(
         const val RIPPLE_MS = 450L
         const val VEIL_MS = 260L
 
+        /** Until the dock has been measured. */
+        const val HELP_GAP_DP = 124
+        const val ARROW_DOWN_DP = 120
+
         /** Long enough to read two short lines. */
         const val END_MS = 5_000L
         const val VEIL_COLOR = 0xFFEFE7E2.toInt()
-        const val VEIL_RUN = 0.35f
         const val VEIL_ASK = 0.6f
+
+        /** From here down a step counts as near the bottom. */
+        const val LOW_SHARE = 0.72f
     }
 }

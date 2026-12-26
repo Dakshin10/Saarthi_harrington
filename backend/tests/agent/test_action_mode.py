@@ -18,6 +18,7 @@ from app.agent.action_intents import (
     parse_date,
     parse_time,
 )
+from app.agent.action_prompt import routine_navigation
 from app.agent.action_schemas import ActionRun
 from app.agent.graph import _route_event
 from app.agent.nodes import action_agent as aa
@@ -25,6 +26,7 @@ from app.agent.nodes.action_agent import action_agent_node, validate_action_deci
 from app.agent.nodes.safety import safety_node
 from app.agent.schemas import Element, ElementRole, ScreenRegion, ScreenSnapshot
 from app.agent.state import SessionState
+from app.core.config import get_settings
 from app.safety.policy import action_step_verdict
 
 TODAY = date(2026, 12, 18)  # a Friday
@@ -143,7 +145,7 @@ async def result(state: SessionState, snap: dict[str, Any] | None, *, outcome: s
 def no_model(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     calls: list[str] = []
 
-    def boom(prompt: str) -> dict[str, Any]:
+    def boom(prompt: str, **kwargs: Any) -> dict[str, Any]:
         calls.append(prompt)
         raise AssertionError("the model must not be called on this path")
 
@@ -182,12 +184,108 @@ def scripted(monkeypatch: pytest.MonkeyPatch, *replies: dict[str, Any] | None) -
     prompts: list[str] = []
     queue = list(replies)
 
-    async def fake(prompt: str) -> dict[str, Any] | None:
+    async def fake(prompt: str, **kwargs: Any) -> dict[str, Any] | None:
         prompts.append(prompt)
         return queue.pop(0) if queue else {"action": "done", "reason": "end"}
 
     monkeypatch.setattr(aa, "call_action_model", fake)
     return prompts
+
+
+async def test_search_skips_rewrite_and_waits_locally_for_new_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def unexpected(*args: Any) -> str:
+        raise AssertionError("explicit search needs no rewrite")
+
+    monkeypatch.setattr(aa, "understand", unexpected)
+    prompts = scripted(monkeypatch, {"action": "tap", "element_id": "e0"})
+    goal = "Search for blue birds on Spotify"
+    st = await start(new_state(), goal, LAUNCHER)
+    pkg = "com.spotify.music"
+    assert st.action_run["pending_steps"][0]["package"] == pkg
+    st = await result(st, screen("loading", pkg))
+    assert st.action_run["pending_steps"][0]["action"] == "wait"
+    assert not prompts
+    await result(st, screen("ready", pkg, el("e0", "Search")))
+    assert len(prompts) == 1 and goal in prompts[0]
+
+
+async def test_no_outer_retry_without_a_decision(monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts = scripted(monkeypatch, None)
+    st = await start(new_state(), "open attach", CHAT)
+    assert len(prompts) == 1
+    assert (st.directive or {})["outcome"] == "failed"
+
+
+async def test_multi_step_search_preserves_goal_and_escalates_invalid_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def unexpected(*args: Any) -> str:
+        raise AssertionError("no rewrite before direct search")
+
+    calls: list[bool] = []
+
+    async def choose(prompt: str, *, navigation: bool = False) -> dict[str, Any]:
+        assert goal in prompt
+        calls.append(navigation)
+        return {"action": "tap", "element_id": "missing" if navigation else "e1"}
+
+    monkeypatch.setattr(get_settings(), "ai_routing_policy", "routine")
+    monkeypatch.setattr(aa, "understand", unexpected)
+    monkeypatch.setattr(aa, "call_action_model", choose)
+    goal = ("Open YouTube and search for Interstellar trailer and open "
+            "the comments section and type 'Amazing trailer!'")
+    st = await start(new_state(), goal, LAUNCHER)
+    step = (st.directive or {})["steps"][0]
+    assert step["intent"] == {"kind": "SEARCH", "package": "com.google.android.youtube",
+                              "query": "Interstellar trailer"}
+    assert not calls
+    st = await result(st, screen("results", "com.google.android.youtube",
+                                 el("e1", "Interstellar trailer")))
+    assert calls == [True, False]
+    assert (st.directive or {})["steps"][0]["element_id"] == "e1"
+
+
+@pytest.mark.parametrize(("observed", "reason"), [
+    ("Amazing trailer!", "draft_verified"),
+    ("Amazing", "draft_unverified"),
+])
+async def test_comment_draft_stops_without_post_or_verification_call(
+    monkeypatch: pytest.MonkeyPatch, observed: str, reason: str,
+) -> None:
+    goal = ("Open YouTube and search for Interstellar trailer and open "
+            "the comments section and type 'Amazing trailer!'")
+    pkg = "com.google.android.youtube"
+    prompts = scripted(monkeypatch, {
+        "action": "type_text", "element_id": "e1", "text": "Amazing trailer!",
+        "then": [{"action": "tap", "element_id": "e2"}],
+    })
+    st = await start(new_state(), goal, LAUNCHER)
+    st = await result(st, screen("editor", pkg, el("e1", "Add a comment",
+                                                role=ElementRole.edit_text), el("e2", "Post")))
+    assert [s["action"] for s in (st.directive or {})["steps"]] == ["type_text"]
+    st = await result(st, screen("after", pkg, el("e1", observed, role=ElementRole.edit_text)))
+    assert (st.directive or {})["reason_code"] == reason
+    assert len(prompts) == 1
+
+
+async def test_search_launch_failure_never_completes(no_model: list[str]) -> None:
+    goal = "Open YouTube and search for Interstellar trailer and play the video"
+    st = await start(new_state(), goal, LAUNCHER)
+    st = await result(st, LAUNCHER, outcome="REFUSED", executed=0,
+                      reason_code="open_intent_failed")
+    assert (st.directive or {})["outcome"] == "failed"
+
+
+def test_sensitive_or_corrected_navigation_stays_on_main_model() -> None:
+    run = ActionRun(run_id="r", goal="Open the trailer", started_at=1)
+    snap = ScreenSnapshot.model_validate(LAUNCHER)
+    assert routine_navigation(run, snap)
+    assert not routine_navigation(run, snap.model_copy(update={"sensitive": True}))
+    assert not routine_navigation(run.model_copy(update={"mode": "guide"}), snap)
+    assert not routine_navigation(run.model_copy(update={"steering": ["another"]}), snap)
+    assert not routine_navigation(run.model_copy(update={"goal": "Open and pay"}), snap)
 
 
 # --- date and time parsing -----------------------------------------------------------------
@@ -441,6 +539,21 @@ def test_clickable_ancestor_substitution() -> None:
 SPARSE = screen("game", "com.example.game", el("e0", None, role=ElementRole.unlabeled))
 
 
+@pytest.fixture
+def cloud_vision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "vision_cloud_enabled", True)
+
+
+async def test_vision_costs_no_step_while_the_server_has_it_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "vision_cloud_enabled", False)
+    prompts = scripted(monkeypatch, {"action": "back", "say": "Going back"})
+    await start(new_state(visual=True), "press play", SPARSE, vision_consent=True)
+    assert "Vision available: False" in prompts[0]
+
+
+@pytest.mark.usefixtures("cloud_vision")
 async def test_vision_rung_only_with_consent_and_sparse_tree(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -453,9 +566,10 @@ async def test_vision_rung_only_with_consent_and_sparse_tree(
 
     scripted(monkeypatch, reply, reply)
     st = await start(new_state(visual=True), "press play", SPARSE, vision_consent=False)
-    assert (st.directive or {})["reason_code"] == "model_invalid"
+    assert (st.directive or {})["reason_code"] == "target_not_found"
 
 
+@pytest.mark.usefixtures("cloud_vision")
 async def test_vision_may_look_at_a_screen_with_a_nameless_button(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -469,9 +583,10 @@ async def test_vision_may_look_at_a_screen_with_a_nameless_button(
     scripted(monkeypatch, reply, reply)
     named = screen("player2", "com.example.player", *shown)
     st = await start(new_state(visual=True), "press play", named, vision_consent=True)
-    assert (st.directive or {})["reason_code"] == "model_invalid"
+    assert (st.directive or {})["reason_code"] == "target_not_found"
 
 
+@pytest.mark.usefixtures("cloud_vision")
 async def test_vision_that_found_nothing_is_not_asked_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -793,3 +908,18 @@ async def test_steps_without_a_model_are_described_in_the_users_language(
 ) -> None:
     st = await start(new_state(language="hi"), "turn on wifi", LAUNCHER_PAGE)
     assert (st.directive or {})["speech_text"] == "सेटिंग्स खोल रहा हूँ।"
+
+
+async def test_waiting_for_the_users_answer_is_not_run_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [10_000.0]
+    monkeypatch.setattr(aa.time, "time", lambda: now[0])
+    scripted(monkeypatch, *[{"action": "tap", "element_id": "e3"}] * 3)
+    state = await start(new_state(), "do a strange thing", CHAT)
+    now[0] += 280
+    state = await result(state, CHAT, paused_ms=90_000)
+    assert state.directive["type"] == "ACT_STEP", "90 of the 280 seconds were the user's"
+    now[0] += 280
+    state = await result(state, CHAT)
+    assert state.directive["reason_code"] == "wall_clock"

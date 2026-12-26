@@ -71,6 +71,17 @@ object SensitiveScreenDetector {
         return PIN_SECURITY_CONTEXT.none { ctx -> lowerText.contains(ctx) }
     }
 
+    private val OFFER = Regex("""\b(off|offers?|cashback|save|savings?|discounts?|rewards?|coupons?|up\s?to)\b""")
+    private val PAYS_OR_ASKS = Regex("""\bpay\b[\s:·|-]*(₹|rs\b|inr\b|\d)|\b(enter|verify|set|send|request|scan)\b""")
+
+    /** The name of a way to pay, as beside a bank's logo: "UPI", "Paytm UPI", "UPI payments". */
+    private val UPI_LOGO = Regex("""(?:(?:paytm|bhim|bank|hdfc|icici|sbi|axis|kotak|amazon pay|google pay|gpay|phonepe)\s+)*upi(?:\s+(?:payments?|accepted|available))?""")
+
+    /** "₹50 off with UPI" is an advert. A field, a button that pays or a request for details is not. */
+    private fun isUpiMention(lowerText: String, role: String): Boolean =
+        role != "edit_text" && !PAYS_OR_ASKS.containsMatchIn(lowerText) &&
+            (OFFER.containsMatchIn(lowerText) || UPI_LOGO.matches(lowerText.trim()))
+
     fun hasSensitiveKeyword(text: String, keywords: Set<String> = SafetyConfigCache.sensitiveKeywords): Boolean {
         if (text.isBlank()) return false
         val lower = text.lowercase()
@@ -129,6 +140,8 @@ object SensitiveScreenDetector {
                     false
                 } else if (k == "pin") {
                     !isPassivePinAction(lower, node.role)
+                } else if (k == "upi") {
+                    !isUpiMention(lower, node.role)
                 } else {
                     true
                 }

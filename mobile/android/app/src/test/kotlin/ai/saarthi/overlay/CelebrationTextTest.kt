@@ -35,6 +35,24 @@ class CelebrationTextTest {
     }
 
     @Test
+    fun alreadyOnIsSaidOnlyWhenOnWasAsked() {
+        for (lang in listOf("en", "ta", "hi", "kn", "te", "ml")) {
+            val onLine = CelebrationText.message(CelebrationText.Kind.ALREADY_DONE, lang, 1)
+            val other = (0 until 6).map { CelebrationText.message(CelebrationText.Kind.ALREADY_DONE, lang, it, askedForOn = false) }
+            assertFalse("$lang $other", onLine in other)
+        }
+    }
+
+    @Test
+    fun theQuestionAndItsAnswersExistInEachLanguage() {
+        for (lang in listOf("en", "ta", "hi", "kn", "te", "ml")) {
+            assertTrue(CelebrationText.didItWork(lang).endsWith("?"))
+            assertTrue(CelebrationText.yesLabel(lang).isNotBlank())
+        }
+        assertEquals("Did it work?", CelebrationText.didItWork("en"))
+    }
+
+    @Test
     fun variantIndexWraps() {
         assertEquals(
             CelebrationText.message(CelebrationText.Kind.DONE, "en", 0),
@@ -52,7 +70,7 @@ class CelebrationTextTest {
 
     @Test
     fun warmUpListCoversEveryLine() {
-        assertEquals(6 * 2 * 3, CelebrationText.allSpokenLines().size)
+        assertEquals(6 * 2 * 3 + 6, CelebrationText.allSpokenLines().size)
     }
 
     @Test

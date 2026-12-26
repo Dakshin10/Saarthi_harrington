@@ -1,5 +1,9 @@
 package ai.saarthi.action
 
+import ai.saarthi.action.core.ActStep
+import ai.saarthi.action.core.FoundApp
+import ai.saarthi.action.core.LocalActionSafety
+import ai.saarthi.action.core.StepAction
 import ai.saarthi.action.core.ActionRunCore
 import ai.saarthi.action.core.ConfirmAnswer
 import ai.saarthi.action.core.ConfirmDetails
@@ -29,6 +33,8 @@ class ActionRunCoreTest {
     private var changeScreenWhileLooking = false
     private val replays = mutableListOf<JSONArray>()
     private lateinit var core: ActionRunCore
+    private val torchAsked = mutableListOf<Boolean>()
+    private var torchWorks = true
 
     private val chat = view(
         "snap_chat", "com.whatsapp",
@@ -66,6 +72,10 @@ class ActionRunCoreTest {
                 result(grounded)
             },
             teachBack = { steps, _ -> replays += steps },
+            torch = { on, result ->
+                torchAsked += on
+                result(torchWorks)
+            },
         )
     }
 
@@ -111,6 +121,49 @@ class ActionRunCoreTest {
         assertEquals(ActionRunCore.State.AWAITING_SERVER, core.state)
     }
 
+    private fun torch(on: Any?) = JSONObject().put("action", "open_intent")
+        .put("intent", JSONObject().put("kind", "SET_TORCH").put("on", on))
+
+    @Test
+    fun theTorchIsDoneOnlyWhenItsStateWasSeenToChange() {
+        core.onServerMessage(command(startRun("turn on the torch"), torch(true)))
+        sched.drain()
+        assertEquals(listOf(true), torchAsked)
+        assertEquals("DONE", result().getString("outcome"))
+        torchWorks = false
+        core.onServerMessage(command(result().getJSONObject("screen").getString("snapshot_id"), torch(false), id = "run1.c2"))
+        sched.drain()
+        assertEquals("REFUSED", result().getString("outcome"))
+        assertEquals("torch_not_confirmed", result().getString("reason_code"))
+        assertTrue(launcher.opened.isEmpty())
+    }
+
+    @Test
+    fun aTorchStepWithoutOnOrOffIsRejected() {
+        core.onServerMessage(command(startRun("torch"), torch("yes")))
+        sched.drain()
+        assertEquals("INVALID", result().getString("outcome"))
+        assertTrue(torchAsked.isEmpty())
+    }
+
+    @Test
+    fun aSliderIsMovedThroughItsRowAndNeverSwiped() {
+        core.onServerMessage(command(startRun(), JSONObject().put("action", "slider_up").put("element_id", "e2")))
+        sched.drain()
+        assertEquals(listOf("slide(Attach,true)"), exec.calls)
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun theExactReasonOfARefusedInputIsReported() {
+        exec.outcomes += listOf(Outcome.DONE, Outcome.REFUSED)
+        exec.reason = "type_no_focus"
+        val type = JSONObject().put("action", "type_text").put("element_id", "e0").put("text", "buy milk")
+        core.onServerMessage(command(startRun(), type))
+        sched.drain()
+        assertEquals("type_no_focus", result().getString("reason_code"))
+    }
+
     @Test
     fun aCommandIdRunsOnlyOnce() {
         val snap = startRun()
@@ -131,7 +184,7 @@ class ActionRunCoreTest {
         sched.advance(900)
         assertTrue(sent.none { it.getString("type") == "action_result" })
         screenNow = chat
-        sched.advance(400)
+        sched.advance(600) // two looks that are alike
         assertFalse(result().isNull("screen"))
         assertEquals(1, sent.count { it.getString("type") == "action_result" })
     }
@@ -251,11 +304,80 @@ class ActionRunCoreTest {
     @Test
     fun aSlowAnswerIsStaleWhenTheScreenChangedMeanwhile() {
         val snap = startRun()
-        screenNow = chat.copy(elements = chat.elements.dropLast(1))
+        screenNow = chat.copy(elements = chat.elements.filter { it.id != "e2" })
         sched.advance(6_000)
         core.onServerMessage(command(snap, tap("e2")))
         assertTrue(exec.calls.isEmpty())
         assertEquals("stale_snapshot", result().getString("reason_code"))
+    }
+
+    private fun food(hint: String, banner: String, field: Int = 1, pkg: String = "in.food") = view(
+        "snap_food", pkg,
+        el("e0", banner, role = "text", row = 0),
+        el("e1", "Search for products", role = "other", row = field),
+        el("e2", hint, role = "text", row = field),
+        el("e3", "Send", role = "button", row = 3),
+    )
+
+    private fun slowTap(id: String, after: SnapshotView) {
+        screenNow = food("Try 'Pizza'", "70% off")
+        val snap = startRun()
+        screenNow = after
+        sched.advance(6_000)
+        core.onServerMessage(command(snap, tap(id)))
+        sched.drain()
+    }
+
+    private fun check(label: String, guided: Boolean = false) = LocalActionSafety.check(
+        ActStep(StepAction.TAP, elementId = "e0"), view("s", "in.ride", el("e0", label, role = "button", row = 0)), guided,
+    )
+
+    @Test
+    fun theLastButtonIsNeverPressedAndGuideWarns() {
+        for (label in listOf("Book Bike", "Book ride", "Request ride", "Confirm booking", "Place order", "Book Uber Go car")) {
+            assertEquals(label, LocalActionSafety.Verdict.Refuse("final_button"), check(label))
+            assertEquals(label, LocalActionSafety.Verdict.Confirm("final_button"), check(label, guided = true))
+        }
+        assertEquals(LocalActionSafety.Verdict.Refuse("banned_label"), check("Pay ₹499", guided = true))
+    }
+
+    @Test
+    fun otherConfirmButtonsAskAndOrdinaryOnesDoNot() {
+        assertEquals(LocalActionSafety.Verdict.Confirm("label:confirm"), check("Confirm location"))
+        for (label in listOf("Bookmarks", "Bike", "Your orders", "Facebook")) {
+            assertEquals(label, LocalActionSafety.Verdict.Allow, check(label))
+        }
+    }
+
+    @Test
+    fun aMovingBannerDoesNotMakeASlowAnswerStale() {
+        slowTap("e1", food("Try 'Pizza'", "Free delivery"))
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun aSearchBoxIsFoundByAnyHint() {
+        slowTap("e2", food("Try 'Biryani'", "Free delivery"))
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun aTargetThatMovedOrAnotherAppIsStillStale() {
+        slowTap("e1", food("Try 'Pizza'", "70% off", field = 2))
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+    }
+
+    @Test
+    fun anotherAppIsStillStale() {
+        slowTap("e1", food("Try 'Pizza'", "70% off", pkg = "in.other"))
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+    }
+
+    @Test
+    fun aStepThatNeedsAYesStillWantsTheWholePageUnchanged() {
+        slowTap("e3", food("Try 'Pizza'", "Free delivery"))
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
     }
 
     @Test
@@ -503,6 +625,30 @@ class ActionRunCoreTest {
     }
 
     @Test
+    fun onlyTheAppTheRequestNamesIsSent() {
+        core.start("Open Gmail", "en", false, null, null) { FoundApp("com.google.android.gm", "Gmail") }
+        val app = sent.last().getJSONObject("app")
+        assertEquals("com.google.android.gm", app.getString("package"))
+        assertEquals("Gmail", app.getString("name"))
+        assertEquals(2, app.length())
+    }
+
+    @Test
+    fun oneMomentIsShownFirstAndSpokenLaterOncePerWait() {
+        val snap = startRun()
+        sched.advance(3_000)
+        core.onServerMessage(command(snap, tap("e0")))
+        sched.advance(ActionRunCore.WAITING_MS - 1_000) // the first wait's timers find another wait
+        assertEquals(0, ui.events.count { it == "waiting" })
+        assertEquals(ActionRunCore.State.AWAITING_SERVER, core.state)
+        sched.advance(3_000)
+        assertEquals(1, ui.events.count { it == "waiting" })
+        assertEquals(0, ui.events.count { it == "still_waiting" })
+        sched.advance(10_000)
+        assertEquals(1, ui.events.count { it == "still_waiting" })
+    }
+
+    @Test
     fun serverSilenceEndsTheRun() {
         startRun()
         sched.advance(ActionRunCore.SERVER_TIMEOUT_MS + 1)
@@ -570,5 +716,145 @@ class ActionRunCoreTest {
         sched.advance(ActionRunCore.SERVER_TIMEOUT_MS + 1)
         assertTrue(exec.calls.isEmpty())
         assertEquals(before, ui.events)
+    }
+
+    /** The user opens Saarthi in the middle of a run to say something else: no card may cover the page. */
+    @Test
+    fun openingSaarthiEndsTheRunWithoutAQuestion() {
+        val snap = startRun()
+        exec.inSaarthi = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertEquals("STOP", sent.last().getString("command"))
+        assertTrue(exec.calls.isEmpty())
+        assertTrue(ui.events.last().startsWith("stopped"))
+        assertTrue(ui.events.none { it.startsWith("done") || it.startsWith("failed") })
+    }
+
+    // --- a question of Android ("Allow location?") ----------------------------------------
+
+    @Test
+    fun aQuestionOfAndroidIsLeftToTheUserAndTheRunGoesOnAfterIt() {
+        core.onServerMessage(command(startRun(), tap("e2")))
+        exec.androidAsks = true
+        sched.advance(20_000)
+        assertEquals("nothing is pressed for the user", 1, exec.calls.size)
+        assertEquals(1, ui.events.count { it == "user_answers" })
+        assertTrue("no result until it is answered", sent.none { it.getString("type") == "action_result" })
+        exec.androidAsks = false
+        sched.advance(3_000)
+        assertEquals("DONE", result().getString("outcome"))
+        assertTrue(result().getLong("paused_ms") >= 19_000)
+        assertEquals("com.whatsapp", result().getJSONObject("screen").getString("package"))
+    }
+
+    @Test
+    fun aQuestionThatComesLateHoldsTheNextStep() {
+        val snap = startRun()
+        exec.androidAsks = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(5_000)
+        assertTrue(exec.calls.isEmpty())
+        exec.androidAsks = false
+        sched.advance(5_000)
+        assertEquals("DONE", result().getString("outcome"))
+        assertEquals(1, exec.calls.size)
+    }
+
+    @Test
+    fun aQuestionThatNobodyAnswersEndsTheStepAndNothingIsPressed() {
+        val snap = startRun()
+        exec.androidAsks = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(ActionRunCore.ANSWER_LIMIT_MS + 2_000)
+        assertEquals("cannot_control", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun stopWorksWhileAndroidAsks() {
+        val snap = startRun()
+        exec.androidAsks = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(1_000)
+        core.stop()
+        exec.androidAsks = false
+        sched.advance(10_000)
+        assertTrue(exec.calls.isEmpty())
+        assertEquals(ActionRunCore.State.STOPPED, core.state)
+    }
+
+    @Test
+    fun aGoogleDialogThatSwitchesLocationOnIsAskedAboutByThePhoneItself() {
+        screenNow = view("loc", "com.google.android.gms", el("e0", "No thanks"), el("e1", "Turn on", row = 1))
+        core.onServerMessage(command(startRun("take me to the airport"), tap("e1")))
+        sched.advance(1_000)
+        assertTrue("the server forgot to ask; the phone asks", exec.calls.isEmpty())
+        assertEquals(ActionRunCore.State.CONFIRMING, core.state)
+    }
+
+    @Test
+    fun aNotificationOverTheTargetIsWaitedFor() {
+        val snap = startRun()
+        exec.covered = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(4_000)
+        assertTrue(exec.calls.isEmpty())
+        exec.covered = false
+        sched.advance(3_000)
+        assertEquals(1, exec.calls.size)
+        assertEquals("DONE", result().getString("outcome"))
+    }
+
+    @Test
+    fun aTargetThatStaysCoveredIsNotTapped() {
+        val snap = startRun()
+        exec.covered = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(ActionRunCore.COVER_LIMIT_MS + 1_000)
+        assertTrue(exec.calls.isEmpty())
+        assertEquals("target_covered", result().getString("reason_code"))
+    }
+
+    @Test
+    fun aPageThatOpensLateIsReadWhenItIsThere() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(1_000)
+        screenNow = view("n", "com.whatsapp", el("e0", "Next page"), el("e1", "More", row = 1))
+        sched.advance(1_500)
+        val seen = result().getJSONObject("screen").getJSONArray("elements").getJSONObject(0).getString("text")
+        assertEquals("Next page", seen)
+    }
+
+    @Test
+    fun afterABrokenConnectionTheScreenIsReadAgainBeforeATap() {
+        val snap = startRun()
+        screenNow = chat.copy(packageName = "com.example.other", elements = listOf(el("e9", "Other", row = 5)))
+        core.onLinkRestored()
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun afterABrokenConnectionAnUnchangedScreenGoesOn() {
+        val snap = startRun()
+        core.onLinkRestored()
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertEquals("DONE", result().getString("outcome"))
+        val taps = exec.calls.size
+        core.onServerMessage(command(snap, tap("e2"))) // the same command once more
+        sched.drain()
+        assertEquals("never run twice", taps, exec.calls.size)
+    }
+
+    @Test
+    fun aLostConnectionHasItsOwnWords() {
+        assertTrue(ai.saarthi.action.core.ConnectionWords.isConnection("link_network"))
+        assertFalse(ai.saarthi.action.core.ConnectionWords.isConnection("no_screen"))
+        assertEquals(7, ai.saarthi.action.core.ConnectionWords.LOST.size)
     }
 }

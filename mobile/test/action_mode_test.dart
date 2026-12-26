@@ -225,5 +225,83 @@ void main() {
       expect(await reply.launch!(), isTrue);
       expect(calls.where((c) => c.method == 'startGuidance'), hasLength(1));
     });
+
+    group('guide mode on the action loop', () {
+      Future<void> loopOn() async {
+        ActionMode.readStatus = () async => {'available': true, 'consent': false, 'guideLoop': true};
+        await ActionMode.refresh();
+      }
+
+      test('needs no consent and makes no plan first', () async {
+        await loopOn();
+        final goals = <String>[];
+        ActionMode.startGuide = (g, l, u, j) async {
+          goals.add(g);
+          return true;
+        };
+        final api = _FakeApi();
+        final reply = await ConversationController(backendApi: api).reply('turn on bluetooth', fromVoice: true, progress: progress);
+        expect(reply.sentence, "I'll show you how.");
+        expect(await reply.launch!(), isTrue);
+        expect(goals, ['turn on bluetooth']);
+        expect(api.planned, 0);
+      });
+
+      test('the old guide is used when the loop is switched off or cannot start', () async {
+        ActionMode.startGuide = (g, l, u, j) async => false;
+        final off = _FakeApi();
+        await ConversationController(backendApi: off).reply('turn on bluetooth', fromVoice: true, progress: progress);
+        expect(off.planned, 1);
+        await loopOn();
+        final failed = _FakeApi();
+        final reply = await ConversationController(backendApi: failed).reply('turn on bluetooth', fromVoice: true, progress: progress);
+        expect(await reply.launch!(), isTrue);
+        expect(failed.planned, 1);
+        expect(calls.where((c) => c.method == 'startGuidance'), hasLength(1));
+      });
+
+      test('a greeting or a question mark does not send a request to the old guide', () async {
+        await loopOn();
+        final goals = <String>[];
+        ActionMode.startGuide = (g, l, u, j) async {
+          goals.add(g);
+          return true;
+        };
+        final api = _FakeApi();
+        for (final said in ['Hey, open YouTube', 'Hi, turn on the torch', 'Turn on Bluetooth?']) {
+          final reply = await ConversationController(backendApi: api).reply(said, fromVoice: true, progress: progress);
+          await reply.launch!();
+        }
+        expect(goals, ['open YouTube', 'turn on the torch', 'Turn on Bluetooth?']);
+        expect(api.planned, 0);
+      });
+
+      test('a question that needs a page to be shown is guided by the loop, not by the old guide', () async {
+        await loopOn();
+        final goals = <String>[];
+        ActionMode.startGuide = (g, l, u, j) async {
+          goals.add(g);
+          return true;
+        };
+        final reply = await ConversationController(backendApi: _FakeApi())
+            .reply('What will the weather be tomorrow?', fromVoice: true, progress: progress);
+        expect(await reply.launch!(), isTrue);
+        expect(goals, ['What will the weather be tomorrow?']);
+        expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
+      });
+
+      test('a question is answered, not guided; "how do I" is guided', () async {
+        await loopOn();
+        final api = _FakeApi();
+        final controller = ConversationController(backendApi: api);
+        await controller.reply('who is the prime minister of Japan', fromVoice: true, progress: progress);
+        expect(api.planned, 1);
+        expect(calls.where((c) => c.method == 'actionStop'), hasLength(1), reason: 'a waiting guide must not talk over the answer');
+        await controller.reply('What Android version is my phone?', fromVoice: true, progress: progress);
+        expect(api.planned, 1, reason: 'the phone has a page that shows it');
+        await controller.reply('how do I turn on the torch?', fromVoice: true, progress: progress);
+        expect(api.planned, 1);
+      });
+    });
   });
 }
