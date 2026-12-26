@@ -719,6 +719,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     err = _CANNOT_SCROLL.format(run.dead_scroll) if run.dead_scroll else None
     unproven = False
     whole = False
+    raw: dict[str, Any] | None = None
     for attempt in range(_MODEL_TRIES):
         if attempt and budget.is_low():
             return _done(run, "failed", "out_of_time", run.language)
@@ -783,6 +784,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if unproven:
         return _done(run, "failed", "done_not_proven", run.language,
                      speech=guide_say("unproven", run.language))
+    if raw is None:  # no answer at all (no credit, no network): the page is not to blame
+        return _done(run, "failed", "model_unavailable", run.language, speech=msg("no_helper", run.language))
     return _stuck(run, snap, "model_invalid")
 
 
