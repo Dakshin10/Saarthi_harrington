@@ -160,6 +160,21 @@ void main() {
     );
   });
 
+  test('a build made for one server never talks to another one', () {
+    List<String> candidates({String? custom, List<String?> built = const [null, null]}) =>
+        SaarthiBackendApi.serverCandidates(custom: custom, built: built, isEmulator: false);
+
+    expect(candidates(built: ['http://localhost:8031', null]), ['http://localhost:8031']);
+    expect(
+      candidates(custom: 'http://10.0.0.5:8000', built: ['http://localhost:8031', null]),
+      ['http://10.0.0.5:8000', 'http://localhost:8031'],
+    );
+    expect(
+      candidates(custom: 'http://10.0.0.5:8000'),
+      ['http://10.0.0.5:8000', 'http://localhost:8010', 'http://localhost:8000'],
+    );
+  });
+
   test('SaarthiBackendApi offline unknown query has no hardcoded font-size fallback and resolves dynamic installed apps',
       () async {
     final mockClient = MockClient((request) async => http.Response('offline', 503));
