@@ -26,3 +26,12 @@ def test_screen_reader_words_are_not_read_out() -> None:
     said = [guide_sentence({"action": "tap", "element_id": f"e{i}"}, snap, "en") for i in range(5)]
     assert said == ["Tap the search box.", "Tap Book Cab Economy.", "Tap Where are you going.",
                     "Tap the search box.", "Tap Scooty ride."]
+
+
+def test_a_changing_hint_that_the_model_calls_the_search_bar_is_not_named() -> None:
+    snap = ScreenSnapshot(snapshot_id="s", package="shop", elements=[
+        _el(0, desc="shoes", clickable=True, bounds_norm=[0.15, 0.18, 0.78, 0.2]),
+        _el(1, desc="Shoes", clickable=True, bounds_norm=[0.1, 0.3, 0.3, 0.36])])
+    said = [guide_sentence({"action": "tap", "element_id": i}, snap, "en", "Tap the search bar at the top.")
+            for i in ("e0", "e1")]
+    assert said == ["Tap the search box.", "Tap Shoes."]

@@ -233,16 +233,28 @@ def shown_name(step: dict[str, Any], snap: ScreenSnapshot | None) -> str:
     return short_title(name[:1].upper() + name[1:])
 
 
-def _is_search_hint(name: str, step: dict[str, Any], snap: ScreenSnapshot | None) -> bool:
-    """"Try 'Pizza'" or "Search for dishes": a hint that changes, not the name of a button."""
+_SAYS_SEARCH = re.compile(r"\bsearch\b|தேட|खोज|सर्च", re.IGNORECASE)
+_WIDE, _FLAT = 0.4, 0.08  # the shape of a search box, as shares of the screen
+
+
+def _is_search_hint(name: str, step: dict[str, Any], snap: ScreenSnapshot | None, reason: str) -> bool:
+    """"Try 'Pizza'", "Search for dishes", or Flipkart's "shoes" that the model calls the search bar:
+    a hint that changes, not the name of a button."""
     if _HINT.match(name.lower()):
         return True
     el = next((e for e in snap.elements if e.id == step.get("element_id")), None) if snap else None
-    return el is not None and el.role.value == "edit_text" and "search" in name.lower()
+    if el is None:
+        return False
+    if el.role.value == "edit_text" and "search" in name.lower():
+        return True
+    left, top, right, bottom = el.bounds_norm
+    return (_SAYS_SEARCH.search(reason) is not None and not el.in_list
+            and right - left >= _WIDE and bottom - top <= _FLAT)
 
 
-def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: str) -> str:
-    """One short instruction for the step the user is about to do."""
+def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: str,
+                   reason: str = "") -> str:
+    """One short instruction for the step the user is about to do. [reason] is the model's own line."""
     action = str(step.get("action"))
     if action == "type_text":
         return say("type", language, x=str(step.get("text") or ""))
@@ -262,7 +274,7 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
         return say("back", language)
     if not name:
         return say("tap_marked", language)
-    if action == "tap" and _is_search_hint(name, step, snap):
+    if action == "tap" and _is_search_hint(name, step, snap, reason):
         return say("tap", language, x=_SEARCH_BOX.get(language, _SEARCH_BOX["en"]))
     return say("hold" if action == "long_press" else "tap", language, x=name.rstrip("?!. "))
 

@@ -52,14 +52,40 @@ object SnapshotFreshness {
     /**
      * The planned element on a fresh capture: the same id with the same label and role, or else
      * the only element with that label and role. Null when it is gone or ambiguous. With [plannedOn],
-     * the page it was planned on, a search box in the same place is found by any hint.
+     * the page it was planned on, a search box in the same place is found by any hint. That place
+     * goes before a label: "mobiles" was the hint of a search box, and also the name of a category.
      */
     fun reidentify(planned: ViewElement, fresh: SnapshotView, plannedOn: SnapshotView? = null): ViewElement? =
-        byLabel(planned, fresh) ?: plannedOn?.takeIf { isSearchBox(planned, it) }?.let {
+        plannedOn?.let { withNewHint(planned, it, fresh) } ?: byLabel(planned, fresh) ?: plannedOn?.takeIf { isSearchBox(planned, it) }?.let {
             fresh.elements.firstOrNull { e ->
                 e.visible && e.role == planned.role && samePlace(e.boundsNorm, planned.boundsNorm) && isSearchBox(e, fresh)
             }
         }
+
+    /**
+     * Flipkart's search box shows "shoes", then "laptops", and nothing says that it searches. It is
+     * a wide flat box at the top, outside any list, that kept its place while the page around it
+     * stayed the same. A row of a list is never found this way: another one may have come there.
+     */
+    private fun withNewHint(planned: ViewElement, plannedOn: SnapshotView, fresh: SnapshotView): ViewElement? {
+        if (!looksLikeSearchBox(planned) || planned.label.isEmpty() || plannedOn.packageName != fresh.packageName) return null
+        val now = fresh.elements.firstOrNull {
+            it.visible && it.role == planned.role && looksLikeSearchBox(it) && samePlace(it.boundsNorm, planned.boundsNorm)
+        }
+        if (now == null || now.label.isEmpty() || now.label.equals(planned.label, ignoreCase = true)) return null
+        val around = labelled(plannedOn).filterNot { samePlace(it.boundsNorm, planned.boundsNorm) }
+        val here = labelled(fresh)
+        val kept = around.count { a -> here.any { it.label == a.label && samePlace(it.boundsNorm, a.boundsNorm) } }
+        return now.takeIf { around.isNotEmpty() && kept >= around.size * SAME_PAGE }
+    }
+
+    private fun labelled(view: SnapshotView) = view.elements.filter { it.visible && it.label.isNotEmpty() }
+
+    private fun looksLikeSearchBox(el: ViewElement): Boolean {
+        val (left, top, right, bottom) = el.boundsNorm.takeIf { it.size == 4 } ?: return false
+        return (el.clickable || el.isEditable) && !el.inList &&
+            right - left >= WIDE && bottom - top <= FLAT && bottom <= UPPER_PART
+    }
 
     private fun byLabel(planned: ViewElement, fresh: SnapshotView): ViewElement? {
         val sameId = fresh.element(planned.id)
@@ -88,4 +114,10 @@ object SnapshotFreshness {
 
     private val SEARCH = Regex("""\bsearch\b|खोज|தேட""", RegexOption.IGNORE_CASE)
     private const val SAME_PLACE = 0.002f
+    private const val WIDE = 0.4f
+    private const val FLAT = 0.08f
+    private const val UPPER_PART = 0.3f
+
+    /** Share of the page that has to be as it was. The rest are banners that change by themselves. */
+    private const val SAME_PAGE = 0.6f
 }

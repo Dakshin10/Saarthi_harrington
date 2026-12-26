@@ -232,6 +232,25 @@ class SnapshotFreshnessTest {
         assertNull("a search box is not the note", SnapshotFreshness.reidentify(note, view("f", "p", search)))
     }
 
+    /** Flipkart: the words in the search box change every few seconds, and "Mobiles" is a category too. */
+    @Test
+    fun aSearchBoxIsFoundByItsPlaceWhenItsHintChanges() {
+        fun box(hint: String, top: Float = 0.18f) =
+            el("e1", hint, role = "other").copy(boundsNorm = listOf(0.15f, top, 0.78f, top + 0.02f))
+        val rest = arrayOf(
+            el("e2", "Fashion", row = 3), el("e3", "Mobiles", role = "other", row = 4), el("e4", "Home", row = 5),
+        )
+        val before = view("a", "p", box("mobiles"), *rest)
+        assertEquals("e1", SnapshotFreshness.reidentify(box("mobiles"), view("f", "p", box("laptops"), *rest), before)?.id)
+        val otherPage = view("f", "p", box("laptops"), el("e2", "Pay", row = 3), el("e3", "Cart", row = 4), el("e4", "Back", row = 5))
+        assertNull("another page", SnapshotFreshness.reidentify(box("mobiles"), otherPage, before))
+        val row = box("Ravi").copy(inList = true)
+        val people = view("a", "p", row, *rest)
+        assertNull("a row of a list", SnapshotFreshness.reidentify(row, view("f", "p", box("Ramesh").copy(inList = true), *rest), people))
+        val low = view("a", "p", box("Confirm", 0.9f), *rest)
+        assertNull("a button at the bottom", SnapshotFreshness.reidentify(box("Confirm", 0.9f), view("f", "p", box("Pay", 0.9f), *rest), low))
+    }
+
     /** Samsung Calendar: a popup came, ids shifted, and the unlabelled Save box was then Cancel. */
     @Test
     fun anUnlabelledElementIsOnlyTheSameWhereItWas() {

@@ -25,6 +25,9 @@ class FakeActionExecutor(
     val outcomes = ArrayDeque<Outcome>()
     var hold = false
     var controllable = true
+    var inSaarthi = false
+
+    override fun userIsInSaarthi() = inSaarthi
     var released = 0
     val pending = mutableListOf<(Outcome) -> Unit>()
     override var reason: String? = null

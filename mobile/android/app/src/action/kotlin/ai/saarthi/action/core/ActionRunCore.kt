@@ -449,6 +449,10 @@ class ActionRunCore(
             return
         }
         if (userIsAnswering { runStep(cmd, steps, planned, i, myEpoch) }) return
+        if (executor.userIsInSaarthi()) {
+            stop()
+            return
+        }
         if (!executor.canControl()) {
             finish(cmd, Outcome.REFUSED, i, "cannot_control")
             return
@@ -623,6 +627,11 @@ class ActionRunCore(
             if (view == null && (looksLeft > 0 || guided)) {
                 // The step opened another app and its window is not up yet.
                 timers += scheduler.post(LOOK_AGAIN_MS) { send(looksLeft - 1) }
+                return
+            }
+            if (view == null && executor.userIsInSaarthi()) {
+                // A card with a question would lie over the page where the new wish is being typed.
+                stop()
                 return
             }
             if (settles && view != null && !PageSettled.ready(last, view, before, scheduler.nowMs() - since)) {

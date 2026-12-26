@@ -318,7 +318,7 @@ class GuideExecutor(
     /** The page moved a little under the ring: keep it on its control. */
     private fun follow(w: Wait, now: SnapshotView) {
         val el = w.aim.element ?: return
-        val same = SnapshotFreshness.reidentify(el, now) ?: return
+        val same = SnapshotFreshness.reidentify(el, now, w.aim.view) ?: return
         w.scrolled = false // it is still there: a change from now on is not the scroll's
         if (same.boundsNorm == el.boundsNorm) return
         w.aim = w.aim.copy(element = el.copy(boundsNorm = same.boundsNorm))
@@ -330,7 +330,7 @@ class GuideExecutor(
         val el = aim.element ?: return false
         if (now.packageName == aim.view.packageName && isSelectedNow(el, now)) return true
         if (el.checked == null || now.packageName != aim.view.packageName) return false
-        val same = SnapshotFreshness.reidentify(el, now) ?: return false
+        val same = SnapshotFreshness.reidentify(el, now, aim.view) ?: return false
         return same.checked != null && same.checked != el.checked
     }
 
@@ -345,7 +345,7 @@ class GuideExecutor(
     private fun targetReacted(aim: Aim, now: SnapshotView): Boolean {
         val el = aim.element ?: return false
         if (now.packageName != aim.view.packageName) return true
-        val same = SnapshotFreshness.reidentify(el, now)
+        val same = SnapshotFreshness.reidentify(el, now, aim.view)
         if (same != null && same.checked != el.checked) return true
         val inPlace = now.elements.any { it.visible && it.role == el.role && SnapshotFreshness.samePlace(it.boundsNorm, el.boundsNorm) }
         return (same == null && !inPlace) || kept(aim.view, now) < MOSTLY_NEW

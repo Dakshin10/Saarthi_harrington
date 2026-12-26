@@ -210,7 +210,7 @@ def _command(run: ActionRun, snap: ScreenSnapshot, rung: str, steps: list[WireSt
     """[speech] is the model's own sentence; other rungs get a sentence made for the step."""
     if run.mode == "guide":
         steps = [_named(steps[0])]
-        speech = guide_sentence(steps[0].model_dump(), snap, run.language)
+        speech = guide_sentence(steps[0].model_dump(), snap, run.language, speech or "")
         run.asked_at = time.time()
     elif speech is None:
         speech = step_sentence(steps[0].model_dump(), run.language) or msg("acting", run.language)

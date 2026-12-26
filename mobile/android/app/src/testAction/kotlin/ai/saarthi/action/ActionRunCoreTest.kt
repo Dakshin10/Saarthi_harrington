@@ -718,6 +718,19 @@ class ActionRunCoreTest {
         assertEquals(before, ui.events)
     }
 
+    /** The user opens Saarthi in the middle of a run to say something else: no card may cover the page. */
+    @Test
+    fun openingSaarthiEndsTheRunWithoutAQuestion() {
+        val snap = startRun()
+        exec.inSaarthi = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertEquals("STOP", sent.last().getString("command"))
+        assertTrue(exec.calls.isEmpty())
+        assertTrue(ui.events.last().startsWith("stopped"))
+        assertTrue(ui.events.none { it.startsWith("done") || it.startsWith("failed") })
+    }
+
     // --- a question of Android ("Allow location?") ----------------------------------------
 
     @Test

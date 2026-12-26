@@ -55,6 +55,8 @@ class AccessibilityActionExecutor(
 
     override fun userMustAnswer(): Boolean = !isLocked() && frontPackage() in LocalActionSafety.SYSTEM_PROMPT_PACKAGES
 
+    override fun userIsInSaarthi(): Boolean = !isLocked() && frontPackage() == service.packageName
+
     override fun coveredAt(x: Float, y: Float): Boolean {
         val w = screenWidth.toFloat()
         val h = screenHeight.toFloat()
