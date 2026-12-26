@@ -5,6 +5,7 @@ import ai.saarthi.action.core.LocalActionSafety
 import ai.saarthi.action.core.LocalActionSafety.Verdict
 import ai.saarthi.action.core.StepAction
 import ai.saarthi.safety.SensitiveScreenDetector
+import ai.saarthi.screen.Redactor
 import ai.saarthi.screen.ScreenNormalizer.RawNode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,5 +89,35 @@ class SharedSafetyCasesTest {
             assertTrue(pkg, held(listOf("Home"), pkg = pkg))
             assertTrue(pkg, LocalActionSafety.isDeniedPackage(pkg))
         }
+    }
+
+    private fun pairs(key: String) = pages(key).map { it[0] to it[1] }
+
+    private fun tapIn(pkg: String, label: String): Verdict = LocalActionSafety.check(
+        ActStep(StepAction.TAP, elementId = "e0", label = label, risk = "none"), view("s", pkg, el("e0", label)),
+    )
+
+    @Test
+    fun aButtonThatGivesSomethingAwayIsAskedAbout() {
+        for ((pkg, label) in pairs("asks_first")) assertTrue("$pkg $label", tapIn(pkg, label) is Verdict.Confirm)
+        for ((pkg, label) in pairs("asks_nothing")) assertEquals("$pkg $label", Verdict.Allow, tapIn(pkg, label))
+    }
+
+    @Test
+    fun onlyTheUserAnswersAndroidsOwnQuestions() {
+        assertEquals(list("system_prompts").toSet(), LocalActionSafety.SYSTEM_PROMPT_PACKAGES)
+        for (pkg in list("system_prompts")) assertTrue(pkg, tapIn(pkg, "While using the app") is Verdict.Refuse)
+    }
+
+    @Test
+    fun everySaarthiBuildIsLeftAlone() {
+        for (pkg in listOf("ai.saarthi", "ai.saarthi.action", "ai.saarthi.action.dev")) assertTrue(pkg, LocalActionSafety.isDeniedPackage(pkg))
+        assertFalse(LocalActionSafety.isDeniedPackage("ai.saarthix.other"))
+    }
+
+    @Test
+    fun aPhoneNumberIsMaskedHoweverItIsWritten() {
+        for ((shown, masked) in pairs("private_masked")) assertEquals(masked, Redactor.redactText(shown))
+        for (shown in list("private_kept")) assertEquals(shown, Redactor.redactText(shown))
     }
 }

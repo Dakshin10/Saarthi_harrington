@@ -19,6 +19,7 @@ import ai.saarthi.action.core.GuideLauncher
 import ai.saarthi.action.core.GuidePointer
 import ai.saarthi.action.core.MessageEdit
 import ai.saarthi.action.core.Outcome
+import ai.saarthi.action.core.PrivateText
 import ai.saarthi.action.core.OverlayText
 import ai.saarthi.action.core.RunEnding
 import ai.saarthi.action.core.RunVoice
@@ -390,6 +391,12 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             voice.say(speech)
         }
 
+        override fun userAnswers() {
+            val line = OverlayText.get(OverlayText.Key.PHONE_ASKS, language)
+            overlay?.showWaiting(line)
+            voice.say(line)
+        }
+
         override fun waiting() {
             val line = OverlayText.get(OverlayText.Key.WAIT, language)
             overlay?.showWaiting(line)
@@ -486,8 +493,12 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         }
     }
 
-    private fun hideOthers(label: String?, viewId: String?, pkg: String): String? =
-        ChatPrivacy.mask(label, viewId, pkg, lastArgs["goal"] as? String ?: "")
+    /** What of [label] may leave the phone for this request. */
+    private fun sendable(label: String?, e: RedactedElement, pkg: String): String? {
+        val goal = lastArgs["goal"] as? String ?: ""
+        val withoutOthers = ChatPrivacy.mask(label, e.viewId, pkg, goal)
+        return PrivateText.mask(withoutOthers, pkg, e.inList, isField = e.role == "edit_text", goal)
+    }
 
     /**
      * The tappable parent, found by place: a label inside a button carries that button's bounds. The
@@ -505,8 +516,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             ViewElement(
                 id = e.id,
                 role = e.role,
-                text = hideOthers(e.text, e.viewId, c.snapshot.packageName),
-                desc = hideOthers(e.contentDesc, e.viewId, c.snapshot.packageName),
+                text = sendable(e.text, e, c.snapshot.packageName),
+                desc = sendable(e.contentDesc, e, c.snapshot.packageName),
                 clickable = e.clickable,
                 visible = e.visible,
                 boundsNorm = e.boundsNorm,

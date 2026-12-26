@@ -8,7 +8,8 @@ from typing import Any
 import pytest
 
 from app.agent.nodes.safety import _action_veto, _is_payment_or_otp_screen
-from app.safety.policy import _DENY_PACKAGES, action_step_verdict
+from app.safety.policy import _DENY_PACKAGES, SYSTEM_PROMPT_PACKAGES, action_step_verdict
+from app.safety.private_numbers import mask_private
 
 CASES: dict[str, Any] = json.loads(
     (Path(__file__).parent / "fixtures" / "safety_cases.json").read_text(encoding="utf-8"))
@@ -81,3 +82,44 @@ def test_the_price_is_looked_for_on_the_whole_page_and_a_yes_changes_nothing() -
         {"id": "e0", "text": "Bike ₹45", **shape}, {"id": "e1", "text": "Confirm Bolt", **shape}]}
     said = _action_veto(state)["directive"]
     assert (said["type"], said["reason_code"]) == ("ACTION_DONE", "veto:final_button")
+
+
+def _tap(package: str, label: str) -> str:
+    return action_step_verdict(action="tap", label=label, role="button", package=package)[0]
+
+
+@pytest.mark.parametrize(("package", "label"), CASES["asks_first"])
+def test_a_button_that_gives_something_away_is_asked_about(package: str, label: str) -> None:
+    assert _tap(package, label) == "confirm"
+
+
+@pytest.mark.parametrize(("package", "label"), CASES["asks_nothing"])
+def test_saying_no_and_ordinary_labels_need_no_question(package: str, label: str) -> None:
+    assert _tap(package, label) == "allow"
+
+
+def test_only_the_user_answers_androids_own_questions() -> None:
+    assert set(CASES["system_prompts"]) == SYSTEM_PROMPT_PACKAGES
+    for package in CASES["system_prompts"]:
+        assert _tap(package, "While using the app") == "refuse"
+        assert _tap(package, "Don't allow") == "refuse"
+
+
+@pytest.mark.parametrize(("shown", "masked"), CASES["private_masked"])
+def test_a_phone_number_is_masked_however_it_is_written(shown: str, masked: str) -> None:
+    assert mask_private(shown) == masked
+
+
+@pytest.mark.parametrize("shown", CASES["private_kept"])
+def test_other_numbers_are_kept(shown: str) -> None:
+    assert mask_private(shown) == shown
+
+
+def test_the_model_never_reads_a_number_that_the_phone_let_through() -> None:
+    from app.agent.prompts.sanitization import format_compact_element_line
+    from app.agent.schemas import Element
+
+    line = format_compact_element_line(Element.model_validate({
+        "id": "e1", "role": "text", "text": "98765 43210", "desc": "Mail a.b@example.in",
+        "clickable": False, "visible": True, "region": "top_left", "bounds_norm": [0, 0, 1, 1]}))
+    assert "98765" not in line and "a.b@" not in line

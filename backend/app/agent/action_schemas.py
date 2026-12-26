@@ -215,6 +215,8 @@ class ActionResultMsg(BaseModel):
     executed: int = Field(default=0, ge=0, le=MAX_CHUNK_STEPS)
     reason_code: str | None = None
     confirm: Literal["approved", "denied", "timeout"] | None = None
+    # How long the phone waited for the user: a "yes", or a question of Android itself.
+    paused_ms: int = Field(default=0, ge=0)
     screen: ScreenSnapshot | None = None
 
 

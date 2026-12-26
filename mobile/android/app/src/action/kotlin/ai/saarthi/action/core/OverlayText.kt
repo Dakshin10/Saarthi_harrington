@@ -9,6 +9,7 @@ object OverlayText {
     enum class Key {
         NAME, STOP, YES, NO, BANNER, CONFIRM_TITLE, WAIT, STARTING, WORKING, WILL_ASK,
         ASK_SEND, ASK_SAVE, YES_SEND, YES_SAVE, TO, EDIT, EDIT_DONE, CANCEL, YES_GUIDE, ASK_AGAIN,
+        PHONE_ASKS,
     }
 
     private val TEXT: Map<Key, Map<String, String>> = mapOf(
@@ -142,6 +143,15 @@ object OverlayText {
             "ml" to "കഴിഞ്ഞു",
         ),
         // NEEDS NATIVE REVIEW: every line except English.
+        Key.PHONE_ASKS to mapOf(
+            "en" to "Your phone is asking you something. Please choose the answer yourself. Then I will go on.",
+            "ta" to "உங்கள் ஃபோன் ஒன்று கேட்கிறது. பதிலை நீங்களே தேர்வு செய்யுங்கள். பிறகு நான் தொடர்கிறேன்.",
+            "ta_mixed" to "Unga phone onnu kekkudhu. Badhila neengale select pannunga. Apparam naan thodarren.",
+            "hi" to "आपका फ़ोन कुछ पूछ रहा है। जवाब आप ख़ुद चुनें। फिर मैं आगे बढ़ूँगा।",
+            "kn" to "ನಿಮ್ಮ ಫೋನ್ ಏನೋ ಕೇಳುತ್ತಿದೆ. ಉತ್ತರವನ್ನು ನೀವೇ ಆರಿಸಿ. ನಂತರ ನಾನು ಮುಂದುವರಿಸುತ್ತೇನೆ.",
+            "te" to "మీ ఫోన్ ఏదో అడుగుతోంది. జవాబు మీరే ఎంచుకోండి. తర్వాత నేను కొనసాగిస్తాను.",
+            "ml" to "നിങ്ങളുടെ ഫോൺ എന്തോ ചോദിക്കുന്നു. ഉത്തരം നിങ്ങൾ തന്നെ തിരഞ്ഞെടുക്കൂ. പിന്നെ ഞാൻ തുടരാം.",
+        ),
         Key.YES_GUIDE to mapOf(
             "en" to "Yes, guide me",
             "ta" to "ஆம், வழிகாட்டுங்கள்",

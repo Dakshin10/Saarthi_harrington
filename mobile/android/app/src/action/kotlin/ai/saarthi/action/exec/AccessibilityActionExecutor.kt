@@ -45,11 +45,16 @@ class AccessibilityActionExecutor(
     override val screenHeight: Int get() = service.resources.displayMetrics.heightPixels
 
     override fun canControl(): Boolean {
-        val keyguard = service.getSystemService(KeyguardManager::class.java)
-        if (keyguard?.isKeyguardLocked == true) return false
-        val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return false
+        if (isLocked()) return false
+        val pkg = frontPackage() ?: return false
         return !LocalActionSafety.isDeniedPackage(pkg)
     }
+
+    override fun userMustAnswer(): Boolean = !isLocked() && frontPackage() in LocalActionSafety.SYSTEM_PROMPT_PACKAGES
+
+    private fun isLocked(): Boolean = service.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    private fun frontPackage(): String? = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
 
     override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) =
         stroke(point(x, y), TAP_MS, done)

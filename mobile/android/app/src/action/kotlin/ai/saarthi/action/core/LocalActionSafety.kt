@@ -1,5 +1,7 @@
 package ai.saarthi.action.core
 
+import ai.saarthi.OwnPackage
+
 /**
  * Phone-side veto for action mode. The backend's safety node checks every step first; this is the
  * second, independent check (docs/ACTION_MODE_PLAN.md 1.6). Fails closed: anything it cannot
@@ -29,11 +31,40 @@ object LocalActionSafety {
         // Saarthi itself, permission prompts and installers.
         "ai.saarthi",
         "ai.saarthi.action",
+    )
+
+    /** Android's own questions ("Allow Rapido to use this device's location?"): only the user answers them. */
+    val SYSTEM_PROMPT_PACKAGES: Set<String> = setOf(
         "com.android.permissioncontroller",
         "com.google.android.permissioncontroller",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
     )
+
+    /**
+     * Google's dialogs over any app ("For a better experience, turn on device location"): a tap may
+     * switch something on or share something, whatever its button is called. Mirrors policy.py.
+     */
+    private val CONSENT_PACKAGES = setOf("com.google.android.gms")
+    private val DECLINES = Regex(
+        """^\W*(?:no|no,? thanks?(?: you)?|not now|cancel|close|dismiss|skip|later|maybe later|deny|back|navigate up|never)\W*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GRANTS = Regex(
+        """^\W*(?:(?:yes|ok|okay)\W+)?(?:i\s+)?(?:turn on|switch on|enable|activate|agree|accept|grant)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GRANT_LABELS = setOf("சம்மதம்", "ஏற்கிறேன்", "सहमत", "स्वीकार करें", "चालू करें")
+    private const val MAX_BUTTON_WORDS = 5
+    private const val SETTINGS = "com.android.settings"
+
+    /** Would a tap on this agree to, or switch on, something? In Settings the user asked for the switch itself. */
+    fun grantsSomething(label: String?, packageName: String): Boolean {
+        val name = label.orEmpty().trim()
+        if (packageName in CONSENT_PACKAGES) return !DECLINES.matches(name)
+        if (packageName == SETTINGS || name.split(Regex("\\s+")).size > MAX_BUTTON_WORDS) return false
+        return GRANTS.containsMatchIn(name) || name in GRANT_LABELS
+    }
 
     /** Labels that are never tapped in action mode, confirmed or not. */
     private val BANNED_LABELS = listOf(
@@ -106,7 +137,8 @@ object LocalActionSafety {
         data class Refuse(val reason: String) : Verdict()
     }
 
-    fun isDeniedPackage(pkg: String?): Boolean = pkg.isNullOrBlank() || pkg in DENY_PACKAGES
+    fun isDeniedPackage(pkg: String?): Boolean =
+        pkg.isNullOrBlank() || pkg in DENY_PACKAGES || pkg in SYSTEM_PROMPT_PACKAGES || OwnPackage.isOwn(pkg)
 
     private fun containsTerm(text: String, term: String): Boolean {
         val t = text.lowercase()
@@ -159,6 +191,8 @@ object LocalActionSafety {
                 return if (guided) Verdict.Confirm("final_button") else Verdict.Refuse("final_button")
             }
             labelNeedsConfirm(label)?.let { return Verdict.Confirm("label:$it") }
+            val names = listOfNotNull(el?.text, el?.desc, step.label).filter { it.isNotBlank() }.distinct()
+            if (names.ifEmpty { listOf("") }.any { grantsSomething(it, view.packageName) }) return Verdict.Confirm("grants_something")
         }
         if (step.risk == "medium" || step.risk == "high") return Verdict.Confirm("risk_${step.risk}")
         return Verdict.Allow

@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from app.safety.private_numbers import mask_private
+
 if TYPE_CHECKING:
     from app.agent.schemas import Element, ScreenSnapshot
 
@@ -140,8 +142,8 @@ def shortlist_elements(
 
 def format_compact_element_line(el: Element) -> str:
     """Format one UI node cleanly onto a single low-token line."""
-    txt = sanitize_untrusted_text(el.text, max_len=80)
-    desc = sanitize_untrusted_text(el.desc, max_len=80)
+    txt = sanitize_untrusted_text(mask_private(el.text or ""), max_len=80)
+    desc = sanitize_untrusted_text(mask_private(el.desc or ""), max_len=80)
     if txt and desc and desc.lower() != txt.lower():
         combined = f"{txt} ({desc})"
         label = combined[:79].rstrip() + "…" if len(combined) > 80 else combined

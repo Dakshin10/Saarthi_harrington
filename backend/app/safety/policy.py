@@ -214,6 +214,37 @@ _ACTION_CALL_LABELS = frozenset([
     "அழை", "அழைப்பு", "कॉल करें", "कॉल",
 ])
 
+# Android's own questions ("Allow Rapido to use this device's location?"): only the user answers them.
+SYSTEM_PROMPT_PACKAGES = frozenset([
+    "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+    "com.android.packageinstaller", "com.google.android.packageinstaller",
+])
+
+# Google's dialogs over any app ("For a better experience, turn on device location"): a tap may
+# switch something on or share something, whatever its button is called.
+_CONSENT_PACKAGES = frozenset(["com.google.android.gms"])
+_DECLINES = re.compile(
+    r"^\W*(?:no|no,? thanks?(?: you)?|not now|cancel|close|dismiss|skip|later|maybe later|deny|back|"
+    r"navigate up|never)\W*$", re.IGNORECASE)
+# A button that gives something away, or switches something on, that the user did not ask for. Longer
+# labels are titles of videos and articles. In Settings the user asked for the switch itself.
+_GRANTS = re.compile(
+    r"^\W*(?:(?:yes|ok|okay)\W+)?(?:i\s+)?(?:turn on|switch on|enable|activate|agree|accept|grant)\b",
+    re.IGNORECASE)
+_GRANT_LABELS = frozenset(["சம்மதம்", "ஏற்கிறேன்", "सहमत", "स्वीकार करें", "चालू करें"])
+_MAX_BUTTON_WORDS = 5
+_SETTINGS_PACKAGES = frozenset(["com.android.settings"])
+
+
+def grants_something(label: str, package: str | None) -> bool:
+    """Would this tap agree to, or switch on, something? The user is asked first."""
+    if package in _CONSENT_PACKAGES:
+        return _DECLINES.match(label) is None
+    if package in _SETTINGS_PACKAGES or len(label.split()) > _MAX_BUTTON_WORDS:
+        return False
+    return _GRANTS.match(label) is not None or label.strip() in _GRANT_LABELS
+
+
 # Asked aloud and on a card before the step runs.
 _ACTION_CONFIRM_LABELS = frozenset([
     "send", "delete", "remove", "install", "uninstall", "update", "save", "post", "share",
@@ -294,6 +325,8 @@ def action_step_verdict(
                                 "scroll_down", "slider_up", "slider_down")
     if acts_on_screen and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
         return "refuse", "deny_package"
+    if acts_on_screen and package in SYSTEM_PROMPT_PACKAGES:
+        return "refuse", "system_prompt"
     if action == "open_app" and (package in _DENY_PACKAGES or package in REMOTE_ACCESS_PACKAGES):
         return "refuse", "deny_package"
     text = (label or "").strip()
@@ -320,6 +353,8 @@ def action_step_verdict(
             return "confirm", "security_setting"
         if _any_term(text, _ACTION_CONFIRM_LABELS):
             return "confirm", "irreversible_label"
+    if action in ("tap", "long_press", "vision_tap") and grants_something(text, package):
+        return "confirm", "grants_something"
     if model_risk in ("medium", "high"):
         return "confirm", f"risk_{model_risk}"
     return "allow", "ok"

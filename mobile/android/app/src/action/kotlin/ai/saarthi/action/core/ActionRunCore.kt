@@ -36,6 +36,9 @@ interface ActionUi {
 
     fun ripple(x: Float, y: Float)
 
+    /** Android asks the user something; the run goes on once it is answered. */
+    fun userAnswers() = Unit
+
     /** This run will stop and ask before it sends or saves. */
     fun willAsk() = Unit
 
@@ -151,6 +154,10 @@ class ActionRunCore(
     private val results = LinkedHashMap<String, JSONObject>()
     private var currentCommandId: String? = null
     private var epoch = 0
+
+    /** Since when the user is answering a question of Android, and how long the user was waited for. */
+    private var answeringSinceMs: Long? = null
+    private var pausedMs = 0L
 
     /** When the last message left for the server, to log how long it took to answer. */
     private var sentAtMs = 0L
@@ -381,6 +388,7 @@ class ActionRunCore(
     private fun askConfirm(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView, reason: String?) {
         state = State.CONFIRMING
         val myEpoch = epoch
+        val askedAtMs = scheduler.nowMs()
         var answered = false
         val step = steps.first()
         val label = planned.element(step.elementId)?.label?.ifBlank { null } ?: step.label.orEmpty()
@@ -389,6 +397,7 @@ class ActionRunCore(
             answered = true
             cancelTimers()
             prompter.dismiss()
+            pausedMs += scheduler.nowMs() - askedAtMs
             log("action_confirm", mapOf("answer" to answer.wire))
             if (answer == ConfirmAnswer.APPROVED) {
                 confirmed += cmd.commandId
@@ -438,6 +447,7 @@ class ActionRunCore(
             timers += scheduler.post(GUIDE_POLL_MS) { runStep(cmd, steps, planned, i, myEpoch) }
             return
         }
+        if (userIsAnswering { runStep(cmd, steps, planned, i, myEpoch) }) return
         if (!executor.canControl()) {
             finish(cmd, Outcome.REFUSED, i, "cannot_control")
             return
@@ -586,6 +596,7 @@ class ActionRunCore(
         val settle = if (executed > 0 || (guided && reason == GuideExecutor.USER_TAPPED_OTHER)) SETTLE_MS else 0L
         fun send(looksLeft: Int) {
             if (myEpoch != epoch || state != State.AWAITING_SERVER) return
+            if (userIsAnswering { send(looksLeft) }) return
             val view = if (guided) usableScreen() else screen.capture()
             if (view == null && (looksLeft > 0 || guided)) {
                 // The step opened another app and its window is not up yet.
@@ -603,6 +614,8 @@ class ActionRunCore(
                 .put("reason_code", reason ?: JSONObject.NULL)
                 .put("confirm", confirm?.wire ?: JSONObject.NULL)
                 .put("screen", view?.let(::wireScreen) ?: JSONObject.NULL)
+            if (pausedMs > 0) msg.put("paused_ms", pausedMs)
+            pausedMs = 0
             results[cmd.commandId] = msg
             if (results.size > MAX_REMEMBERED) results.remove(results.keys.first())
             currentCommandId = null
@@ -611,6 +624,32 @@ class ActionRunCore(
             log("action_result_sent", mapOf("outcome" to outcome.name, "executed" to executed, "reason" to reason))
         }
         if (settle == 0L) send(0) else timers += scheduler.post(settle) { send(LOOKS) }
+    }
+
+    /**
+     * True while a question of Android is in front ("Allow location?"): it is left to the user, and
+     * [again] runs after it is gone and the app had a moment to draw. After [ANSWER_LIMIT_MS] the run
+     * goes on as for any other window it may not touch.
+     */
+    private fun userIsAnswering(again: () -> Unit): Boolean {
+        val now = scheduler.nowMs()
+        val since = answeringSinceMs
+        if (guided || !executor.userMustAnswer()) {
+            if (since == null) return false
+            answeringSinceMs = null
+            pausedMs += now - since
+            log("action_question_answered", mapOf("ms" to now - since))
+            timers += scheduler.post(SETTLE_MS, again)
+            return true
+        }
+        if (since == null) {
+            answeringSinceMs = now
+            ui.userAnswers()
+        } else if (now - since >= ANSWER_LIMIT_MS) {
+            return false
+        }
+        timers += scheduler.post(LOOK_AGAIN_MS, again)
+        return true
     }
 
     private fun onDone(done: ActDone) {
@@ -652,6 +691,8 @@ class ActionRunCore(
         runId = null
         currentCommandId = null
         sentView = null
+        answeringSinceMs = null
+        pausedMs = 0
     }
 
     companion object {
@@ -666,6 +707,9 @@ class ActionRunCore(
         const val LOOKS = 3
         const val LOOK_AGAIN_MS = 300L
         const val SETTLE_MS = 700L
+
+        /** How long a question of Android may stay open before the run ends. */
+        const val ANSWER_LIMIT_MS = 90_000L
         const val SERVER_TIMEOUT_MS = 30_000L
         const val WAITING_MS = 3_500L
         private const val MAX_APP_NAME = 60

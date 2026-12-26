@@ -46,7 +46,12 @@ class FakeActionExecutor(
         if (hold) pending += done else done(outcomes.removeFirstOrNull() ?: Outcome.DONE)
     }
 
-    override fun canControl() = controllable
+    override fun canControl() = controllable && !androidAsks
+
+    /** A permission window of Android is in front. */
+    var androidAsks = false
+
+    override fun userMustAnswer() = androidAsks
 
     override fun tap(x: Float, y: Float, done: (Outcome) -> Unit) = answer("tap(${x.toInt()},${y.toInt()})", done)
 
@@ -110,6 +115,10 @@ class RecordingUi : ActionUi {
 
     override fun done(done: ActDone) {
         events += "done:${done.outcome}"
+    }
+
+    override fun userAnswers() {
+        events += "user_answers"
     }
 
     override fun waiting() {

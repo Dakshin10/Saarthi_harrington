@@ -32,6 +32,9 @@ class ShizukuActionExecutor(
     override val screenWidth: Int get() = size().first
     override val screenHeight: Int get() = size().second
 
+    override fun userMustAnswer(): Boolean =
+        !phoneLocked() && foregroundPackage() in LocalActionSafety.SYSTEM_PROMPT_PACKAGES
+
     override fun canControl(): Boolean {
         if (phoneLocked()) return false
         if (host.availability() != ShizukuControlHost.Availability.READY) return false

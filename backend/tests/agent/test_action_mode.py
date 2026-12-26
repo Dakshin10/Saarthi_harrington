@@ -810,3 +810,18 @@ async def test_steps_without_a_model_are_described_in_the_users_language(
 ) -> None:
     st = await start(new_state(language="hi"), "turn on wifi", LAUNCHER_PAGE)
     assert (st.directive or {})["speech_text"] == "सेटिंग्स खोल रहा हूँ।"
+
+
+async def test_waiting_for_the_users_answer_is_not_run_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [10_000.0]
+    monkeypatch.setattr(aa.time, "time", lambda: now[0])
+    scripted(monkeypatch, *[{"action": "tap", "element_id": "e3"}] * 3)
+    state = await start(new_state(), "do a strange thing", CHAT)
+    now[0] += 280
+    state = await result(state, CHAT, paused_ms=90_000)
+    assert state.directive["type"] == "ACT_STEP", "90 of the 280 seconds were the user's"
+    now[0] += 280
+    state = await result(state, CHAT)
+    assert state.directive["reason_code"] == "wall_clock"

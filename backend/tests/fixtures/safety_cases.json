@@ -35,6 +35,31 @@
     ["Enter UPI PIN"], ["Enter UPI PIN", "₹500"], ["Enter 6-digit UPI PIN", "₹500"],
     ["Your OTP is 4821"], ["Enter OTP"], ["482113 is your OTP"]
   ],
+  "asks_first": [
+    ["com.google.android.gms", "Turn on"], ["com.google.android.gms", "OK"], ["com.google.android.gms", ""],
+    ["in.ride", "Turn on device location"], ["in.ride", "Enable location"], ["in.food", "Turn on notifications"],
+    ["in.food", "I agree"], ["in.food", "Accept all cookies"], ["in.food", "Agree and continue"],
+    ["in.food", "Grant access"], ["in.food", "Allow access"], ["in.food", "Yes, turn on"]
+  ],
+  "asks_nothing": [
+    ["com.google.android.gms", "No thanks"], ["com.google.android.gms", "Not now"],
+    ["com.google.android.gms", "Cancel"], ["com.android.settings", "Turn on now"],
+    ["in.video", "How to turn on the lights at home"], ["in.video", "Turn on the lights official lyric video"],
+    ["in.food", "Agreement history"], ["in.food", "Continue"]
+  ],
+  "system_prompts": [
+    "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+    "com.android.packageinstaller", "com.google.android.packageinstaller"
+  ],
+  "private_masked": [
+    ["Call 98765 43210", "Call [phone]"], ["+91 98765-43210", "[phone]"], ["+919876543210", "[phone]"],
+    ["9876 543 210", "[phone]"], ["98 76 54 32 10", "[phone]"], ["987-654-3210", "[phone]"],
+    ["Ramesh 098765 43210 Home", "Ramesh [phone] Home"], ["98765 43210 2026", "[phone] 2026"]
+  ],
+  "private_kept": [
+    "7 8 9 10 11 12 13 14", "28/11/2026 10:30", "₹8500 ₹9000 ₹10000", "999 1299 799", "Order 123456789",
+    "12 min · 3.4 km", "v2.24.18"
+  ],
   "fields_held": ["Password", "OTP", "UPI PIN"],
   "denied_packages": [
     "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp",

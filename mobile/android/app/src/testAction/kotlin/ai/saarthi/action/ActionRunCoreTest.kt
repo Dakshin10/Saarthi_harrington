@@ -717,4 +717,66 @@ class ActionRunCoreTest {
         assertTrue(exec.calls.isEmpty())
         assertEquals(before, ui.events)
     }
+
+    // --- a question of Android ("Allow location?") ----------------------------------------
+
+    @Test
+    fun aQuestionOfAndroidIsLeftToTheUserAndTheRunGoesOnAfterIt() {
+        core.onServerMessage(command(startRun(), tap("e2")))
+        exec.androidAsks = true
+        sched.advance(20_000)
+        assertEquals("nothing is pressed for the user", 1, exec.calls.size)
+        assertEquals(1, ui.events.count { it == "user_answers" })
+        assertTrue("no result until it is answered", sent.none { it.getString("type") == "action_result" })
+        exec.androidAsks = false
+        sched.advance(3_000)
+        assertEquals("DONE", result().getString("outcome"))
+        assertTrue(result().getLong("paused_ms") >= 19_000)
+        assertEquals("com.whatsapp", result().getJSONObject("screen").getString("package"))
+    }
+
+    @Test
+    fun aQuestionThatComesLateHoldsTheNextStep() {
+        val snap = startRun()
+        exec.androidAsks = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(5_000)
+        assertTrue(exec.calls.isEmpty())
+        exec.androidAsks = false
+        sched.advance(5_000)
+        assertEquals("DONE", result().getString("outcome"))
+        assertEquals(1, exec.calls.size)
+    }
+
+    @Test
+    fun aQuestionThatNobodyAnswersEndsTheStepAndNothingIsPressed() {
+        val snap = startRun()
+        exec.androidAsks = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(ActionRunCore.ANSWER_LIMIT_MS + 2_000)
+        assertEquals("cannot_control", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun stopWorksWhileAndroidAsks() {
+        val snap = startRun()
+        exec.androidAsks = true
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.advance(1_000)
+        core.stop()
+        exec.androidAsks = false
+        sched.advance(10_000)
+        assertTrue(exec.calls.isEmpty())
+        assertEquals(ActionRunCore.State.STOPPED, core.state)
+    }
+
+    @Test
+    fun aGoogleDialogThatSwitchesLocationOnIsAskedAboutByThePhoneItself() {
+        screenNow = view("loc", "com.google.android.gms", el("e0", "No thanks"), el("e1", "Turn on", row = 1))
+        core.onServerMessage(command(startRun("take me to the airport"), tap("e1")))
+        sched.advance(1_000)
+        assertTrue("the server forgot to ask; the phone asks", exec.calls.isEmpty())
+        assertEquals(ActionRunCore.State.CONFIRMING, core.state)
+    }
 }

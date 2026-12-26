@@ -28,6 +28,9 @@ interface ActionExecutor {
     /** False on a locked phone or on screens Saarthi must never touch (itself, permissions, installer). */
     fun canControl(): Boolean
 
+    /** Android itself asks something in front of the app ("Allow location?"). Only the user answers it. */
+    fun userMustAnswer(): Boolean = false
+
     fun tap(x: Float, y: Float, done: (Outcome) -> Unit)
 
     fun longPress(x: Float, y: Float, done: (Outcome) -> Unit)

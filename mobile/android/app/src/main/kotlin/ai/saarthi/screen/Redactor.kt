@@ -20,7 +20,18 @@ package ai.saarthi.screen
  */
 object Redactor {
 
-    private val PHONE_REGEX = Regex("""(?<!\d)[6-9]\d{9}(?!\d)""")
+    private const val GAP = "[\\s\\u00a0-]?"
+
+    /**
+     * An Indian phone number in the ways people write one: "98765 43210", "+91 98765-43210", "98 76 54
+     * 32 10". Only these groupings: "999 1299 799" are prices and "7 8 9 10 11 12" are days of a month.
+     * Mirror of backend app/safety/private_numbers.py; both read safety_cases.json.
+     */
+    private val PHONE_REGEX = Regex(
+        "(?<!\\d)(?:(?:\\+|00)?91$GAP|0)?(?=[6-9])" +
+            "(?:\\d{5}$GAP\\d{5}|\\d{4}$GAP\\d{3}$GAP\\d{3}|\\d{3}$GAP\\d{3}$GAP\\d{4}" +
+            "|\\d{2}$GAP\\d{4}$GAP\\d{4}|\\d{4}$GAP\\d{6}|\\d{2}(?:$GAP\\d{2}){4})(?!\\d)",
+    )
     private val CARD_REGEX = Regex("""\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b""")
     private val AADHAAR_REGEX = Regex("""\b\d{4}[- ]?\d{4}[- ]?\d{4}\b""")
     private val IFSC_REGEX = Regex("""\b[A-Z]{4}0[A-Z0-9]{6}\b""")
@@ -74,11 +85,10 @@ object Redactor {
         var text = raw
         text = UPI_REGEX.replace(text, "[upi]")
         text = EMAIL_REGEX.replace(text, "[email]")
+        text = PHONE_REGEX.replace(text, "[phone]")
         text = CARD_REGEX.replace(text, "[card]")
         text = IFSC_REGEX.replace(text, "[account]")
-        text = AADHAAR_REGEX.replace(text, "[aadhaar]")
-        text = PHONE_REGEX.replace(text, "[phone]")
-        return text
+        return AADHAAR_REGEX.replace(text, "[aadhaar]")
     }
 
     /**

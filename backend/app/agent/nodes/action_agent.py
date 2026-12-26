@@ -1272,6 +1272,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         run.waited_seconds += max(0.0, time.time() - run.asked_at)
         waits = sum(step.get("action") == "wait" for step in run.pending_steps[:executed])
         run.step_count -= waits
+    else:
+        run.waited_seconds += float(event.get("paused_ms") or 0) / 1000.0
     if run.pending_switch and executed and executed == len(run.pending_steps):
         run.pressed_switches = [*run.pressed_switches, run.pending_switch]
     run.pending_switch = None
