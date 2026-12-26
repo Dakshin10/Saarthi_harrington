@@ -6,4 +6,6 @@
     <string name="widget_talk_label">सारथी से बात करें</string>
     <string name="widget_talk_title">सारथी: बोलने के लिए दबाएँ</string>
     <string name="widget_talk_about">दबाएँ और बोलें। सारथी खुलकर तुरंत सुनता है।</string>
+    <string name="widget_small_title">सारथी छोटा</string>
+    <string name="widget_small_about">सारथी से बात करने का छोटा बटन।</string>
 </resources>

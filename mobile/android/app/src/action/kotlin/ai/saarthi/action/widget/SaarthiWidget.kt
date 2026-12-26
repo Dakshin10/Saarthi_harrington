@@ -54,7 +54,7 @@ abstract class SaarthiWidget : AppWidgetProvider() {
         private const val MIN_WIDTH_DP = 100f
         private const val MIN_HEIGHT_DP = 40f
 
-        private val providers = listOf(TalkWidget::class.java)
+        private val providers = listOf(SmallWidget::class.java, TalkWidget::class.java)
 
         /** Draws every widget on the home screen again, after the language or the mode changed. */
         fun redrawAll(context: Context) {

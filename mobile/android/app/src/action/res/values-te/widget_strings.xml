@@ -6,4 +6,6 @@
     <string name="widget_talk_label">సారథితో మాట్లాడండి</string>
     <string name="widget_talk_title">సారథి: మాట్లాడటానికి నొక్కండి</string>
     <string name="widget_talk_about">నొక్కి మాట్లాడండి. సారథి తెరుచుకుని వెంటనే వింటుంది.</string>
+    <string name="widget_small_title">సారథి చిన్నది</string>
+    <string name="widget_small_about">సారథితో మాట్లాడటానికి చిన్న బటన్.</string>
 </resources>

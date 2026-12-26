@@ -6,4 +6,6 @@
     <string name="widget_talk_label">ಸಾರಥಿಯೊಂದಿಗೆ ಮಾತನಾಡಿ</string>
     <string name="widget_talk_title">ಸಾರಥಿ: ಮಾತನಾಡಲು ಒತ್ತಿ</string>
     <string name="widget_talk_about">ಒತ್ತಿ ಮಾತನಾಡಿ. ಸಾರಥಿ ತೆರೆದು ತಕ್ಷಣ ಕೇಳುತ್ತದೆ.</string>
+    <string name="widget_small_title">ಸಾರಥಿ ಚಿಕ್ಕದು</string>
+    <string name="widget_small_about">ಸಾರಥಿಯೊಂದಿಗೆ ಮಾತನಾಡಲು ಚಿಕ್ಕ ಬಟನ್.</string>
 </resources>

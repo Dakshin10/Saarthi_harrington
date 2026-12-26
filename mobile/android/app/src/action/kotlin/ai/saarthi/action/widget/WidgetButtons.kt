@@ -16,7 +16,8 @@ data class WidgetButton(val widget: String, val action: String?, val mode: Strin
 
 /** Every button on the widgets. */
 object WidgetButtons {
+    val smallTalk = WidgetButton("small", WidgetTap.TALK, mode = null)
     val talk = WidgetButton("talk", WidgetTap.TALK, mode = null)
 
-    val all: List<WidgetButton> = listOf(talk)
+    val all: List<WidgetButton> = listOf(smallTalk, talk)
 }

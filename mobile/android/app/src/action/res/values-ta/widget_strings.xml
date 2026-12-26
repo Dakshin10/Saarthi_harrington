@@ -6,4 +6,6 @@
     <string name="widget_talk_label">சாரதியிடம் பேசவும்</string>
     <string name="widget_talk_title">சாரதி: பேசத் தட்டவும்</string>
     <string name="widget_talk_about">தட்டிவிட்டுப் பேசுங்கள். சாரதி திறந்து உடனே கேட்கும்.</string>
+    <string name="widget_small_title">சாரதி சிறியது</string>
+    <string name="widget_small_about">சாரதியிடம் பேச ஒரு சிறிய பொத்தான்.</string>
 </resources>

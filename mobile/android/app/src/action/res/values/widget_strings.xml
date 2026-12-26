@@ -6,4 +6,6 @@
     <string name="widget_talk_label">Talk to Saarthi</string>
     <string name="widget_talk_title">Saarthi: tap to talk</string>
     <string name="widget_talk_about">Tap it and speak. Saarthi opens and listens at once.</string>
+    <string name="widget_small_title">Saarthi small</string>
+    <string name="widget_small_about">A small button to talk to Saarthi.</string>
 </resources>
