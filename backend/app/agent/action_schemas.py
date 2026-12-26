@@ -80,6 +80,44 @@ class ActionDecision(BaseModel):
     match: Literal["exact", "similar", "none"] | None = None
 
 
+def _decision_schema() -> dict[str, Any]:
+    """Drop generated documentation from this fixed schema, keeping all constraints."""
+    schema = ActionDecision.model_json_schema()
+    for obj in (schema, *schema.get("$defs", {}).values()):
+        obj.pop("title", None)
+        obj.pop("description", None)
+        for field in obj["properties"].values():
+            field.pop("title", None)
+    return schema
+
+
+ACTION_DECISION_SCHEMA = _decision_schema()
+
+
+def _compact_schema() -> dict[str, Any]:
+    """The same answer without `reason`, which nobody reads, and without defaults and nulls."""
+
+    def slim(field: dict[str, Any]) -> dict[str, Any]:
+        out = {k: v for k, v in field.items() if k not in ("default", "title")}
+        kinds = [o for o in out.pop("anyOf", []) if o.get("type") != "null"]
+        return {**out, **kinds[0]} if kinds else out
+
+    full = ActionDecision.model_json_schema()
+    risk = {"type": "string", "enum": ["none", "low", "medium", "high"]}
+    fields = {k: slim(v) for k, v in full["properties"].items() if k != "reason"}
+    step = {k: slim(v) for k, v in full["$defs"]["ActionChunkStep"]["properties"].items()}
+    fields["risk"] = step["risk"] = risk
+    fields["then"] = {
+        "type": "array", "maxItems": MAX_CHUNK_STEPS - 1,
+        "items": {"type": "object", "properties": step, "required": ["action"],
+                  "additionalProperties": False}}
+    return {"type": "object", "properties": fields, "required": ["action"],
+            "additionalProperties": False}
+
+
+COMPACT_DECISION_SCHEMA = _compact_schema()
+
+
 # --- Wire: server -> phone -------------------------------------------------------------------
 
 WireStepAction = Literal[

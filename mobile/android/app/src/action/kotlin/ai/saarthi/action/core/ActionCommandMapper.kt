@@ -6,7 +6,8 @@ import org.json.JSONObject
  * Turns one server step into a concrete input on the current screen, or rejects it.
  *
  * Tree rung: the server names an element id. The phone looks the id up in the snapshot it
- * captured itself and taps the centre of that element's bounds. The model never supplies pixels.
+ * captured itself and taps that element, clear of other controls ([clearPoint]). The model never
+ * supplies pixels.
  * Vision rung: a normalized point from /vision/ground is accepted only after the checks in
  * [resolveVisionPoint].
  *
@@ -19,6 +20,11 @@ object ActionCommandMapper {
     const val EDGE_BOTTOM = 0.04f
     const val EDGE_SIDE = 0.03f
     private const val MIN_SIDE_PX = 4f
+
+    /** Shares of the screen width: 48 dp, and 12 dp down to none, on a phone that is 384 dp wide. */
+    private const val MIN_TOUCH = 0.125f
+    private val TOUCH_MARGINS = listOf(0.03f, 0.02f, 0.01f, 0f)
+    private val SPOTS = listOf(0.5f, 0.35f, 0.65f, 0.2f, 0.8f, 0.1f, 0.9f)
 
     sealed class Target {
         data class Tap(val x: Float, val y: Float, val elementId: String?) : Target()
@@ -48,7 +54,7 @@ object ActionCommandMapper {
         return when (step.action) {
             StepAction.TAP, StepAction.LONG_PRESS -> {
                 val el = tappable(step.elementId, view) ?: return Target.Reject("unknown_or_untappable_element")
-                val (x, y) = centre(el, w, h) ?: return Target.Reject("bad_bounds")
+                val (x, y) = clearPoint(el, view) ?: return Target.Reject("bad_bounds")
                 if (step.action == StepAction.TAP) Target.Tap(x, y, el.id) else Target.LongPress(x, y, el.id)
             }
             StepAction.TYPE_TEXT -> {
@@ -142,6 +148,43 @@ object ActionCommandMapper {
         if (cy < EDGE_TOP / 2 || cy > 1f - EDGE_BOTTOM / 2) return null
         return cx * w to cy * h
     }
+
+    /**
+     * Where to press [el]: its centre, or the nearest point of it that no other control reaches. A
+     * product card can have its own ADD button in the middle, and a small link can lie beside the
+     * microphone: a press on the centre then does something that nobody asked for.
+     * Without such a point the centre is used.
+     */
+    fun clearPoint(el: ViewElement, view: SnapshotView): Pair<Float, Float>? {
+        val w = view.screenWidth.toFloat()
+        val h = view.screenHeight.toFloat()
+        val centre = centre(el, w, h) ?: return null
+        val (l, t, r, b) = el.boundsNorm
+        val others = view.elements.filter {
+            it.clickable && it.visible && it.id != el.id && it.boundsNorm.size == 4 && !encloses(it.boundsNorm, el.boundsNorm)
+        }
+        val spots = listOf(centre) + SPOTS.flatMap { fx -> SPOTS.map { fy -> (l + (r - l) * fx) * w to (t + (b - t) * fy) * h } }
+            .filter { (_, y) -> y >= h * EDGE_TOP / 2 && y <= h * (1f - EDGE_BOTTOM / 2) }
+            .sortedBy { (x, y) -> (x - centre.first) * (x - centre.first) + (y - centre.second) * (y - centre.second) }
+        // A small link may lie wholly within the widest margin: then the widest that leaves a point.
+        return TOUCH_MARGINS.firstNotNullOfOrNull { margin ->
+            val taken = others.map { reach(it.boundsNorm, w, h, w * margin) }
+            spots.firstOrNull { (x, y) -> taken.none { contains(it, x, y) } }
+        } ?: centre
+    }
+
+    /** Pixels in which a press still goes to the control (Android widens small ones to 48 dp), and [margin] around. */
+    private fun reach(b: List<Float>, w: Float, h: Float, margin: Float): List<Float> {
+        val half = w * MIN_TOUCH / 2f
+        val cx = (b[0] + b[2]) / 2f * w
+        val cy = (b[1] + b[3]) / 2f * h
+        val halfW = maxOf((b[2] - b[0]) / 2f * w, half) + margin
+        val halfH = maxOf((b[3] - b[1]) / 2f * h, half) + margin
+        return listOf(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    }
+
+    private fun encloses(outer: List<Float>, inner: List<Float>): Boolean =
+        outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3]
 
     /** Edge-safe scroll: a vertical swipe in the middle column, clear of system gesture zones. */
     fun scroll(w: Float, h: Float, down: Boolean): Target.Swipe {

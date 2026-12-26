@@ -83,6 +83,7 @@ from app.db.models import (
 )
 from app.db.models import Session as DbSession
 from app.integrations.groq_client import GroqRateLimitedError, call_groq_structured
+from app.llm import cost_ledger
 from app.llm.budget import request_budget
 from app.llm.factory import llm_configured
 from app.llm.groq import get_turn_usage, reset_turn_usage
@@ -328,6 +329,8 @@ async def _run_agent(
         state.control_command = event.control.command
 
     reset_turn_usage()
+    cost_ledger.bind(session_ref=cost_ledger.anonymous(session_id), mode="conversation",
+                     task_id=None, language=state.prefs.language)
     try:
         out_dict = await _GRAPH.ainvoke(state)
     except GroqRateLimitedError as exc:
@@ -956,6 +959,7 @@ async def _run_action_agent(
         state.snapshot = msg.screen.model_dump() if msg.screen is not None else None
 
     reset_turn_usage()
+    cost_ledger.bind(session_ref=cost_ledger.anonymous(session_id))
     with request_budget(get_settings().request_budget_seconds):
         out = await _GRAPH.ainvoke(state)
     new_state = SessionState.model_validate(out)
@@ -964,6 +968,10 @@ async def _run_action_agent(
         # The run is over: the session goes back to guide behaviour for its next event.
         new_state.mode = "guide"
     turn_u = get_turn_usage()
+    gemini_usage = {k: v for k, v in turn_u.items() if k.startswith("gemini.")}
+    if gemini_usage:
+        log.info("action_gemini_usage", run_id=run.get("run_id"), seq=msg.seq,
+                 usage=gemini_usage)
     merged_u = dict(new_state.token_usage)
     for k, v in turn_u.items():
         merged_u[k] = merged_u.get(k, 0) + v

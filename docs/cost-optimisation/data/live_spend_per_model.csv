@@ -1,0 +1,5 @@
+model,requests,answered,input_tokens,output_and_thinking_tokens,usd_answered,usd_possible
+gemini-3.1-flash-lite,606,606,693983,85926,0.3024,0.0
+gemini-3.5-flash-lite,80,80,85802,9409,0.0493,0.0
+gemini-4-hydrogen,335,331,667318,69433,1.5217,0.0867
+gemini-helium,153,136,269854,26346,0.6024,0.3654

@@ -49,7 +49,7 @@ _SWITCHES = re.compile(
     r"|\b(?:on|off) (?:please|now|again|for (?:me|now))\b", re.IGNORECASE)
 
 
-def _asked_state(goal: str, package: str) -> str | None:
+def asked_state(goal: str, package: str) -> str | None:
     """"on" or "off" when the goal is to switch something.
 
     "Search for a compass on Galaxy Store" switches nothing on: there "on" only says where.
@@ -85,7 +85,7 @@ def not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -
     proof = next((e for e in snap.elements if e.id == decision.element_id and e.visible), None)
     if proof is None:
         return "done needs the element_id of the element on this screen that proves it"
-    direction = _asked_state(run.goal, snap.package)
+    direction = asked_state(run.goal, snap.package)
     if direction is not None:
         return _switch_is_wrong(proof, direction, snap)
     label = _label(proof)

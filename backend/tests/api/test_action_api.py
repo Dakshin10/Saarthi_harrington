@@ -45,7 +45,7 @@ def _session(client: TestClient) -> tuple[str, dict[str, str]]:
 
 @pytest.fixture
 def no_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(prompt: str) -> dict[str, Any]:
+    def boom(prompt: str, **kwargs: Any) -> dict[str, Any]:
         raise AssertionError("no model call expected")
 
     monkeypatch.setattr(aa, "call_action_model", boom)

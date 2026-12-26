@@ -17,7 +17,7 @@ from typing import Any, Protocol
 import httpx
 
 from app.core.config import Settings, get_settings
-from app.llm.gemini_retry import GeminiCallError, call_gemini
+from app.llm.gemini_retry import GeminiCallError, RequestSize, call_gemini
 from app.vision.gemini.schemas import ModelGrounding
 
 # The SDK sends its HTTP timeout to Google as the request deadline, and the Gemini API rejects
@@ -83,6 +83,9 @@ def map_sdk_error(exc: BaseException) -> str:
         code = int(getattr(exc, "code", 0) or 0)
         if code in (401, 403):
             return "auth_failed"
+        if code == 402:
+            # Exhausted prepaid credit cannot be repaired by resending the schema.
+            return "payment_required"
         if code == 429:
             return "rate_limited"
         if code == 404:
@@ -168,11 +171,12 @@ class GeminiHydrogenProvider:
             level = "LOW"  # MINIMAL and thinking_budget are rejected by Hydrogen
         return types.ThinkingConfig(thinking_level=level)
 
-    async def _call(self, build: Any) -> tuple[Any, str]:
+    async def _call(self, build: Any, size: RequestSize, stage: str) -> tuple[Any, str]:
         """(response, model that answered); every failure is a `GroundingProviderError`."""
         s = self._settings
         try:
-            return await call_gemini(build, s, limit_seconds=s.gemini_timeout_seconds)
+            return await call_gemini(build, s, limit_seconds=s.gemini_timeout_seconds,
+                                     size=size, stage=stage)
         except GeminiCallError as exc:
             raise GroundingProviderError(exc.reason) from exc
 
@@ -194,7 +198,8 @@ class GeminiHydrogenProvider:
         resp, model = await self._call(
             lambda model: client.aio.models.generate_content(
                 model=model, contents=contents, config=config
-            )
+            ),
+            RequestSize(len(prompt), 1, s.gemini_max_output_tokens), "vision",
         )
         text = getattr(resp, "text", None) or ""
         tin, tout = _usage(resp)
@@ -214,7 +219,8 @@ class GeminiHydrogenProvider:
         resp, model = await self._call(
             lambda model: client.aio.models.generate_content(
                 model=model, contents=prompt, config=config
-            )
+            ),
+            RequestSize(len(prompt), 0, 1024), "web_research",
         )
         sources, queries = _grounding_sources(resp)
         tin, tout = _usage(resp)

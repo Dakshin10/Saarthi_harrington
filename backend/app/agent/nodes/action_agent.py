@@ -22,6 +22,7 @@ import uuid
 from dataclasses import replace
 from typing import Any
 
+from app.agent import decision_cache
 from app.agent.action_apps import (
     about_the_app,
     app_said,
@@ -57,6 +58,7 @@ from app.agent.action_email import (
 )
 from app.agent.action_intents import FINISHED_KINDS, IntentMatch, match_intent
 from app.agent.action_known import local_day, recipe_plan_for, rung_knows
+from app.agent.action_lookups import initial_search, quoted_comment
 from app.agent.action_messages import msg
 from app.agent.action_messaging import (
     MessagingMove,
@@ -74,6 +76,8 @@ from app.agent.action_prompt import (
 )
 from app.agent.action_rides import fares_missing, looks_left, place_not_seen, ride_options_shown
 from app.agent.action_schemas import (
+    ACTION_DECISION_SCHEMA,
+    COMPACT_DECISION_SCHEMA,
     MAX_CHUNK_STEPS,
     ActionChunkStep,
     ActionDecision,
@@ -90,7 +94,13 @@ from app.agent.action_settings import (
     switch_name,
 )
 from app.agent.action_text_size import match_text_size, open_text_size_step, text_size_next
-from app.agent.action_understanding import forget, understand, understand_meanwhile, understood
+from app.agent.action_understanding import (
+    forget,
+    says_it_plainly,
+    understand,
+    understand_meanwhile,
+    understood,
+)
 from app.agent.action_wording import (
     app_name,
     messaging_sentence,
@@ -104,8 +114,9 @@ from app.agent.guide_wording import say as guide_say
 from app.agent.icon_evidence import icon_verdict, outcome_seen
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
-from app.agent.outcome_proof import not_proven, remember_first_look
+from app.agent.outcome_proof import asked_state, not_proven, remember_first_look
 from app.agent.person_names import fits_name
+from app.agent.prompts.action_rules import system_for
 from app.agent.prompts.messages import get_message
 from app.agent.schemas import Element, ScreenSnapshot
 from app.agent.search_proof import (
@@ -118,9 +129,11 @@ from app.agent.search_proof import (
     surely_missing,
 )
 from app.agent.state import SessionState
+from app.agent.task_plan import next_from_plan
 from app.core.config import get_settings
 from app.core.logging import get_logger
-from app.llm import budget
+from app.llm import budget, cost_ledger
+from app.llm.model_router import Route, app_category, route_action, task_category
 from app.safety.addresses import address_choice, is_address_page
 from app.safety.emergency import is_emergency
 from app.safety.policy import (
@@ -189,6 +202,7 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
         rungs=dict(run.rungs),
         ms=round((time.time() - run.started_at) * 1000.0, 1) if run.started_at else None,
     )
+    cost_ledger.note_task(outcome, reason, model_calls=run.llm_calls, steps=run.step_count)
     return {
         "action_run": run.model_dump(),
         "phase": "done",
@@ -385,8 +399,10 @@ def _gemini_client_for(model: str) -> Any:
 _CLIENTS: dict[str, Any] = {}
 
 
-async def call_action_model(prompt: str, *, timeout_seconds: float | None = None
-                            ) -> dict[str, Any] | None:
+async def call_action_model(
+    prompt: str, *, timeout_seconds: float | None = None, navigation: bool = False,
+    system: str | None = None,
+) -> dict[str, Any] | None:
     """One structured action decision from the configured provider (no provider substitution)."""
     from app.llm.factory import get_llm_client, llm_provider
 
@@ -400,12 +416,12 @@ async def call_action_model(prompt: str, *, timeout_seconds: float | None = None
     try:
         result = await client.structured(
             prompt,
-            ActionDecision.model_json_schema(),
+            ACTION_DECISION_SCHEMA if system is None else COMPACT_DECISION_SCHEMA,
             tier="fast",
             timeout_seconds=timeout,
             reasoning_effort="low",
-            system_prefix=SYSTEM_PREFIX,
-            schema_name="action_decision",
+            system_prefix=system or SYSTEM_PREFIX,
+            schema_name="action_navigation" if navigation else "action_decision",
         )
     except Exception as exc:  # reason code only
         log.info("action_model_error", error_type=type(exc).__name__)
@@ -413,9 +429,13 @@ async def call_action_model(prompt: str, *, timeout_seconds: float | None = None
     return result if isinstance(result, dict) else None
 
 
-async def _invoke_model(prompt: str) -> dict[str, Any] | None:
+async def _invoke_model(prompt: str, *, navigation: bool,
+                        system: str | None = None) -> dict[str, Any] | None:
     # Looked up at call time so tests can swap in a stub (sync or async).
-    result: Any = call_action_model(prompt)
+    extra: dict[str, Any] = {"navigation": True} if navigation else {}
+    if system is not None:
+        extra["system"] = system
+    result: Any = call_action_model(prompt, **extra)
     if inspect.isawaitable(result):
         result = await result
     return result if isinstance(result, dict) else None
@@ -821,6 +841,33 @@ def _backs(run: ActionRun) -> int:
     return sum(s["action"] == "back" for s in run.executed)
 
 
+def _page_proves_it(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    """A search whose results name the thing, or a switch as asked, needs no second opinion."""
+    subject = _searched(run)
+    if subject is not None and not goes_past_results(run.goal):
+        return classify(subject, snap).kind == "exact"
+    return asked_state(run.goal, snap.package) is not None  # its switch was just checked
+
+
+async def _ask_model(run: ActionRun, snap: ScreenSnapshot, prompt: str, route: Route,
+                     ) -> dict[str, Any] | None:
+    """The model's answer. A repeat of a question that is still open shares its answer."""
+    settings = get_settings()
+    system = system_for(run, snap) if settings.ai_compact_prompt else None
+    name = decision_cache.key(run.run_id, prompt, system, route.cheap)
+    started = time.perf_counter()
+    raw, asked_now = await decision_cache.ask_once(
+        name, lambda: _invoke_model(prompt, navigation=route.cheap, system=system))
+    run.llm_calls += asked_now
+    if not asked_now and (asked := cost_ledger.current_decision()) is not None:
+        # Shared with a request that is still open: it is as trustworthy as the model behind it.
+        asked.model = settings.gemini_navigation_model.strip() if route.cheap else None
+    log.info("action_model_call", ok=raw is not None, reused=not asked_now,
+             ms=round((time.perf_counter() - started) * 1000.0, 1),
+             route="navigation" if route.cheap else "standard", why=route.reason)
+    return raw
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
         speech = msg("ride_options", run.language)
@@ -843,24 +890,35 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         return _leave_the_address(run)
     if (wrong := _icon_was_wrong(run, snap)) is not None:
         err = _WRONG_ICON.format(wrong)
+    draft = quoted_comment(run.goal) if run.mode == "action" and initial_search(run.goal) else None
     unproven = False
     whole = False
+    doubted = False
+    if settings.ai_milestones_enabled and (step := next_from_plan(run, snap)) is not None:
+        return _command(run, snap, "recipe", [step])
     told = False  # a search that looks unfinished is questioned once, with one more try
     raw: dict[str, Any] | None = None
     for attempt in range(_MODEL_TRIES + 1):
         if attempt >= _MODEL_TRIES + told:
             break
+        if run.llm_calls >= settings.ai_max_model_decisions_per_task:
+            return _done(run, "failed", "model_call_limit", run.language,
+                         speech=msg("budget", run.language))
         if attempt and budget.is_low():
             return _done(run, "failed", "out_of_time", run.language)
         prompt = build_prompt(run, snap, err, whole=whole)
-        started = time.perf_counter()
-        raw = await _invoke_model(prompt)
-        run.llm_calls += 1
-        log.info("action_model_call", ok=raw is not None,
-                 ms=round((time.perf_counter() - started) * 1000.0, 1),
-                 model=settings.action_step_model or "default")
+        route = Route(False, "second_opinion") if doubted else route_action(run, snap, attempt)
+        with cost_ledger.decision("guide_step" if run.mode == "guide" else "action_step",
+                                  route.reason) as asked:
+            raw = await _ask_model(run, snap, prompt, route)
+        # Provider retries are already bounded. Only a concrete proposal can be corrected.
+        if raw is None:
+            cost_ledger.note_decision("no_answer", asked=asked)
+            break
         decision, steps, err = validate_action_decision(raw, snap, vision_ok=vision_ok,
                                                         guided=run.mode == "guide")
+        cost_ledger.note_decision("invalid" if decision is None else "valid", asked=asked,
+                                  action=decision.action if decision else None)
         if err == _NOT_LISTED or (decision is not None and _reports_missing(decision)):
             if not whole and not all_listed(snap, choose_elements(run, snap, whole=False)):
                 whole, err = True, _LOOK_AGAIN
@@ -876,6 +934,22 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             return _stuck(run, snap, "target_not_found")
         if decision is None:
             continue
+        if draft is not None:
+            # No tap after typing, including a model-batched Post. The next
+            # snapshot must show the exact draft before we report completion.
+            if decision.action == "done":
+                err = "The requested comment has not been verified in the editor yet."
+                unproven = True
+                continue
+            steps = steps[:1]
+            if any(s.action == "tap" and (s.label or "").strip().lower() in
+                   ("post", "send", "publish") for s in steps):
+                err = "The user asked for a draft only. Never submit it."
+                continue
+            if (steps and steps[0].action == "type_text" and
+                    (steps[0].text != draft or "comment" not in (steps[0].label or "").lower())):
+                err = "Type the exact quoted draft only in the comment field."
+                continue
         if run.dead_scroll and decision.action == run.dead_scroll:
             err = _CANNOT_SCROLL.format(run.dead_scroll)
             continue
@@ -889,6 +963,10 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                 return ended
             if err is not None:
                 unproven = told = True
+                continue
+            if (route.cheap and asked.model == settings.gemini_navigation_model.strip()
+                    and settings.ai_verify_cheap_done and not _page_proves_it(run, snap)):
+                doubted = True  # the main model is asked the same: a wrong "done" is the worst end
                 continue
             return _done(run, "done", "model_done", run.language)
         if decision.action == "ask_user":
@@ -932,7 +1010,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                 and fares_missing(run.goal, snap)):
             return _wait_for_fares(run, snap)
         rung = "vision" if steps and steps[0].action == "vision_tap" else "tree"
-        return _command(run, snap, rung, steps, decision.say or msg("acting", run.language))
+        said = decision.say or (None if settings.ai_compact_prompt
+                                else msg("acting", run.language))
+        return _command(run, snap, rung, steps, said)
     if told and run.executed and run.executed[-1]["action"] in _OPENS_A_PAGE:
         return _command(run, snap, "tree", [WireStep(action="wait")])  # the results may still load
     if told and not snap.keyboard_visible and not goes_past_results(run.goal):
@@ -943,7 +1023,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         return _done(run, "failed", "done_not_proven", run.language,
                      speech=guide_say("unproven", run.language))
     if raw is None:  # no answer at all (no credit, no network): the page is not to blame
-        return _done(run, "failed", "model_unavailable", run.language, speech=msg("no_helper", run.language))
+        why = "cost_limit" if cost_ledger.scope().get("cost_limited") else "model_unavailable"
+        return _done(run, "failed", why, run.language, speech=msg("no_helper", run.language))
     return _stuck(run, snap, "model_invalid")
 
 
@@ -1437,6 +1518,13 @@ def _phone_refused(run: ActionRun, why: str) -> dict[str, Any]:
     return _done(run, ended, f"phone_veto:{why}", run.language)
 
 
+def _describe_work(run: ActionRun, snap: ScreenSnapshot | None) -> None:
+    """For the cost report: categories and the run's random id, nothing of the request."""
+    cost_ledger.bind(task_id=run.run_id, mode=run.mode, language=run.language,
+                     task_category=task_category(run.goal), cost_limited=False,
+                     app_category=app_category(snap.package if snap else None))
+
+
 async def action_agent_node(state: SessionState) -> dict[str, Any]:
     """Entry for ACTION_START / ACTION_RESULT / ACTION_CONTROL events in action mode."""
     settings = get_settings()
@@ -1446,6 +1534,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
 
     if state.event_type == "ACTION_START":
         run = _start_run(state, event)
+        _describe_work(run, snap)
         log.info("action_run_start", run_id=run.run_id, has_screen=snap is not None)
         if not run.goal:
             return _done(run, "ask_user", "empty_goal", run.language,
@@ -1460,8 +1549,15 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         run.signatures.append(signature(snap))
         run.last_look = look(snap)
         run.looks.append(run.last_look)
-        if not rung_knows(run.goal, local_day(event), run.language) and _only_opens(run) is None:
-            app = _named_app(run)
+        # SEARCH normally ends the run. For a search followed by another task,
+        # leave intent_kind unset and resume from the results with the full goal.
+        if run.mode == "action" and (search := initial_search(run.goal)) is not None:
+            return _command(run, snap, "intent", [
+                WireStep(action="open_intent", intent=search, label=_intent_label("SEARCH", search))
+            ])
+        app = _named_app(run)
+        if (not rung_knows(run.goal, local_day(event), run.language) and _only_opens(run) is None
+                and not (settings.ai_skip_clear_requests and says_it_plainly(run.goal, app))):
             if app is not None and app != snap.package:
                 # The app opens meanwhile, so nobody waits for the model.
                 run.understanding = True
@@ -1474,6 +1570,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
 
     if run is None:
         return {}
+    _describe_work(run, snap)
     lang = run.language
 
     if state.event_type == "ACTION_CONTROL":
@@ -1548,6 +1645,18 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         })
     run.step_count += executed
     failed_step = str(run.pending_steps[0].get("action")) if run.pending_steps else None
+    if (outcome == "DONE" and executed == 1 and run.mode == "action"
+            and run.pending_steps and run.pending_steps[0].get("action") == "type_text"
+            and (search := initial_search(run.goal)) is not None
+            and (draft := quoted_comment(run.goal)) is not None
+            and run.pending_steps[0].get("text") == draft):
+        if (snap is not None and snap.package == search["package"]
+                and snap.snapshot_id != run.pending_snapshot_id
+                and not snap.sensitive and not run.steering
+                and any(e.visible and e.role.value == "edit_text" and e.text == draft
+                        and e.id == run.pending_steps[0].get("element_id") for e in snap.elements)):
+            return _done(run, "done", "draft_verified", lang)
+        return _done(run, "failed", "draft_unverified", lang, speech=msg("unknown", lang))
     if run.mode == "guide":
         run.waited_seconds += max(0.0, time.time() - run.asked_at)
         waits = sum(step.get("action") == "wait" for step in run.pending_steps[:executed])

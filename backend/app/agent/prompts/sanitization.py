@@ -141,7 +141,14 @@ def shortlist_elements(
     return [elements[idx] for idx in chosen_indices]
 
 
-def format_compact_element_line(el: Element, goal: str = "") -> str:
+def _needs_its_place(el: Element, twins: set[str]) -> bool:
+    """Does the model have to know where this element is, to choose it or to read it rightly?"""
+    label = f"{el.text or ''} {el.desc or ''}".strip().casefold()
+    return (not label or label in twins or el.checked is not None or el.scrollable
+            or el.role.value in ("switch", "checkbox", "radio", "edit_text", "other", "unlabeled"))
+
+
+def format_compact_element_line(el: Element, goal: str = "", *, place: bool = True) -> str:
     """Format one UI node cleanly onto a single low-token line."""
     txt = sanitize_untrusted_text(mask_private(el.text or "", goal), max_len=80)
     desc = sanitize_untrusted_text(mask_private(el.desc or "", goal), max_len=80)
@@ -162,16 +169,40 @@ def format_compact_element_line(el: Element, goal: str = "") -> str:
     if not el.clickable and el.clickable_ancestor_id:
         flags = f"{flags}@{el.clickable_ancestor_id}"
 
+    if not place:
+        return f"{el.id}|{el.role.value}|{label}|{flags}"
     b = el.bounds_norm
     bounds = f"[{b[0]:.2f},{b[1]:.2f},{b[2]:.2f},{b[3]:.2f}]"
     return f"{el.id}|{el.role.value}|{label}|{flags}|{bounds}"
 
 
-def format_compact_elements(elements: list[Element], *, goal: str = "") -> str:
+def _without_echoes(elements: list[Element]) -> list[Element]:
+    """Drops a plain text that only repeats the name of the button it lies in."""
+    by_id = {el.id: el for el in elements}
+
+    def echoes(el: Element) -> bool:
+        box = by_id.get(el.clickable_ancestor_id or "")
+        said = (el.text or el.desc or "").strip().casefold()
+        return (box is not None and not el.clickable and not el.disabled and el.checked is None
+                and el.role.value in ("text", "image") and bool(said)
+                and said == (box.text or box.desc or "").strip().casefold())
+
+    return [el for el in elements if not echoes(el)]
+
+
+def format_compact_elements(elements: list[Element], *, goal: str = "",
+                            places_only_where_needed: bool = False) -> str:
     """The chosen nodes, one per line, inside an untrusted data fence."""
     places = places_named([t for el in elements for t in (el.text, el.desc) if t])
     hidden = [el.model_copy(update={k: HIDDEN for k in ("text", "desc")
                                     if is_one_of(getattr(el, k) or "", places)}) for el in elements]
+    if places_only_where_needed:
+        hidden = _without_echoes(hidden)
+        names = [f"{el.text or ''} {el.desc or ''}".strip().casefold() for el in hidden]
+        twins = {n for n in names if names.count(n) > 1}
+        return wrap_untrusted_ui_block("\n".join(
+            format_compact_element_line(el, goal, place=_needs_its_place(el, twins))
+            for el in hidden))
     return wrap_untrusted_ui_block(
         "\n".join(format_compact_element_line(el, goal) for el in hidden))
 

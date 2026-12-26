@@ -111,6 +111,21 @@ def about_the_app(goal: str) -> bool:
     return _ABOUT_THE_APP.search(goal) is not None
 
 
+def explicit_app_search(goal: str) -> bool:
+    """A complete search command can go straight to navigation, preserving the query."""
+    match = re.fullmatch(
+        r"(?:please )?search for (.+?) (?:on|in) ([a-z ]+)",
+        " ".join(goal.split()).rstrip(".?!"), re.IGNORECASE,
+    )
+    if not match:
+        return False
+    query, app = match.groups()
+    package = dict(LITERAL_APP_PACKAGES).get(app.lower())
+    return (package in _NAMED_PACKAGES and package == named_app_for(goal)
+            and named_app_for(query) is None
+            and not re.search(r"\b(?:and|then|or)\b|[;,]", query, re.IGNORECASE))
+
+
 def named_app_for(goal: str) -> str | None:
     """Package of the app the goal plainly names, or None."""
     text = goal.lower()

@@ -60,6 +60,19 @@ async def test_repeated_503_switches_to_the_other_gemini_model() -> None:
     assert call.seen == [MAIN, MAIN, MAIN, OTHER]
 
 
+async def test_healthy_backup_goes_first_until_cooldown_expires(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = 100.0
+    monkeypatch.setattr("app.llm.gemini_retry._clock", lambda: now)
+    settings = _settings(gemini_main_rest_seconds=10)
+    call = Script(main=[503] * 6 + [0.0], other=[0.0] * 3)
+    for expected in (OTHER, OTHER, OTHER, MAIN):
+        assert await call_gemini(call, settings, limit_seconds=5) == ("answer", expected)
+        now += 6
+    assert call.seen == [MAIN, MAIN, MAIN, OTHER] * 2 + [OTHER, MAIN]
+
+
 async def test_slow_main_model_leaves_time_for_the_other() -> None:
     call = Script(main=[60.0], other=[0.0])
     started = time.monotonic()
@@ -70,7 +83,7 @@ async def test_slow_main_model_leaves_time_for_the_other() -> None:
 async def test_the_backup_starts_while_the_main_model_is_still_thinking() -> None:
     call = Script(main=[10.0], other=[0.1])
     started = time.monotonic()
-    settings = _settings(gemini_backup_after_seconds=0.3)
+    settings = _settings(ai_hedging_enabled=True, gemini_backup_after_seconds=0.3)
     assert await call_gemini(call, settings, limit_seconds=12) == ("answer", OTHER)
     assert time.monotonic() - started < 1.0
     assert call.seen == [MAIN, OTHER]
@@ -78,13 +91,13 @@ async def test_the_backup_starts_while_the_main_model_is_still_thinking() -> Non
 
 async def test_the_main_answer_still_wins_when_it_comes_first() -> None:
     call = Script(main=[0.5], other=[5.0])
-    settings = _settings(gemini_backup_after_seconds=0.2)
+    settings = _settings(ai_hedging_enabled=True, gemini_backup_after_seconds=0.2)
     assert await call_gemini(call, settings, limit_seconds=12) == ("answer", MAIN)
 
 
 async def test_a_failing_backup_does_not_lose_the_main_answer() -> None:
     call = Script(main=[0.6], other=[429])
-    settings = _settings(gemini_backup_after_seconds=0.2)
+    settings = _settings(ai_hedging_enabled=True, gemini_backup_after_seconds=0.2)
     assert await call_gemini(call, settings, limit_seconds=12) == ("answer", MAIN)
 
 
@@ -99,7 +112,7 @@ async def test_the_slower_call_is_cancelled() -> None:
             raise
         return "answer"
 
-    settings = _settings(gemini_backup_after_seconds=0.1)
+    settings = _settings(ai_hedging_enabled=True, gemini_backup_after_seconds=0.1)
     assert await call_gemini(call, settings, limit_seconds=12) == ("answer", OTHER)
     assert cancelled == [MAIN]
 

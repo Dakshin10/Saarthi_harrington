@@ -57,6 +57,52 @@ def _resp(text: str) -> SimpleNamespace:
 SCHEMA = {"type": "object", "properties": {"app": {"type": "string"}}, "required": ["app"]}
 
 
+@pytest.mark.parametrize("code", [401, 402, 403, 429])
+async def test_no_schema_or_premium_retry_on_account_errors(code: int) -> None:
+    sdk = _fake_sdk(_Err(code))
+    client = GeminiLLMClient(_settings(gemini_model="main", gemini_navigation_model="lite",
+                                      gemini_use_enterprise=False, action_step_model=""), sdk)
+    assert await client.structured("go", SCHEMA, schema_name="action_navigation") is None
+    assert sdk.aio.models.generate_content.await_count == 1
+
+
+@pytest.mark.parametrize("first_error", [503, 404, 400])
+async def test_navigation_falls_back_once_and_counts_attempts(first_error: int) -> None:
+    from app.llm.groq import get_turn_usage, reset_turn_usage
+
+    reset_turn_usage()
+    sdk = _fake_sdk(_Err(first_error), _resp('{"app":"Search"}'))
+    client = GeminiLLMClient(_settings(gemini_model="main", gemini_navigation_model="lite",
+                                      gemini_use_enterprise=False, action_step_model=""), sdk)
+    assert await client.structured("go", SCHEMA, schema_name="action_navigation") == {
+        "app": "Search",
+    }
+    assert [c.kwargs["model"] for c in sdk.aio.models.generate_content.await_args_list] == [
+        "lite", "main",
+    ]
+    usage = get_turn_usage()
+    assert usage["gemini.lite.attempts"] == usage["gemini.main.attempts"] == 1
+    assert usage["gemini.main.input_tokens"] == 11
+    assert usage["gemini.main.output_tokens"] == 7
+    assert "gemini.lite.input_tokens" not in usage
+
+
+@pytest.mark.parametrize(("schema", "lite", "pin", "expected"), [
+    ("action_navigation", "lite", "", "lite"),
+    ("action_navigation", "", "", "main"),
+    ("action_navigation", "lite", "main", "main"),
+    ("action_decision", "lite", "", "main"),
+    ("action_understanding", "lite", "", "main"),
+])
+async def test_navigation_is_scoped(schema: str, lite: str, pin: str, expected: str) -> None:
+    sdk = _fake_sdk(_resp('{"app":"Search"}'))
+    client = GeminiLLMClient(_settings(gemini_model="main", gemini_navigation_model=lite,
+                                      gemini_use_enterprise=False, action_step_model=pin), sdk)
+    await client.structured("go", SCHEMA, schema_name=schema)
+    assert sdk.aio.models.generate_content.await_args.kwargs["model"] == expected
+    assert sdk.aio.models.generate_content.await_count == 1
+
+
 @pytest.mark.asyncio
 async def test_structured_returns_parsed_json_and_uses_schema() -> None:
     sdk = _fake_sdk(_resp('{"app": "Settings"}'))

@@ -1,0 +1,7 @@
+kind,answers,mean_input_tokens,mean_output_tokens,usd
+action decision,208,2693,236,1.208
+"action, corrective",20,2626,341,0.13
+understanding,67,1160,130,0.182
+guide decision,45,2826,244,0.273
+"guide, corrective",3,,,0.017
+other,4,,,0.021

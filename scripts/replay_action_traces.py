@@ -22,6 +22,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+# What would have been sent: kind, to the cheap model, characters without the schema.
+SENT: list[tuple[str, bool, int]] = []
 DECIDES = "You are Saarthi's action agent"  # the other prompt restates the request
 
 
@@ -91,12 +93,17 @@ async def replay(run: list[dict[str, Any]], aa: Any, understanding: Any, safety:
         missing.append(for_understanding)
         return None
 
-    async def understand(_prompt: str) -> dict[str, Any] | None:
+    async def understand(prompt: str) -> dict[str, Any] | None:
+        SENT.append(("understanding", False, len(prompt) + len(understanding.UNDERSTAND_PREFIX)))
         return take(True)
 
-    async def decide(_prompt: str, **_kw: Any) -> dict[str, Any] | None:
+    async def decide(prompt: str, *, navigation: bool = False, system: str | None = None,
+                     ) -> dict[str, Any] | None:
+        SENT.append(("decision", navigation, len(prompt) + len(system or aa.SYSTEM_PREFIX)))
         return take(False)
 
+    for left_over in list(understanding._waiting):  # of a run that was not followed to its end
+        understanding.forget(left_over)
     understanding.call_understanding = understand
     aa.call_action_model = decide
     same = 0
@@ -162,6 +169,11 @@ async def main() -> None:
     changed = collections.Counter((r["mode"], r["old"], r["new"]) for r in results if r["old"])
     for (mode, old, new), count in changed.most_common():
         print(f"{count:4} {mode:7} {old}  ->  {new}")
+    for kind in ("understanding", "decision"):
+        sizes = [n for k, _, n in SENT if k == kind]
+        cheap = sum(k == kind and c for k, c, _ in SENT)
+        print(f"{kind}: {len(sizes)} model calls, {cheap} to the cheap model, "
+              f"{sum(sizes) // max(1, len(sizes))} characters each")
     if args.json:
         args.json.write_text(json.dumps(results, indent=1), encoding="utf-8")
 

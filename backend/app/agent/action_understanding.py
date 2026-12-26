@@ -21,6 +21,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from app.agent import decision_cache
 from app.agent.action_apps import media_app_for
 from app.agent.action_email import (
     invents_a_number,
@@ -36,6 +37,7 @@ from app.agent.search_proof import loses_the_words, search_subject
 from app.agent.spoken_language import language_label
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.llm import cost_ledger
 
 log = get_logger(__name__)
 
@@ -203,9 +205,15 @@ def unfaithful(spoken: str, command: str) -> str | None:
 
 async def understand(spoken: str, language: str) -> str:
     """One plain command for [spoken], or [spoken] itself when there is no safe restatement."""
-    raw = await call_understanding(
-        f"Language: {language_label(language)}\n"
-        f"The user said: {sanitize_untrusted_text(spoken, max_len=MAX_REQUEST)}")
+    prompt = (f"Language: {language_label(language)}\n"
+              f"The user said: {sanitize_untrusted_text(spoken, max_len=MAX_REQUEST)}")
+    session = cost_ledger.scope().get("session_ref")
+    with cost_ledger.decision("understanding"):
+        raw, _ = await decision_cache.ask_once(
+            decision_cache.key(f"understand:{session}", prompt),
+            lambda: call_understanding(prompt),
+            seconds=_REMEMBERED_SECONDS if session else 0.0,
+            keep=lambda answer: bool(str(answer.get("command") or "").strip()))
     try:
         command = " ".join(Understanding.model_validate(raw or {}).command.split())
     except ValidationError:
@@ -214,6 +222,35 @@ async def understand(spoken: str, language: str) -> str:
     reason = "no_answer" if not command else unfaithful(spoken, command)
     log.info("action_understood", used=reason is None, reason=reason or "ok")
     return spoken if reason is not None else command
+
+
+_PLAIN_VERB = re.compile(r"(?:please )?(?:search|find|look for|show me|show|open)\b", re.IGNORECASE)
+_FIRST_PERSON = re.compile(r"\b(?:my|me|mine|i|we|our|it|this|that|these|those|he|she|they|him|her|"
+                           r"them|someone|something|one)\b", re.IGNORECASE)
+# These have fixed ways that need the request in one fixed form, or details that may be missing.
+_OWN_FORM = re.compile(
+    r"\b(?:messages?|e-?mails?|mail|gmail|call|dial|alarm|timer|reminder|calendar|event|note|settings?|"
+    r"turn|switch|ringtone|wallpaper|weather|route|book|ride|cab|uber|rapido|volume|brightness)\b",
+    re.IGNORECASE)
+_SHOW_ME = re.compile(r"\b(?:show|find) me\b|\bopen (?:the )?(?:first|second|third|last) one\b",
+                      re.IGNORECASE)
+
+
+def says_it_plainly(spoken: str, app: str | None) -> bool:
+    """"Find kolam designs on Pinterest": an app, a verb and a thing. Restating it changes nothing.
+
+    Only for English with a known [app]. Anything that points at something unsaid ("it", "my"), and
+    everything with its own fixed way, still goes to [understand].
+    """
+    if app is None or not spoken.isascii() or len(spoken) > MAX_REQUEST or "?" in spoken:
+        return False
+    if _PLAIN_VERB.match(spoken.strip()) is None or _OWN_FORM.search(spoken):
+        return False
+    return _FIRST_PERSON.search(_SHOW_ME.sub(" ", spoken)) is None
+
+
+# The same request said again soon is not worked out twice (per session).
+_REMEMBERED_SECONDS = 600.0
 
 
 # Requests that are worked out while the user opens the app, by run id. Lost with a restart: the

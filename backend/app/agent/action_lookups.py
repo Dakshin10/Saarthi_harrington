@@ -47,10 +47,43 @@ _PATTERNS = (
 )
 # The sentence goes on after the search, or asks about the app itself.
 _MORE = re.compile(
-    r"\b(?:and|then)\b.*\b(?:play|open|send|share|click|tap|press|call|book|start|navigate)\b"
+    r"\b(?:and|then)\b.*\b(?:play|open|send|share|click|tap|press|call|book|start|navigate|"
+    r"type|write|post|select)\b"
     r"|\b(?:settings?|notifications?|history|subscriptions?|my (?:videos|chats|places))\b"
 )
 MAX_QUERY = 100
+
+# Only split an explicit search followed by a separate instruction. Never send
+# the rest of a compound request (e.g. a private draft) to a search provider.
+_SEARCH_FIRST = re.compile(
+    r"(?P<search>(?:open |go to |start )?(?:the )?(?:you ?tube|google maps|play store|chrome)"
+    r"(?: app)?(?: and| then|,)* search(?: for)? (?P<query>.+?))"
+    r"(?:,? (?:and |then )+|, )(?P<rest>.+)", re.IGNORECASE,
+)
+
+
+def initial_search(goal: str) -> dict[str, Any] | None:
+    """A non-terminal search. Only use the original, explicitly delimited query."""
+    parts = _SEARCH_FIRST.fullmatch(" ".join(goal.split()))
+    if not parts or not re.match(r"(?:open|play|tap|select)\s", parts["rest"], re.I):
+        return None
+    if re.search(r"[,;:]|\b(?:send|post|type|write|comment|password|otp|pin)\b",
+                 parts["query"], re.I):
+        return None
+    return match_search(parts["search"])
+
+
+def quoted_comment(goal: str) -> str | None:
+    """An explicit final draft, with no subsequent instruction to send it."""
+    match = re.search(
+        r"\bcomments?\b[^\n]*?\btype\s+(?:this comment\s*)?"
+        r"(?:'([^'\n]{1,300})'|\"([^\"\n]{1,300})\"|“([^”\n]{1,300})”)"
+        r"(?: in(?:to)? the comments? (?:box|field|section|editor))?"
+        r"(?:,? (?:but )?(?:without|do not|don't) (?:post|send|submit|publish)(?:ing)?"
+        r"(?: it| the comment)?)?\.?$",
+        goal, re.I,
+    )
+    return next(filter(None, match.groups()), None) if match else None
 
 
 _IN_APP = re.compile(

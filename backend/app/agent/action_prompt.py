@@ -1,6 +1,8 @@
 """The prompt of action mode's tree rung: fixed rules, and the current screen."""
 from __future__ import annotations
 
+import re
+
 from app.agent.action_dead_ends import steps_without_effect
 from app.agent.action_schemas import ActionRun
 from app.agent.nodes.vision_fallback import is_tree_sparse
@@ -13,6 +15,7 @@ from app.agent.prompts.sanitization import (
 from app.agent.schemas import Element, ScreenSnapshot
 from app.agent.spoken_language import language_label
 from app.core.config import get_settings
+from app.safety.policy import is_financial_package
 from app.safety.private_numbers import mask_private
 
 _MAX_LISTED = 40
@@ -47,7 +50,7 @@ SYSTEM_PREFIX = (
     "element_id, never the search box or the search words, and set match: exact when that result is "
     "what was asked for, similar when the page shows only other things, none when nothing was "
     "found. Type the user's own words. Do not pick a result unless the goal says to open or play "
-    "one.\n"
+    "one. Typing a draft never authorizes posting or sending it.\n"
     "Which delivery address to use belongs to the user. An address that is shown needs nothing. "
     "When a page asks for one, close it or go on without it.\n"
     "Never ask which app, which settings page or which way to use: choose it yourself with "
@@ -102,6 +105,29 @@ def all_listed(snap: ScreenSnapshot, listed: list[Element]) -> bool:
                if e.visible and (e.text or e.desc or "").strip())
 
 
+_NAVIGATION = re.compile(
+    r"^(?:please )?(?:open|search|find|show|play|look up|go to|scroll|watch)\b", re.I
+)
+_SENSITIVE = re.compile(
+    r"\b(?:send|share|publish|post|delete|remove|buy|order|pay|book|install|uninstall|"
+    r"transfer|password|pin|otp|payment|address|settings|call|message|email|subscribe)\b", re.I
+)
+
+
+def routine_navigation(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    """Limit low-cost routing to the first pass on ordinary English navigation."""
+    goal = run.spoken or run.goal
+    return bool(
+        run.mode == "action" and run.language == "en" and not run.steering
+        and not run.invalid_streak and not run.pressed_switches and not run.intent_used
+        and snap.elements and not snap.sensitive and not is_financial_package(snap.package)
+        and not snap.package.startswith("com.android.settings")
+        and _NAVIGATION.match(goal) and _NAVIGATION.match(run.goal)
+        and not _SENSITIVE.search(goal + " " + run.goal)
+        and not vision_may_help(run, snap)
+    )
+
+
 def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None, *,
                  whole: bool = False) -> str:
     done_lines = [f"{s.get('action')}:{mask_private(s.get('label', ''))[:40]}"
@@ -112,22 +138,25 @@ def build_prompt(run: ActionRun, snap: ScreenSnapshot, retry_error: str | None, 
     steer = [sanitize_untrusted_text(s, max_len=120) for s in run.steering[-3:]]
     err = f"\nPREVIOUS ATTEMPT ERROR: {retry_error}. Fix it." if retry_error else ""
     listed = choose_elements(run, snap, whole=whole)
+    # A second look, or a page without names, is about places: then every line has its own.
+    few = get_settings().ai_compact_prompt and not whole and not vision_may_help(run, snap)
+    shown = format_compact_elements(listed, goal=f"{run.goal} {run.spoken or ''}",
+                                    places_only_where_needed=few)
     more = "" if all_listed(snap, listed) else f"{_NOT_ALL_LISTED}\n"
     own = (f"User's own words: {sanitize_untrusted_text(run.spoken, max_len=300)}\n"
-           if run.spoken else "")
+           if run.spoken and run.spoken != run.goal else "")
+    history = f"Last steps: {done_lines}\n" if done_lines else ""
+    corrections = f"User corrections (latest last): {steer}\n" if steer else ""
     return (
         f"Goal: {sanitize_untrusted_text(run.goal, max_len=300)}\n"
         f"{own}"
         f"{GUIDE_RULES if run.mode == 'guide' else ''}"
-        f"Language: {language_label(run.language)}. Everything the user reads or hears is in this "
-        "language, even when the request has words from another one.\n"
-        f"App package: {snap.package}\n"
-        f"IME visible: {snap.keyboard_visible} | Can scroll down: {snap.can_scroll_down}\n"
-        f"Steps done so far (last {_STEPS_TOLD}): {done_lines}\n"
-        f"{stuck}"
-        f"User corrections (latest last): {steer}\n"
+        f"All user-facing output in {language_label(run.language)}.\n"
+        f"App: {snap.package}\n"
+        f"IME: {snap.keyboard_visible} | Can scroll down: {snap.can_scroll_down}\n"
+        f"{history}{stuck}{corrections}"
         f"Vision available: {vision_may_help(run, snap)}\n"
-        f"Elements (id|role|text|flags|[l,t,r,b]):\n"
-        f"{more}{format_compact_elements(listed, goal=f'{run.goal} {run.spoken or ""}')}"
+        f"Elements (id|role|text|flags|[l,t,r,b]{' only where the place matters' if few else ''}):\n"
+        f"{more}{shown}"
         f"{err}"
     )

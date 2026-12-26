@@ -99,7 +99,7 @@ async def test_action_makes_no_second_model_attempt_without_time(
 ) -> None:
     calls: list[str] = []
 
-    async def bad(prompt: str) -> None:
+    async def bad(prompt: str, **kwargs: Any) -> None:
         calls.append(prompt)
         await asyncio.sleep(0.3)
 

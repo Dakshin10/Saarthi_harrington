@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -198,6 +199,9 @@ class Settings(BaseSettings):
     # switch, consent, redaction allowlist and budgets as /vision/select. Key stays server-side.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-4-hydrogen"
+    # AI_ROUTING_POLICY=off keeps all Action navigation on the main model (a blank name does not:
+    # blank settings keep their default).
+    gemini_navigation_model: str = "gemini-3.1-flash-lite"
     # Official Hydrogen samples use the Gemini Enterprise (Vertex) surface. True = enterprise
     # client (API key or ADC, with project/location); False = Gemini Developer API with the key.
     gemini_use_enterprise: bool = False
@@ -209,7 +213,7 @@ class Settings(BaseSettings):
     gemini_timeout_seconds: float = 12.0
     gemini_max_output_tokens: int = 2048
     # Extra attempts per model for transient provider errors (5xx / network), text and vision.
-    # Never for 4xx or bad output. Waits double from the base, with jitter (app/llm/gemini_retry.py).
+    # No retries for 4xx or bad output. Waits double with jitter (app/llm/gemini_retry.py).
     gemini_transient_retries: int = 2
     gemini_retry_base_seconds: float = 0.4
     gemini_retry_max_wait_seconds: float = 2.0
@@ -239,6 +243,35 @@ class Settings(BaseSettings):
     # USD per 1M tokens for cost estimates only; 0 = not configured (estimate reads 0).
     gemini_price_input_per_m_usd: float = 0.0
     gemini_price_output_per_m_usd: float = 0.0
+    # Cost of the cloud models (app/llm/cost_ledger.py, app/llm/pricing.py). A limit of 0 is off.
+    ai_cost_tracking_enabled: bool = True
+    # One JSON line per provider request: ids, counts and cost, no content. Empty = log lines only,
+    # and then the daily limit starts again at zero with every restart.
+    ai_cost_ledger_path: str = ""
+    ai_pricing_path: str = ""  # JSON file with other rates; empty = the built-in ones
+    ai_cost_daily_limit_usd: float = 0.0
+    ai_cost_session_limit_usd: float = 0.0
+    ai_cost_task_limit_usd: float = 0.0
+    ai_benchmark_limit_usd: float = 0.0
+    # Retries, the other model, schema repair and a second model after bad JSON all count.
+    ai_max_provider_attempts_per_decision: int = 4
+    ai_max_model_decisions_per_task: int = 30
+    # Ask the other model as well while the main one is silent. Faster on a bad day, but the call
+    # that loses may be charged.
+    ai_hedging_enabled: bool = False
+    # Cheap model for restating a request; empty = GEMINI_MODEL.
+    gemini_understanding_model: str = ""
+    # Which first decisions the navigation model may take: "routine" (plain English navigation) or
+    # "wide" (every low-risk first decision, all languages, guide mode too), or "off".
+    ai_routing_policy: Literal["off", "routine", "wide"] = "off"
+    # Rules by topic and no coordinates for items that are unique by name.
+    ai_compact_prompt: bool = False
+    # A "done" of the cheap model that the page itself does not prove is checked by the main one.
+    ai_verify_cheap_done: bool = True
+    # "Find kolam designs on Pinterest" is not restated by a model when the app is known.
+    ai_skip_clear_requests: bool = True
+    # "Open the comments", "type '...'": found on the page without a model when only one fits.
+    ai_milestones_enabled: bool = False
     # Action mode ("Do it for me", action flavor only; docs/ACTION_MODE_PLAN.md 1.7). Empty model
     # names mean GEMINI_MODEL. With LLM_PROVIDER=groq the Groq tiers are used instead (no silent
     # provider switch). Tiers are picked from scripts/action_bakeoff.py, not from model names.
