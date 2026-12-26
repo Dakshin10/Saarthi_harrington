@@ -826,4 +826,35 @@ class ActionRunCoreTest {
         val seen = result().getJSONObject("screen").getJSONArray("elements").getJSONObject(0).getString("text")
         assertEquals("Next page", seen)
     }
+
+    @Test
+    fun afterABrokenConnectionTheScreenIsReadAgainBeforeATap() {
+        val snap = startRun()
+        screenNow = chat.copy(packageName = "com.example.other", elements = listOf(el("e9", "Other", row = 5)))
+        core.onLinkRestored()
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertEquals("stale_snapshot", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun afterABrokenConnectionAnUnchangedScreenGoesOn() {
+        val snap = startRun()
+        core.onLinkRestored()
+        core.onServerMessage(command(snap, tap("e2")))
+        sched.drain()
+        assertEquals("DONE", result().getString("outcome"))
+        val taps = exec.calls.size
+        core.onServerMessage(command(snap, tap("e2"))) // the same command once more
+        sched.drain()
+        assertEquals("never run twice", taps, exec.calls.size)
+    }
+
+    @Test
+    fun aLostConnectionHasItsOwnWords() {
+        assertTrue(ai.saarthi.action.core.ConnectionWords.isConnection("link_network"))
+        assertFalse(ai.saarthi.action.core.ConnectionWords.isConnection("no_screen"))
+        assertEquals(7, ai.saarthi.action.core.ConnectionWords.LOST.size)
+    }
 }

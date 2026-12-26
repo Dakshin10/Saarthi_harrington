@@ -1,5 +1,7 @@
 package ai.saarthi.perception.privacy
 
+import ai.saarthi.screen.AddressText
+
 /**
  * Selective Cloud Vision — finds private VALUES in on-device OCR text (never sent anywhere).
  *
@@ -9,7 +11,7 @@ package ai.saarthi.perception.privacy
  */
 object PrivateValueDetector {
 
-    enum class Kind { EMAIL_OR_UPI_ID, DIGIT_RUN, MASKED_NUMBER, AMOUNT, PAN, IFSC, SENSITIVE_TERM }
+    enum class Kind { EMAIL_OR_UPI_ID, DIGIT_RUN, MASKED_NUMBER, AMOUNT, PAN, IFSC, ADDRESS, SENSITIVE_TERM }
 
     private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+""")
     /** 4+ digits, allowing single spaces or dashes between them (phones, accounts, cards, OTPs, Aadhaar). */
@@ -37,6 +39,7 @@ object PrivateValueDetector {
         if (AMOUNT.containsMatchIn(text)) out += Kind.AMOUNT
         if (PAN.containsMatchIn(text)) out += Kind.PAN
         if (IFSC.containsMatchIn(text)) out += Kind.IFSC
+        if (AddressText.isAddressLine(text)) out += Kind.ADDRESS
         val lower = SensitiveTerms.normalize(text)
         val sensitiveCategory = SensitiveTerms.categoriesIn(text).any { it != SensitiveTerms.Category.AUTH }
         if (sensitiveCategory || VALUE_LABELS.any { it in lower }) out += Kind.SENSITIVE_TERM

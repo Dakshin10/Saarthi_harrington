@@ -4,6 +4,7 @@ import ai.saarthi.action.core.ActDone
 import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
 import ai.saarthi.action.core.ActionRunCore
+import ai.saarthi.action.core.ConnectionWords
 import ai.saarthi.action.core.ActionUi
 import ai.saarthi.action.core.Aim
 import ai.saarthi.action.core.AppNames
@@ -223,6 +224,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             deviceJwt = jwt,
             onMessage = { msg -> main.post { core?.onServerMessage(msg) } },
             onFailure = { code -> main.post { core?.onLinkFailure(code) } },
+            onRestored = { main.post { core?.onLinkRestored() } },
         )
         link = l
         val scheduler = HandlerScheduler(main)
@@ -517,10 +519,12 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
 
         override fun failed(reasonCode: String) {
             host.observeUser(null)
-            val lines = if (guided) GUIDE_FAILED else FAILED
+            val offline = ConnectionWords.isConnection(reasonCode)
+            val lines = if (offline) ConnectionWords.LOST else if (guided) GUIDE_FAILED else FAILED
             val line = lines[language] ?: lines.getValue("en")
             voice.say(line)
-            if (guided) overlay?.finish(line, success = false) else offerGuide(line)
+            // Guiding needs the same connection, so it is not offered then.
+            if (guided || offline) overlay?.finish(line, success = false) else offerGuide(line)
             closeLinkLater(1_000)
             log("action_failed", mapOf("reason" to reasonCode))
         }

@@ -1,5 +1,7 @@
 package ai.saarthi.action.core
 
+import ai.saarthi.screen.AddressText
+
 /**
  * Hides text about the user's own life that a task does not need, before a screen leaves the phone:
  * full postal addresses, the name on the signed-in account, and the mails in a mail app's list.
@@ -7,7 +9,7 @@ package ai.saarthi.action.core
  * Whatever shares a word with the request is kept, because the task is about it.
  */
 object PrivateText {
-    const val ADDRESS = "[address]"
+    const val ADDRESS = AddressText.HIDDEN
     const val MAIL = "[mail]"
     const val NAME = "[name]"
 
@@ -25,10 +27,6 @@ object PrivateText {
         "more options", "delete", "reply", "reply all", "forward", "back", "navigate up", "chat", "calendar", "contacts",
     )
 
-    /** "Tamil Nadu 600027", "560 001": the PIN code that ends an Indian address. */
-    private val PIN_CODE = Regex("""(?<![\d₹.,])[1-9]\d{2}\s?\d{3}(?![\d.])""")
-    private val COUNTRY = Regex("""\bIndia\b""", RegexOption.IGNORE_CASE)
-    private const val ADDRESS_PARTS = 3
     private val SIGNED_IN = Regex("""\b(signed in as|account of|profile (?:picture|photo) of)\s+[^\n,.]+""", RegexOption.IGNORE_CASE)
     private const val MIN_WORD = 3
 
@@ -41,24 +39,15 @@ object PrivateText {
     fun mask(label: String?, packageName: String, inList: Boolean, isField: Boolean, goal: String): String? {
         if (label == null) return null
         val shown = SIGNED_IN.replace(label) { "${it.groupValues[1]} $NAME" }
-        if (sharesAWord(shown, goal)) return shown
-        if (packageName in MAIL_PACKAGES && inList && !isField && !isMailPlace(shown)) return MAIL
-        return if (isAddress(shown)) withoutAddress(shown) else shown
+        if (packageName in MAIL_PACKAGES && inList && !isField && !isMailPlace(shown) && !sharesAWord(shown, goal)) return MAIL
+        // A street that shares a word with the request is still an address: only its own name keeps it.
+        return AddressText.mask(shown, goal)
     }
 
     /** "Inbox", "Inbox, 3 unread", "Drafts 12". */
     private fun isMailPlace(label: String): Boolean {
         val name = label.lowercase().substringBefore(',').trim().trimEnd { it.isDigit() || it == '+' || it == ' ' }
         return name.isEmpty() || name in MAIL_PLACES
-    }
-
-    private fun isAddress(label: String): Boolean =
-        label.count { it == ',' } >= ADDRESS_PARTS - 1 && (PIN_CODE.containsMatchIn(label) || COUNTRY.containsMatchIn(label))
-
-    /** "Home, 12 Some Street, Town 600001" stays "Home, [address]": the user calls the place by that name. */
-    private fun withoutAddress(label: String): String {
-        val first = label.substringBefore(',').trim()
-        return if (first.any(Char::isDigit) || first.split(' ').size > 2) ADDRESS else "$first, $ADDRESS"
     }
 
     private fun sharesAWord(label: String, goal: String): Boolean {

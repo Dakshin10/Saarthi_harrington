@@ -47,6 +47,24 @@ class ActionBackendLinkTest {
     }
 
     @Test
+    fun `a break of several tries is survived and told before the answer`() {
+        val restoring = ActionBackendLink(
+            server.url("/").toString(), "token", { heard += it.getString("type") }, { heard += "failed:$it" },
+            againAfterMs = 1, onRestored = { heard += "restored" },
+        )
+        server.enqueue(MockResponse().setBody("""{"session_id":"sess_1"}"""))
+        restoring.open("en-IN")
+        repeat(3) { server.enqueue(broken()) }
+        repeat(2) { server.enqueue(MockResponse().setBody("""{"messages":[{"type":"action_step"}]}""")) }
+        restoring.send(JSONObject().put("seq", 7))
+        assertEquals("restored", next())
+        assertEquals("action_step", next())
+        restoring.send(JSONObject().put("seq", 8))
+        assertEquals("an unbroken answer needs no new look", "action_step", next())
+        restoring.close()
+    }
+
+    @Test
     fun `a refusal of the server is not repeated`() {
         opened()
         server.enqueue(MockResponse().setResponseCode(409))

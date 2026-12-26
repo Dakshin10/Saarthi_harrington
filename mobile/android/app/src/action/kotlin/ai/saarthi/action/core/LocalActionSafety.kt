@@ -1,6 +1,7 @@
 package ai.saarthi.action.core
 
 import ai.saarthi.OwnPackage
+import ai.saarthi.screen.AddressText
 
 /**
  * Phone-side veto for action mode. The backend's safety node checks every step first; this is the
@@ -160,6 +161,30 @@ object LocalActionSafety {
     fun isSecretField(label: String?): Boolean =
         label != null && SECRET_FIELD_TERMS.any { containsTerm(label, it) }
 
+    private const val LARGEST_ROW = 0.25f // share of the screen height: anything taller is a page
+
+    /** Would this step choose, change or confirm where something is delivered? Mirrors addresses.py. */
+    fun choosesAddress(step: ActStep, view: SnapshotView): Boolean {
+        val target = view.element(step.elementId)
+        val names = listOfNotNull(step.label, target?.text, target?.desc).filter { it.isNotBlank() }
+        val page = view.elements.filter { it.visible }.flatMap { listOfNotNull(it.text, it.desc) }
+        if (AddressText.isTrip(page)) return false
+        if (target?.checked == null && names.any(AddressText::isChoosingLabel)) return true
+        if (target == null || !AddressText.isChooser(page)) return false
+        val row = target.clickableAncestorId ?: target.id
+        val isRow = target.boundsNorm[3] - target.boundsNorm[1] < LARGEST_ROW
+        val inRow = view.elements.filter {
+            it.id == row || it.clickableAncestorId == row || (isRow && isInside(it.boundsNorm, target.boundsNorm))
+        }.flatMap { listOfNotNull(it.text, it.desc) }
+        return (names + inRow).any(AddressText::looksLikeAddress)
+    }
+
+    private fun isInside(inner: List<Float>, outer: List<Float>): Boolean {
+        val x = (inner[0] + inner[2]) / 2
+        val y = (inner[1] + inner[3]) / 2
+        return x in outer[0]..outer[2] && y in outer[1]..outer[3]
+    }
+
     /** Verdict for one step on the snapshot it was planned on. */
     fun check(step: ActStep, view: SnapshotView, guided: Boolean = false): Verdict {
         if (view.sensitive) return Verdict.Refuse("sensitive_screen:${view.sensitiveReason ?: "unknown"}")
@@ -194,6 +219,7 @@ object LocalActionSafety {
             val names = listOfNotNull(el?.text, el?.desc, step.label).filter { it.isNotBlank() }.distinct()
             if (names.ifEmpty { listOf("") }.any { grantsSomething(it, view.packageName) }) return Verdict.Confirm("grants_something")
         }
+        if ((touches || step.action == StepAction.TYPE_TEXT) && choosesAddress(step, view)) return Verdict.Confirm("address_choice")
         if (step.risk == "medium" || step.risk == "high") return Verdict.Confirm("risk_${step.risk}")
         return Verdict.Allow
     }
