@@ -78,7 +78,8 @@ object LocalActionSafety {
             """|\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b""" +
             """|\brequest\s+(?:\w+\s+){0,2}(?:ride|bike|auto|cab|car|taxi|trip|uber\w*)\b""" +
             """|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase|uber\w*)\b""" +
-            """|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request) now\b""" +
+            """|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request|recharge) now\b""" +
+            """|\bproceed to (?:book|buy|order)\b|\bstart\s+(?:\w+\s+){0,3}trial\b""" +
             """|\b(?:slide|swipe) to (?:book|order|confirm|request)\b|\btap to (?:book|order)\b""" +
             """|बुक करें|ऑर्डर करें|புக் செய்|ஆர்டர் செய்""",
         RegexOption.IGNORE_CASE,
@@ -87,7 +88,11 @@ object LocalActionSafety {
     /** Beside a price, a button that starts like this is the last one, whatever follows ("Confirm Bolt"). */
     private val PRICE = Regex("""[₹$€£]\s*\d|\b(?:rs|inr)\b\.?\s*\d""", RegexOption.IGNORE_CASE)
     private val FINAL_BESIDE_A_PRICE =
-        Regex("""^\W*(?:book|request|confirm|order|buy|pay|check\s?out|subscribe)\b""", RegexOption.IGNORE_CASE)
+        Regex(
+            """^\W*(?:book|request|confirm|order|buy|pay|recharge|check\s?out|subscribe)\b""" +
+                """|^\W*choose\s+(?:\w+\s+){0,2}(?:uber\w*|bike|auto|cab|car|ride|taxi|moto|go|premier|xl)\b""",
+            RegexOption.IGNORE_CASE,
+        )
 
     fun showsPrice(view: SnapshotView): Boolean =
         PRICE.containsMatchIn(view.elements.joinToString(" ") { listOfNotNull(it.text, it.desc).joinToString(" ") })

@@ -231,7 +231,8 @@ FINAL_BUTTON = re.compile(
     r"|\bbook\s+(?:\w+\s+){0,2}(?:bike|auto|cab|car|ride|taxi|parcel|tickets?|seats?|room|table)\b"
     r"|\brequest\s+(?:\w+\s+){0,2}(?:ride|bike|auto|cab|car|taxi|trip|uber\w*)\b"
     r"|\bconfirm\s+(?:(?:and|&|your|my|the)\s+)*(?:book\w*|orders?|ride|trip|request|purchase|uber\w*)\b"
-    r"|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request) now\b"
+    r"|\bplace\s+(?:\w+\s+)?order\b|\b(?:book|order|buy|request|recharge) now\b"
+    r"|\bproceed to (?:book|buy|order)\b|\bstart\s+(?:\w+\s+){0,3}trial\b"
     r"|\b(?:slide|swipe) to (?:book|order|confirm|request)\b|\btap to (?:book|order)\b"
     r"|बुक करें|ऑर्डर करें|புக் செய்|ஆர்டர் செய்",
     re.IGNORECASE)
@@ -239,7 +240,9 @@ FINAL_BUTTON = re.compile(
 # Beside a price, a button that starts like this is the last one, whatever follows ("Confirm Bolt").
 _PRICE = re.compile(r"[₹$€£]\s*\d|\b(?:rs|inr)\b\.?\s*\d", re.IGNORECASE)
 _FINAL_BESIDE_A_PRICE = re.compile(
-    r"^\W*(?:book|request|confirm|order|buy|pay|check\s?out|subscribe)\b", re.IGNORECASE)
+    r"^\W*(?:book|request|confirm|order|buy|pay|recharge|check\s?out|subscribe)\b"
+    r"|^\W*choose\s+(?:\w+\s+){0,2}(?:uber\w*|bike|auto|cab|car|ride|taxi|moto|go|premier|xl)\b",
+    re.IGNORECASE)
 
 
 def is_final_button(label: str, page_texts: Sequence[str] = ()) -> bool:

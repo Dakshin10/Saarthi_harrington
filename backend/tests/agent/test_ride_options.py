@@ -28,6 +28,12 @@ def test_rides_with_fares_are_the_end_of_a_booking() -> None:
     assert ride_options_shown("Get me an auto to the station", RIDES)
 
 
+@pytest.mark.parametrize("goal", ["Book an Uber to Gandhipuram", "Take me to Gandhipuram on Uber",
+                                  "I need to go to Gandhipuram on Rapido"])
+def test_a_ride_asked_for_without_the_word_taxi_stops_at_the_fares(goal: str) -> None:
+    assert ride_options_shown(goal, RIDES)
+
+
 @pytest.mark.parametrize("goal", ["Show my ride history on Rapido", "Cancel my ride", "Open Uber",
                                   "Search for biryani on Zomato", "Book a car service"])
 def test_other_goals_go_on(goal: str) -> None:

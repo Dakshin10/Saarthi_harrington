@@ -9,7 +9,10 @@ import re
 from app.agent.schemas import ScreenSnapshot
 
 _RIDE = r"(?:taxi|cab|auto(?: ?rickshaw)?|rickshaw|bike|ride|car)"
-_RIDE_GOAL = re.compile(rf"\b(?:book|get|call|find|order|need|want)\b.*\b{_RIDE}\b", re.IGNORECASE)
+_RIDE_APP = r"(?:uber|ola|rapido|red ?taxi|namma yatri)"
+_RIDE_GOAL = re.compile(
+    rf"\b(?:book|get|call|find|order|need|want)\b.*\b(?:{_RIDE}|{_RIDE_APP})\b"
+    rf"|\b(?:take|drop) (?:me|us)\b|\bgo to\b.*\b{_RIDE_APP}\b", re.IGNORECASE)
 _OTHER_GOAL = re.compile(r"\b(?:history|past|previous|last|cancel|my (?:rides?|trips?)|service|repair|"
                          r"insurance|rental)\b", re.IGNORECASE)
 _PRICE = re.compile(r"(?:₹|\brs\.?)\s*\d", re.IGNORECASE)
