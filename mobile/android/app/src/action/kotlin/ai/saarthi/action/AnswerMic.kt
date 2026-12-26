@@ -1,8 +1,8 @@
 package ai.saarthi.action
 
+import ai.saarthi.action.core.Scheduler
 import ai.saarthi.mode.ModeHost
 import ai.saarthi.voice.GuideMic
-import android.os.Handler
 
 /**
  * Hears the answer to an open question at the end of a run. It opens after the question was read
@@ -11,7 +11,7 @@ import android.os.Handler
 internal class AnswerMic(
     private val host: ModeHost,
     private val language: String,
-    private val main: Handler,
+    private val scheduler: Scheduler,
     private val mic: GuideMic,
     private val speaking: () -> Boolean,
     private val onListening: (Boolean) -> Unit,
@@ -43,22 +43,22 @@ internal class AnswerMic(
     }
 
     private fun waitForSilence(myTurn: Int, waitedMs: Long) {
-        main.postDelayed({
-            if (myTurn != turn) return@postDelayed
+        scheduler.post(POLL_MS) {
+            if (myTurn != turn) return@post
             val waited = waitedMs + POLL_MS
             when {
                 waited > SPEECH_LIMIT_MS -> Unit
                 waited < SPEECH_START_MS || speaking() -> waitForSilence(myTurn, waited)
                 else -> listen()
             }
-        }, POLL_MS)
+        }
     }
 
     private fun listen() {
         val myTurn = ++turn
         show(true)
         mic.listen(language, ANSWER_MS) { heard ->
-            main.post {
+            scheduler.post(0) {
                 if (myTurn != turn) return@post
                 show(false)
                 when {

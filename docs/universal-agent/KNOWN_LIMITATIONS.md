@@ -8,9 +8,7 @@
 - The new app needs this branch's backend: the older one refuses the fields `paused_ms` and
   `disabled`.
 - The window layers behind `WindowCover` and the times in `PageSettled` are reasoned, not measured.
-- The second try at reading an answer on the phone (`PhoneClipReader`, `RecorderGuideMic`), the line "I
-  could not understand that" and the overlay side of "I can't find it" have no automated test. The
-  message of commit `2c683dd` says the speech part is tested with fakes; that is wrong.
+- Fixed after `f13ad44`: the speech fallback and "I can't find it" now have automated tests.
 - The phone can read a recording itself only on Android 13 and later, and only if its speech service
   accepts recordings.
 - A page that gives Android no text (drawn or protected pages) still cannot be used. It is now

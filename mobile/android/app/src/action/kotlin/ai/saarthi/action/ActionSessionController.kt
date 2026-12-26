@@ -191,7 +191,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
 
     /** Guide mode: gives up on the step that is being asked. */
     private var anotherWay: () -> Unit = {}
-    private var stuckMic: AnswerMic? = null
+    private var stuckHelp: StuckHelp? = null
 
     /** Guide mode: the step is being asked again, so its sentence is said again. */
     private var sayAgain = false
@@ -298,9 +298,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         override fun clear() {
             sayAgain = true
             overlay?.hideRing()
-            stuckMic?.quiet()
-            if (stuckMic != null) overlay?.hideHelp()
-            stuckMic = null
+            stuckHelp?.close()
+            stuckHelp = null
         }
 
         override fun hint() {
@@ -310,26 +309,22 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         /** The user may give up on this step, or say what is wrong. The ring stays. */
         override fun stuck() {
             val ov = overlay ?: return
-            val label = AppOpeningText.get(AppOpeningText.Line.CANT_FIND, language)
-            val listening = AppOpeningText.get(AppOpeningText.Line.LISTENING, language)
-            val mic = AnswerMic(
-                host, language, main, guideMic(), { voice.busy },
-                onListening = { on -> ov.showListening(on, listening) },
-                onHeard = ::told,
-            )
-            stuckMic = mic
-            ov.showHelp(label, AppOpeningText.get(AppOpeningText.Line.TALK, language), onHelp = { anotherWay() }, onTalk = mic::toggle)
-            host.speak("$lastSpeech ${OverlayText.get(OverlayText.Key.STUCK_HELP, language).replace("{x}", label)}".trim(), language)
+            stuckHelp = StuckHelp(HelpOn(ov), language, anotherWay, { core?.steer(it) }, { core?.stop() }) { onHeard, onUnread ->
+                val listening = AppOpeningText.get(AppOpeningText.Line.LISTENING, language)
+                AnswerMic(
+                    host, language, HandlerScheduler(main), guideMic(), { voice.busy },
+                    onListening = { on -> ov.showListening(on, listening) }, onHeard, onUnread,
+                )
+            }.also { it.offer(lastSpeech) }
         }
+    }
 
-        private fun told(heard: String) {
-            if (ControlGrammar.match(heard) in ENDS) {
-                core?.stop()
-                return
-            }
-            core?.steer(heard)
-            anotherWay()
-        }
+    private inner class HelpOn(private val ov: ActionOverlay) : StuckHelpView {
+        override fun showHelp(label: String, talk: String, onHelp: () -> Unit, onTalk: () -> Unit) = ov.showHelp(label, talk, onHelp, onTalk)
+
+        override fun hideHelp() = ov.hideHelp()
+
+        override fun say(line: String) = host.speak(line, language)
     }
 
     private fun guideMic() = RecorderGuideMic(PhoneClipReader(service, main))
@@ -348,8 +343,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         c?.abandon()
         answerMic?.quiet()
         answerMic = null
-        stuckMic?.quiet()
-        stuckMic = null
+        stuckHelp?.close()
+        stuckHelp = null
         voice.clear()
         openingTalk?.quiet()
         openingTalk = null
@@ -494,7 +489,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             }
             val talk = AppOpeningText.get(AppOpeningText.Line.TALK, language)
             val mic = AnswerMic(
-                host, language, main, guideMic(), { voice.busy },
+                host, language, HandlerScheduler(main), guideMic(), { voice.busy },
                 onListening = { on -> ov.showListening(on, AppOpeningText.get(AppOpeningText.Line.LISTENING, language)) },
                 onHeard = { heard ->
                     close()
