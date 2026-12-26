@@ -40,6 +40,7 @@ import ai.saarthi.action.exec.GuideTorchWatch
 import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.GroundRequest
 import ai.saarthi.mode.ModeHost
+import ai.saarthi.screen.AddressText
 import ai.saarthi.screen.RedactedElement
 import ai.saarthi.voice.ControlGrammar
 import ai.saarthi.voice.RecorderGuideMic
@@ -531,7 +532,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     }
 
     /** What of [label] may leave the phone for this request. */
-    private fun sendable(label: String?, e: RedactedElement, pkg: String): String? {
+    private fun sendable(label: String?, e: RedactedElement, pkg: String, places: Set<String>): String? {
+        if (label != null && AddressText.isOneOf(label, places)) return AddressText.HIDDEN
         val goal = lastArgs["goal"] as? String ?: ""
         val withoutOthers = ChatPrivacy.mask(label, e.viewId, pkg, goal)
         return PrivateText.mask(withoutOthers, pkg, e.inList, isField = e.role == "edit_text", goal)
@@ -546,15 +548,18 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         return all.firstOrNull { it.clickable && SnapshotFreshness.samePlace(it.boundsNorm, e.boundsNorm) }?.id
     }
 
-    private fun toView(c: CapturedScreen): SnapshotView = SnapshotView(
+    private fun toView(c: CapturedScreen): SnapshotView =
+        toView(c, AddressText.placesNamed(c.snapshot.elements.flatMap { listOfNotNull(it.text, it.contentDesc) }))
+
+    private fun toView(c: CapturedScreen, places: Set<String>): SnapshotView = SnapshotView(
         snapshotId = c.snapshot.snapshotId,
         packageName = c.snapshot.packageName,
         elements = ChosenRows.mark(c.snapshot.elements.map { e ->
             ViewElement(
                 id = e.id,
                 role = e.role,
-                text = sendable(e.text, e, c.snapshot.packageName),
-                desc = sendable(e.contentDesc, e, c.snapshot.packageName),
+                text = sendable(e.text, e, c.snapshot.packageName, places),
+                desc = sendable(e.contentDesc, e, c.snapshot.packageName, places),
                 clickable = e.clickable,
                 visible = e.visible,
                 boundsNorm = e.boundsNorm,

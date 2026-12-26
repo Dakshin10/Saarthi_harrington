@@ -161,6 +161,7 @@ object LocalActionSafety {
     fun isSecretField(label: String?): Boolean =
         label != null && SECRET_FIELD_TERMS.any { containsTerm(label, it) }
 
+    private val SWITCHES = setOf("switch", "checkbox") // "Use location" in the Settings
     private const val LARGEST_ROW = 0.25f // share of the screen height: anything taller is a page
 
     /** Would this step choose, change or confirm where something is delivered? Mirrors addresses.py. */
@@ -169,7 +170,7 @@ object LocalActionSafety {
         val names = listOfNotNull(step.label, target?.text, target?.desc).filter { it.isNotBlank() }
         val page = view.elements.filter { it.visible }.flatMap { listOfNotNull(it.text, it.desc) }
         if (AddressText.isTrip(page)) return false
-        if (target?.checked == null && names.any(AddressText::isChoosingLabel)) return true
+        if (target?.role !in SWITCHES && names.any(AddressText::isChoosingLabel)) return true
         if (target == null || !AddressText.isChooser(page)) return false
         val row = target.clickableAncestorId ?: target.id
         val isRow = target.boundsNorm[3] - target.boundsNorm[1] < LARGEST_ROW

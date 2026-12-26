@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from app.safety.addresses import HIDDEN, is_one_of, places_named
 from app.safety.private_numbers import mask_private
 
 if TYPE_CHECKING:
@@ -168,7 +169,11 @@ def format_compact_element_line(el: Element, goal: str = "") -> str:
 
 def format_compact_elements(elements: list[Element], *, goal: str = "") -> str:
     """The chosen nodes, one per line, inside an untrusted data fence."""
-    return wrap_untrusted_ui_block("\n".join(format_compact_element_line(el, goal) for el in elements))
+    places = places_named([t for el in elements for t in (el.text, el.desc) if t])
+    hidden = [el.model_copy(update={k: HIDDEN for k in ("text", "desc")
+                                    if is_one_of(getattr(el, k) or "", places)}) for el in elements]
+    return wrap_untrusted_ui_block(
+        "\n".join(format_compact_element_line(el, goal) for el in hidden))
 
 
 def format_compact_snapshot(

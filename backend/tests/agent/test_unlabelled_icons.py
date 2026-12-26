@@ -18,7 +18,8 @@ def _snap(*els: Element, sig: str = "page", **kw: Any) -> ScreenSnapshot:
 
 
 def _icon(i: int, box: list[float], **kw: Any) -> Element:
-    return _el(i, clickable=True, bounds_norm=box, **kw)
+    # As on the phone: "checked" is false for everything that cannot be checked.
+    return _el(i, **{"clickable": True, "bounds_norm": box, "checked": False, **kw})
 
 
 MENU = _icon(0, [0.04, 0.07, 0.09, 0.09])
@@ -49,6 +50,11 @@ def test_a_tick_beside_a_filled_field_saves_only_after_a_yes() -> None:
     assert found is not None and found.verdict == "confirm"
     empty = _snap(FIELD.model_copy(update={"text": None}), TICK)
     assert icon_verdict(TICK, "save", empty) is None
+
+
+def test_a_switch_without_a_name_is_no_icon() -> None:
+    switch = _icon(2, SEARCH.bounds_norm, role="switch")
+    assert icon_verdict(switch, "search", _snap(MENU, LOGO, switch)) is None
 
 
 def test_two_icons_that_fit_equally_well_are_not_guessed_between() -> None:

@@ -16,6 +16,7 @@ from app.agent.schemas import Element, ScreenSnapshot
 Box = list[float]
 _WIDEST, _TALLEST = 0.25, 0.12  # shares of the screen: anything larger is a panel
 _HEADER = 0.14
+_NO_ICONS = frozenset({"edit_text", "switch", "checkbox", "radio"})
 _PURPOSE = re.compile(
     r"(?:the |an? )?(search|back|close|menu|clear|filter|save|tick|check ?mark|done)"
     r"(?: (?:icon|button|box|page|field|text|menu))*", re.IGNORECASE)
@@ -66,7 +67,7 @@ def _nameless_icons(snap: ScreenSnapshot) -> list[Element]:
     for e in snap.elements:
         left, top, right, bottom = e.bounds_norm
         if (e.visible and e.clickable and not e.disabled and not _label(e)
-                and e.checked is None and e.role.value != "edit_text" and e.id not in named_inside
+                and e.role.value not in _NO_ICONS and e.id not in named_inside
                 and 0 < right - left <= _WIDEST and 0 < bottom - top <= _TALLEST):
             found.append(e)
     # The box around a named button says nothing new, and neither does a second box in one place.

@@ -13,8 +13,15 @@ import pytest
 from app.agent.action_prompt import build_prompt
 from app.agent.action_schemas import ActionRun
 from app.agent.schemas import ScreenSnapshot
+from app.agent.prompts.sanitization import format_compact_elements
 from app.core.debug_trace import clean
-from app.safety.addresses import address_choice, is_address_page, mask_address
+from app.safety.addresses import (
+    address_choice,
+    is_address_page,
+    is_one_of,
+    mask_address,
+    places_named,
+)
 from tests.agent.test_action_mode import new_state, result, scripted, start
 from tests.agent.test_crowded_pages import _el
 
@@ -35,6 +42,14 @@ def test_other_words_are_kept(raw: str) -> None:
 @pytest.mark.parametrize(("raw", "goal", "shown"), CASES["with_a_goal"])
 def test_the_place_that_was_asked_for_is_kept(raw: str, goal: str, shown: str) -> None:
     assert mask_address(raw, goal) == shown
+
+
+@pytest.mark.parametrize(("page", "shown"), CASES["places_said_twice"])
+def test_the_place_of_the_phone_is_hidden_wherever_it_stands(page: list[str], shown: list[str]) -> None:
+    places = places_named(page)
+    assert ["[address]" if is_one_of(t, places) else mask_address(t) for t in page] == shown
+    els = [_el(i, t) for i, t in enumerate(page)]
+    assert "Sample Estate" not in format_compact_elements(els) or not places
 
 
 @pytest.mark.parametrize("page", CASES["choosers"])
@@ -68,7 +83,12 @@ def test_a_saved_address_is_known_by_its_row_not_by_its_name() -> None:
 
 @pytest.mark.parametrize("label", CASES["choosing_buttons"])
 def test_buttons_that_choose_an_address(label: str) -> None:
-    assert address_choice("e0", label, [_el(0, label, clickable=True).model_dump()])
+    assert address_choice("e0", label, [_el(0, label, clickable=True, checked=False).model_dump()])
+
+
+def test_a_switch_for_location_in_the_settings_is_not_a_delivery_address() -> None:
+    label = "Use device location"
+    assert not address_choice("e0", label, [_el(0, label, role="switch", checked=False).model_dump()])
 
 
 def test_the_address_in_a_header_is_only_shown() -> None:
@@ -119,3 +139,26 @@ def test_no_address_is_in_a_trace() -> None:
         {"text": "14/1, Example Colony, Sample Post", "desc": "Call 98765 43210"}]},
         "prompt": "e1|text|14/1, Example Colony, Sample Post|C|[0,0,1,1]\ne2|text|Offers|-|[0,0,1,1]"}}))
     assert "Example Colony" not in kept and "43210" not in kept and "e2|text|Offers" in kept
+
+
+async def test_the_sheet_is_closed_once_before_the_user_is_asked_for_an_address(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    ask = {"action": "ask_user", "say": "Which delivery address should I use?"}
+    prompts = scripted(monkeypatch, ask, {"action": "back"}, ask)
+    state = await start(new_state(), "find masala dosa", _chooser().model_dump())
+    assert "belongs to the user" in prompts[1]
+    assert (state.directive or {})["steps"][0]["action"] == "back"
+    state = await result(state, _chooser().model_dump())
+    assert (state.directive or {})["outcome"] == "ask_user", "it came back: now the user is asked"
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_an_app_that_insists_on_an_address_ends_with_the_users_choice(
+        monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    prompts = scripted(monkeypatch, *[{"action": "back"}] * 5)
+    state = await start(new_state(), "find masala dosa", _chooser().model_dump(), mode=mode)
+    state = await result(state, _chooser().model_dump())
+    state = await result(state, _chooser().model_dump())
+    end = state.directive or {}
+    assert (end["outcome"], end["reason_code"]) == ("ask_user", "choose_address")
+    assert "choose the right one yourself" in end["speech_text"] and len(prompts) == 2

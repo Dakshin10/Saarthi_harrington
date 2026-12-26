@@ -11,6 +11,7 @@
     ["Address Name is  Home, Address Description is  98, Sample, 327, Example Hall Rd, T", "[address]"],
     ["Delivering to 12, Example Road", "[address]"],
     ["Current location Sample Private Industrial Estate", "Current location [address]"],
+    ["Current location \uf89aSample Private Industrial Estate", "Current location [address]"],
     ["Example Inn Hosur Road, 396/48, Hosur Rd, Sample Layou", "[address]"],
     ["No. 7, Sample Apartments, Example Lane", "[address]"]
   ],
@@ -22,6 +23,10 @@
     "₹15, ₹14 OFF, MAGGI 2-Minute Instant Noodles", "Friday, 18 December, 1 event",
     "6:00 AM, Every day", "Home", "Delivery in 9 mins", "Notifications, Block, Mute",
     "Page 1 of 3", "Sort & Filter", "12, 13, 14"
+  ],
+  "places_said_twice": [
+    [["Current location \uf89aSample Estate", "\uf89aSample Estate", "Rain 5%"], ["Current location [address]", "[address]", "Rain 5%"]],
+    [["Sample Estate", "Rain 5%"], ["Sample Estate", "Rain 5%"]]
   ],
   "with_a_goal": [
     ["Central Station, Example Road, Town 600003, India", "book a ride to central station", "Central Station, Example Road, Town 600003, India"],

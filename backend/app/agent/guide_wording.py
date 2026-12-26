@@ -255,8 +255,8 @@ def _is_search_hint(name: str, step: dict[str, Any], snap: ScreenSnapshot | None
 def _is_nameless_icon(step: dict[str, Any], snap: ScreenSnapshot | None) -> bool:
     """The step's label is what the icon is taken for, and is not written on it."""
     el = next((e for e in snap.elements if e.id == step.get("element_id")), None) if snap else None
-    return (el is not None and bool(step.get("label")) and el.checked is None
-            and el.role.value != "edit_text"
+    return (el is not None and bool(step.get("label"))
+            and el.role.value not in ("edit_text", "switch", "checkbox", "radio")
             and not any(_text(e) for e in snap.elements  # type: ignore[union-attr]
                         if el.id in (e.id, e.clickable_ancestor_id)))
 

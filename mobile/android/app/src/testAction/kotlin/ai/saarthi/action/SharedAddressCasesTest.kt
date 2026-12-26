@@ -38,6 +38,17 @@ class SharedAddressCasesTest {
     }
 
     @Test
+    fun `the place of the phone is hidden wherever it stands`() {
+        val pages = cases.getJSONArray("places_said_twice")
+        for (i in 0 until pages.length()) {
+            val texts = strings(pages.getJSONArray(i).getJSONArray(0))
+            val places = AddressText.placesNamed(texts)
+            val shown = texts.map { if (AddressText.isOneOf(it, places)) AddressText.HIDDEN else AddressText.mask(it) }
+            assertEquals(strings(pages.getJSONArray(i).getJSONArray(1)), shown)
+        }
+    }
+
+    @Test
     fun `an address in a picture is painted over`() {
         for ((raw, _) in rows("masked")) assertTrue(raw, PrivateValueDetector.isPrivate(raw))
         assertTrue(PrivateValueDetector.isPrivate("12 Example Street"))
@@ -66,7 +77,9 @@ class SharedAddressCasesTest {
 
     @Test
     fun `buttons that choose an address need a yes`() {
-        for (label in list("choosing_buttons")) assertTrue(label, tap("e0", label, el("e0", label, row = 0)) is Verdict.Confirm)
+        for (label in list("choosing_buttons")) assertTrue(label, tap("e0", label, el("e0", label, row = 0).copy(checked = false)) is Verdict.Confirm)
+        val switch = el("e0", "Use device location", role = "switch", row = 0).copy(checked = false)
+        assertEquals(Verdict.Allow, tap("e0", "Use device location", switch))
     }
 
     @Test

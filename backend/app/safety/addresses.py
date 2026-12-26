@@ -26,10 +26,11 @@ _HOUSE_NAMED = re.compile(r"(?:no|door|flat|plot|house|h|d)\b\.?\s*(?:no\b\.?)?\
 _HOUSE_AND_STREET = re.compile(r"\d{1,4}[A-Za-z]?(?:[/-]\w{1,5})?\s+\D+", re.IGNORECASE)
 # What follows is an address, however it is written.
 _LEAD = re.compile(r"\baddress description is\b\s*:?\s*\S|\baddress name is\b.*,", re.IGNORECASE)
-_HERE = re.compile(r"^(.*\b[Cc]urrent [Ll]ocation)\s+(?=[A-Z\d])(.+)$")
+_HERE = re.compile(r"^(.*\b[Cc]urrent [Ll]ocation)\s+[^\w\s]*(?=[A-Z\d])(.+)$")
 _DELIVERING = re.compile(r"^\W*(?:delivering|deliver|delivery) to\s+", re.IGNORECASE)
 _SEPARATOR = re.compile(r"\s*,\s*|\s+-\s+|\n")
 _MIN_WORD = 3
+_ICON_FONT = "".join(map(chr, range(0xE000, 0xF900)))  # a symbol before the name of a place
 _LONGEST_NAME = 2  # "Home", "Central Station": the user calls the place by that name
 _COMMON = frozenset(
     ["the", "and", "for", "from", "with", "open", "show", "find", "book", "ride", "take", "please", "get", "app", "india", "road", "street", "mail", "email", "read", "send", "you", "are", "this", "that", "new", "near", "order", "food", "deliver"])
@@ -80,6 +81,15 @@ def mask_address(text: str, goal: str = "") -> str:
     return first if first == HIDDEN else f"{first}, {HIDDEN}"
 
 
+def places_named(texts: Sequence[str]) -> set[str]:
+    """Places that a page names as "Current location X": X is hidden where it stands alone, too."""
+    return {m.group(2).strip() for t in texts if (m := _HERE.match(t))}
+
+
+def is_one_of(text: str, places: set[str]) -> bool:
+    return bool(places) and text.lstrip(_ICON_FONT + " ").rstrip() in places
+
+
 # --- Choosing one -------------------------------------------------------------------------------
 
 _CHOOSER = re.compile(
@@ -118,7 +128,7 @@ def address_choice(element_id: str | None, label: str | None,
     if any(_TRIP.search(t) for t in page):
         return False  # where a ride goes is the task itself
     if any(_CHOOSES.match(n) for n in names if n) and not (
-            target is not None and target.get("checked") is not None):
+            target is not None and target.get("role") in ("switch", "checkbox")):
         return True
     if target is None or not is_address_page(page):
         return False

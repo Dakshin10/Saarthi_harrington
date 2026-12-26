@@ -20,7 +20,7 @@ object AddressText {
     private val HOUSE_NAMED = Regex("""(?:no|door|flat|plot|house|h|d)\b\.?\s*(?:no\b\.?)?\s*#?\w{0,2}\d\w*\b.*""", I)
     private val HOUSE_AND_STREET = Regex("""\d{1,4}[A-Za-z]?(?:[/-]\w{1,5})?\s+\D+""", I)
     private val LEAD = Regex("""\baddress description is\b\s*:?\s*\S|\baddress name is\b.*,""", I)
-    private val HERE = Regex("""^(.*\b[Cc]urrent [Ll]ocation)\s+(?=[A-Z\d])(.+)$""")
+    private val HERE = Regex("""^(.*\b[Cc]urrent [Ll]ocation)\s+[^\p{L}\p{N}\s]*(?=[A-Z\d])(.+)$""")
     private val DELIVERING = Regex("""^\W*(?:delivering|deliver|delivery) to\s+""", I)
     private val SEPARATOR = Regex("""\s*,\s*|\s+-\s+|\n""")
     private const val MIN_WORD = 3
@@ -66,6 +66,13 @@ object AddressText {
         if (first.split(Regex("\\s+")).size > LONGEST_NAME || STREET.containsMatchIn(first) || PART_OF_ONE.containsMatchIn(first)) return HIDDEN
         return if (first == HIDDEN) first else "$first, $HIDDEN"
     }
+
+    /** Places that a page names as "Current location X": X is hidden where it stands alone, too. */
+    fun placesNamed(texts: List<String>): Set<String> = texts.mapNotNull { HERE.matchEntire(it)?.groupValues?.get(2)?.trim() }.toSet()
+
+    /** Is [text] one of [places], perhaps with a symbol of an icon font before it? */
+    fun isOneOf(text: String, places: Set<String>): Boolean =
+        places.isNotEmpty() && text.trimStart { it in '\uE000'..'\uF8FF' || it.isWhitespace() }.trimEnd() in places
 
     // --- Choosing one ---------------------------------------------------------------------------
 

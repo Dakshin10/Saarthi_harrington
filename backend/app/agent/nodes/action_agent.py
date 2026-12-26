@@ -121,7 +121,7 @@ from app.agent.state import SessionState
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm import budget
-from app.safety.addresses import address_choice
+from app.safety.addresses import address_choice, is_address_page
 from app.safety.emergency import is_emergency
 from app.safety.policy import (
     FINAL_BUTTON,
@@ -136,6 +136,7 @@ log = get_logger(__name__)
 
 _SEARCH_RETRIES = 3
 _WRONG_ICONS_KEPT = 8
+_ADDRESS_BACKS = 2  # tries to close a page that asks for an address
 _FEW_RESULTS = 6  # fewer texts than this below the header: tabs and menus, or a page still loading
 _GUIDE_UNSHOWN = 6  # steps in a row that the phone could not show
 _GUIDE_WAITS = 4  # looks in a row at a screen that is still loading
@@ -806,6 +807,20 @@ def _chooses_address(step: WireStep, snap: ScreenSnapshot) -> bool:
         step.element_id, step.label, [e.model_dump() for e in snap.elements])
 
 
+def _asks_for_address(snap: ScreenSnapshot) -> bool:
+    return is_address_page([t for e in snap.elements if e.visible for t in (e.text, e.desc) if t])
+
+
+def _leave_the_address(run: ActionRun) -> dict[str, Any]:
+    """The app does not go on without an address, and which one is the user's choice."""
+    return _done(run, "ask_user", "choose_address", run.language,
+                 speech=msg("choose_address", run.language), chip_list=[])
+
+
+def _backs(run: ActionRun) -> int:
+    return sum(s["action"] == "back" for s in run.executed)
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
         speech = msg("ride_options", run.language)
@@ -824,6 +839,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             and not _just_waited(run, _EMPTY_LOOKS)):
         return _command(run, snap, "tree", [WireStep(action="wait")])
     err = _CANNOT_SCROLL.format(run.dead_scroll) if run.dead_scroll else None
+    if _backs(run) >= _ADDRESS_BACKS and _asks_for_address(snap):
+        return _leave_the_address(run)
     if (wrong := _icon_was_wrong(run, snap)) is not None:
         err = _WRONG_ICON.format(wrong)
     unproven = False
@@ -877,6 +894,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         if decision.action == "ask_user":
             if attempt == 0 and _asks_before_starting(run, snap):
                 err = _NEEDLESS_QUESTION
+                continue
+            if attempt == 0 and not _backs(run) and _asks_for_address(snap):
+                err = _ADDRESS_IS_THE_USERS.format("Asking now")
                 continue
             if _asks_to_book(run, decision):
                 if fares_missing(run.goal, snap):
@@ -1600,5 +1620,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         limit = _COUNTING_LIMIT  # a counter goes up with every press ("add 5"): that is progress
     last = run.signatures[-limit:]
     if len(last) == limit and len(set(last)) == 1 and not _bounds_itself(run):
+        if _backs(run) and _asks_for_address(snap):
+            return _leave_the_address(run)
         return _stuck(run, snap, "loop_detected", msg("loop", lang))
     return await _next_decision(run, snap, event, first=first)
