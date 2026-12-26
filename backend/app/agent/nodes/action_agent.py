@@ -37,7 +37,7 @@ from app.agent.action_brightness import (
     open_ring_volume_step,
     ring_volume_next,
 )
-from app.agent.action_calculator import CALCULATOR, match_sum, next_keys
+from app.agent.action_calculator import CALCULATOR, answer_shown, match_sum, next_keys
 from app.agent.action_calling import calling_next, open_contacts_step, parse_call_goal
 from app.agent.action_dead_ends import (
     hides_its_page,
@@ -1010,8 +1010,9 @@ def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str,
     if first:
         return _command(run, snap, "recipe", [WireStep(action="open_app", package=CALCULATOR)])
     pressed = sum(1 for s in run.executed if s["action"] == "tap")
-    if pressed >= len(keys) and run.mode == "guide":
-        # The display is hidden from us, and the user may have pressed a key twice.
+    right = answer_shown(keys, snap) if pressed >= len(keys) else None
+    if right is False or (pressed >= len(keys) and run.mode == "guide" and not right):
+        # Another number is there, or the display is hidden and the user may have pressed a key twice.
         return _done(run, "failed", "sum_not_checked", run.language,
                      speech=guide_say("unproven", run.language))
     if pressed >= len(keys):

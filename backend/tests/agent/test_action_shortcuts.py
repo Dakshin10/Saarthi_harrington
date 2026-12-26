@@ -546,3 +546,25 @@ async def test_opening_an_app_is_done_when_it_shows(no_model: list[str]) -> None
     d = st.directive or {}
     assert (d["outcome"], d["reason_code"]) == ("done", "app_opened")
     assert no_model == []
+
+
+@pytest.mark.parametrize(("asked", "display", "shown"), [
+    ("calculate 347 times 26", "9,022 Calculation result", True),
+    ("calculate 347 times 26", "9,021 Calculation result", False),
+    ("calculate 347 times 26", "Calculator input field 347 Times 26", None),
+    ("calculate 2 plus 3 times 4", "14", True), ("calculate 10 minus 4 minus 3", "3", True),
+    ("calculate 3 minus 10", "−7", True), ("calculate 10 divided by 3", "3.3333333333", True),
+    ("calculate 5 divided by 0", "0", None), ("calculate 347 times 26", None, None),
+])
+def test_the_answer_is_checked_when_the_display_can_be_read(
+    asked: str, display: str | None, shown: bool | None,
+) -> None:
+    from app.agent.action_calculator import answer_shown, match_sum
+    from app.agent.schemas import ScreenSnapshot
+    from tests.agent.test_crowded_pages import _el
+
+    keys = match_sum(asked)
+    assert keys is not None
+    page = ScreenSnapshot(snapshot_id="s", package="calc", elements=[
+        _el(0, display, role="edit_text"), _el(1, "7", role="button", clickable=True)])
+    assert answer_shown(keys, page) is shown

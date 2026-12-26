@@ -6,6 +6,7 @@ every other number. Here the keys come from the user's own words and are only lo
 from __future__ import annotations
 
 import re
+from fractions import Fraction
 
 from app.agent.action_schemas import MAX_CHUNK_STEPS, WireStep
 from app.agent.schemas import Element, ScreenSnapshot
@@ -28,6 +29,7 @@ _KEY_LABELS: dict[str, frozenset[str]] = {
 }
 _NUMBER = r"\d+(?:\.\d+)?"
 _SUM = re.compile(rf"{_NUMBER}(?: [×÷+−] {_NUMBER})+")
+_DISPLAYED = re.compile(rf"(?<![\w.])[-−]?{_NUMBER}(?![\w.])")
 _ASKS = re.compile(r"\bcalculat|\bwork out\b|\bwhat is\b|\bhow much is\b")
 _FILLER = frozenset("please can you could open the calculator calculate and then work out what "
                     "is how much do a sum in on using my for me it equals".split())
@@ -55,6 +57,37 @@ def _key(key: str, snap: ScreenSnapshot) -> Element | None:
     return next((e for e in snap.elements if e.visible and e.clickable
                  and e.role.value != "edit_text"
                  and {(t or "").strip().lower() for t in (e.text, e.desc)} & labels), None)
+
+
+def _worked_out(keys: list[str]) -> Fraction | None:
+    """The answer to the sum, × and ÷ before + and −. None for a division by zero."""
+    parts = re.findall(rf"{_NUMBER}|[×÷+−]", "".join(keys[1:-1]))
+    terms, sign = [Fraction(parts[0])], "+"
+    for operator, number in zip(parts[1::2], map(Fraction, parts[2::2]), strict=True):
+        if operator == "÷" and not number:
+            return None
+        if operator in "×÷":
+            terms[-1] = terms[-1] * number if operator == "×" else terms[-1] / number
+        else:
+            sign = operator
+            terms.append(number if sign == "+" else -number)
+    return sum(terms, Fraction(0))
+
+
+def answer_shown(keys: list[str], snap: ScreenSnapshot) -> bool | None:
+    """Whether the display holds the right answer. None when it cannot be read: some phones hide it."""
+    answer = _worked_out(keys)
+    displays = [_DISPLAYED.findall((e.text or e.desc or "").replace(",", ""))
+                for e in snap.elements if e.visible and e.role.value == "edit_text"]
+    shown = [numbers[0] for numbers in displays if len(numbers) == 1]
+    if answer is None or not shown:
+        return None
+    for number in shown:
+        decimals = len(number.partition(".")[2])
+        value = Fraction(number.replace("−", "-"))
+        if abs(value - answer) * 10 ** decimals < 1:
+            return True
+    return False
 
 
 def next_keys(keys: list[str], pressed: int, snap: ScreenSnapshot) -> list[WireStep] | None:
