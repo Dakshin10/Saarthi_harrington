@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#CF6136" />
-    <corners android:radius="24dp" />
-</shape>
+<!-- Drawn a little lower than the button, so that the button can reach the card's edge. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="6dp"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#CF6136" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+</layer-list>
