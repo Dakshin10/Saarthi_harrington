@@ -15,6 +15,7 @@ import '../../core/saarthi_ui.dart';
 import '../../core/settings_store.dart';
 import '../main/action_mode_widgets.dart';
 import 'preferences_more_section.dart';
+import 'widget_gallery_screen.dart';
 
 /// Tells the server about the Smart sight consent (defaults to the live backend).
 typedef SmartSightConsentSender = Future<void> Function(bool on);
@@ -239,6 +240,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                     ml: 'സാരഥിയെ നിങ്ങൾക്ക് ഇഷ്ടമുള്ളതുപോലെ ക്രമീകരിക്കൂ.'),
               ),
               const SizedBox(height: SaarthiSpace.lg),
+              HomeWidgetsSettingsTile(lang: lang),
               _LanguageCard(
                 cardKey: const Key('settings_app_language'),
                 title: pickLang(lang, en: 'App language', ta: 'செயலி மொழி', hi: 'ऐप की भाषा', kn: 'ಆಪ್ ಭಾಷೆ', te: 'యాప్ భాష', ml: 'ആപ്പ് ഭാഷ'),

@@ -8,7 +8,7 @@
     android:forceDarkAllowed="false"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="12dp">
 
     <ImageView
         android:id="@+id/widget_flower"
@@ -30,12 +30,12 @@
 
     <ImageView
         android:id="@+id/widget_mic"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="60dp"
+        android:layout_height="60dp"
         android:layout_marginTop="4dp"
-        android:background="@drawable/widget_mic_pale"
+        android:background="@drawable/widget_mic_circle"
         android:contentDescription="@string/widget_talk_label"
-        android:padding="12dp"
+        android:padding="14dp"
         android:scaleType="fitCenter"
-        android:src="@drawable/widget_ic_mic_warm" />
+        android:src="@drawable/widget_ic_mic" />
 </LinearLayout>

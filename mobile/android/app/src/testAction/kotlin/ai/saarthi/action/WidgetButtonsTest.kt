@@ -1,6 +1,7 @@
 package ai.saarthi.action
 
 import ai.saarthi.action.widget.WidgetButtons
+import ai.saarthi.action.widget.WidgetKind
 import ai.saarthi.voice.WidgetTap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -19,6 +20,24 @@ class WidgetButtonsTest {
         assertEquals(true, WidgetButtons.chooseAction(consent = false).opensApp)
         assertEquals(false, WidgetButtons.chooseAction(consent = true).opensApp)
         assertEquals(false, WidgetButtons.chooseGuide.opensApp)
+    }
+
+    @Test
+    fun theFourShortcutsEachAskTheirOwnThing() {
+        val shortcuts = with(WidgetButtons) { listOf(openApp, message, call, event) }
+        assertEquals(
+            listOf(WidgetTap.OPEN_APP, WidgetTap.MESSAGE, WidgetTap.CALL, WidgetTap.EVENT),
+            shortcuts.map { it.action },
+        )
+        assertEquals(true, shortcuts.all { it.opensApp })
+    }
+
+    @Test
+    fun onlyKnownWidgetsCanBeAdded() {
+        assertEquals(listOf("talk", "mode", "shortcuts", "small"), WidgetKind.entries.map { it.code })
+        for (kind in WidgetKind.entries) assertEquals(kind, WidgetKind.of(kind.code))
+        assertEquals(null, WidgetKind.of("other"))
+        assertEquals(null, WidgetKind.of(null))
     }
 
     @Test

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget D: the microphone and four shortcuts. Every button is at least 48 dp high. -->
+<!-- Widget D: the microphone and four shortcuts. Every button is at least 60 dp high, which is
+     48 dp on the screen where One UI draws widgets at 80 %. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -11,13 +12,10 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="60dp"
         android:gravity="center_vertical"
-        android:minHeight="60dp"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp">
+        android:paddingEnd="2dp">
 
         <ImageView
             android:id="@+id/widget_flower"
@@ -32,8 +30,8 @@
             style="@style/WidgetName"
             android:layout_width="0dp"
             android:layout_height="40dp"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
             android:layout_weight="1"
             android:gravity="center_vertical|start"
             android:text="@string/widget_name" />
@@ -53,8 +51,8 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="6dp"
-        android:layout_weight="1.3"
-        android:minHeight="60dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
         android:orientation="horizontal">
 
         <LinearLayout
@@ -64,14 +62,13 @@
             android:layout_weight="1"
             android:background="@drawable/widget_tile"
             android:gravity="center"
-            android:minHeight="60dp"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <ImageView
-                android:layout_width="24dp"
-                android:layout_height="0dp"
-                android:layout_weight="3"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_open_app" />
@@ -80,9 +77,8 @@
                 android:id="@+id/widget_open_app_text"
                 style="@style/WidgetLabel"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="2"
-                android:autoSizeMaxTextSize="13sp"
+                android:layout_height="22dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/widget_open_app" />
         </LinearLayout>
@@ -91,18 +87,17 @@
             android:id="@+id/widget_message"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/widget_tile"
             android:gravity="center"
-            android:minHeight="60dp"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <ImageView
-                android:layout_width="24dp"
-                android:layout_height="0dp"
-                android:layout_weight="3"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_message" />
@@ -111,9 +106,8 @@
                 android:id="@+id/widget_message_text"
                 style="@style/WidgetLabel"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="2"
-                android:autoSizeMaxTextSize="13sp"
+                android:layout_height="22dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/widget_message" />
         </LinearLayout>
@@ -122,18 +116,17 @@
             android:id="@+id/widget_call"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/widget_tile"
             android:gravity="center"
-            android:minHeight="60dp"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <ImageView
-                android:layout_width="24dp"
-                android:layout_height="0dp"
-                android:layout_weight="3"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_call" />
@@ -142,9 +135,8 @@
                 android:id="@+id/widget_call_text"
                 style="@style/WidgetLabel"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="2"
-                android:autoSizeMaxTextSize="13sp"
+                android:layout_height="22dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/widget_call" />
         </LinearLayout>
@@ -153,18 +145,17 @@
             android:id="@+id/widget_event"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/widget_tile"
             android:gravity="center"
-            android:minHeight="60dp"
             android:orientation="vertical"
-            android:padding="4dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <ImageView
-                android:layout_width="24dp"
-                android:layout_height="0dp"
-                android:layout_weight="3"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_event" />
@@ -173,9 +164,8 @@
                 android:id="@+id/widget_event_text"
                 style="@style/WidgetLabel"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="2"
-                android:autoSizeMaxTextSize="13sp"
+                android:layout_height="22dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/widget_event" />
         </LinearLayout>

@@ -97,16 +97,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       unawaited(_skipIfAlreadySetUp());
       return;
     }
-    final firstMissing = await _firstMissingPermissionStep(from: 1);
-    if (firstMissing == null && mounted) {
+    await _goHomeOnceReady();
+  }
+
+  /// A widget tap can start the app before Android has connected the accessibility service, which
+  /// then looks turned off. So the missing step is shown only after [_connectTime], and the check
+  /// goes on: once nothing is missing the main screen opens, and takes the tap.
+  Future<void> _goHomeOnceReady({Duration waited = Duration.zero, int? shown}) async {
+    final missing = await _firstMissingPermissionStep(from: 1);
+    if (!mounted || (shown != null && _step != shown)) return; // the user went on by hand
+    if (missing == null) {
       Navigator.of(context).pushReplacementNamed('/home');
       return;
     }
-    if (!mounted) return;
-    setState(() {
-      _step = firstMissing ?? _step;
-      _checking = false;
-    });
+    // Only the accessibility service connects late; any other permission is really missing.
+    final show = missing != 1 || waited >= _connectTime;
+    if (show && (_checking || _step != missing)) {
+      setState(() {
+        _step = missing;
+        _checking = false;
+      });
+    }
+    _recheck = Timer(
+      _recheckEvery,
+      () => unawaited(_goHomeOnceReady(waited: waited + _recheckEvery, shown: show ? missing : null)),
+    );
+  }
+
+  static const _connectTime = Duration(seconds: 2);
+  static const _recheckEvery = Duration(milliseconds: 500);
+  Timer? _recheck;
+
+  @override
+  void dispose() {
+    _recheck?.cancel();
+    super.dispose();
   }
 
   Future<void> _skipIfAlreadySetUp() async {
