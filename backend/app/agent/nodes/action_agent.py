@@ -50,7 +50,7 @@ from app.agent.action_prompt import (
     choose_elements,
     vision_may_help,
 )
-from app.agent.action_rides import ride_options_shown
+from app.agent.action_rides import fares_missing, looks_left, ride_options_shown
 from app.agent.action_schemas import (
     MAX_CHUNK_STEPS,
     ActionChunkStep,
@@ -79,9 +79,9 @@ from app.agent.action_youtube import VIDEO_RUNG, youtube_next
 from app.agent.guide_checks import is_only_unnamed_button, person_not_listed, results_shown
 from app.agent.guide_wording import guide_app_name, guide_sentence
 from app.agent.guide_wording import say as guide_say
-from app.agent.intent_fidelity import extract_direction
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
+from app.agent.outcome_proof import not_proven, remember_first_look
 from app.agent.person_names import fits_name
 from app.agent.prompts.messages import get_message
 from app.agent.schemas import Element, ScreenSnapshot
@@ -94,6 +94,7 @@ from app.safety.emergency import is_emergency
 from app.safety.policy import (
     FINAL_BUTTON,
     REMOTE_ACCESS_PACKAGES,
+    action_step_verdict,
     compute_risk_tier,
     is_refused_intent,
 )
@@ -394,15 +395,26 @@ def _resolve_target(
     return el, None
 
 
-def _only_name_inside(el: Element, by_id: dict[str, Element]) -> Element:
-    """A tab is often a nameless box around its name: the box stands for that one name.
+def _harmless(name: str, package: str) -> bool:
+    return action_step_verdict(action="tap", label=name, role=None, package=package,
+                               typed_text=None, model_risk="none")[0] == "allow"
 
-    With several names inside, all of them would have to be checked: the model must choose one.
+
+def _name_inside(el: Element, by_id: dict[str, Element], package: str) -> Element:
+    """A tab or a row is often a nameless box around its names: the topmost one stands for it.
+
+    With several names inside, each of them must be harmless: a tap on the box is a tap on all.
     """
     if _label(el) or not el.clickable:
         return el
     named = [e for e in by_id.values() if e.clickable_ancestor_id == el.id and _label(e)]
-    return named[0] if named and len({_label(e) for e in named}) == 1 else el
+    if not named:
+        return el
+    if len({_label(e) for e in named}) > 1 and (
+            el.bounds_norm[3] - el.bounds_norm[1] >= _LARGEST_ROW
+            or not all(_harmless(_label(e), package) for e in named)):
+        return el
+    return min(named, key=lambda e: (e.bounds_norm[1], e.bounds_norm[0]))
 
 
 def _named_for_screen_readers(el: Element) -> bool:
@@ -413,6 +425,19 @@ def _named_for_screen_readers(el: Element) -> bool:
     return (el.role.value == "other" and bool(el.desc) and not el.text
             and el.clickable_ancestor_id is None
             and el.bounds_norm[3] - el.bounds_norm[1] < _LARGEST_ROW)
+
+
+_READS_AS_INPUT = re.compile(
+    r"^\W*(?:enter|type|search|find|where|add|choose|select|pick)\b"
+    r"|\b(?:search|location|destination|address|drop|pick[- ]?up)\b", re.IGNORECASE)
+
+
+def _reads_as_input(el: Element) -> bool:
+    """A drawn field ("Where do you want to go?", "Enter drop location"): neither marked as a text
+    field nor as clickable, but its name asks for something. A tap opens the real field."""
+    return (el.role.value != "text" and el.clickable_ancestor_id is None
+            and el.bounds_norm[3] - el.bounds_norm[1] < _LARGEST_ROW
+            and _READS_AS_INPUT.search(_label(el)) is not None)
 
 
 def _is_unmarked_button(el: Element) -> bool:
@@ -456,8 +481,8 @@ def validate_action_decision(
             el, err = _resolve_target(el_id, by_id)
             if el is None:
                 return None, err
-            el = _only_name_inside(el, by_id)
-            if not el.clickable and not _is_unmarked_button(el) and not (
+            el = _name_inside(el, by_id, snap.package)
+            if not el.clickable and not _is_unmarked_button(el) and not _reads_as_input(el) and not (
                     guided and _named_for_screen_readers(el)):
                 anc = by_id.get(el.clickable_ancestor_id or "")
                 if anc is None or not anc.clickable:
@@ -478,6 +503,8 @@ def validate_action_decision(
             if el is None:
                 return None, err
             if el.role.value != "edit_text":
+                if _reads_as_input(el):  # the text goes into the field that the tap opens
+                    return to_wire("tap", el_id, None, risk)
                 return None, f"element_id '{el_id}' is not a text field"
             if not text:
                 return None, "type_text needs text"
@@ -519,6 +546,8 @@ def validate_action_decision(
         if wire is None:
             break  # keep the valid prefix; the rest is re-planned on the next screen
         steps.append(wire)
+    if decision.action == "type_text" and first.action == "tap":
+        steps = steps[:1]  # what follows was meant for after the typing
     return decision, steps, None
 
 
@@ -531,36 +560,6 @@ _NEEDLESS_QUESTION = ("do not ask which app or which way to use. Start the task 
 def _asks_before_starting(run: ActionRun, snap: ScreenSnapshot) -> bool:
     """A question on the home screen, before anything was tried."""
     return not run.executed and "launcher" in snap.package
-
-
-def _without_app(goal: str, package: str) -> str:
-    """"Show my orders on Zomato" switches nothing on: "on" belongs to the name of the open app."""
-    return re.sub(r"\bon (?:the )?(\w{3,})",
-                  lambda m: " " if m.group(1).lower() in package.lower() else m.group(0),
-                  goal, flags=re.IGNORECASE)
-
-
-def _not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -> str | None:
-    """Guide mode: why the model's "done" is not accepted, or None when the screen shows it."""
-    proof = next((e for e in snap.elements if e.id == decision.element_id and e.visible), None)
-    if proof is None:
-        return "done needs the element_id of the element on this screen that proves it"
-    direction = extract_direction(_without_app(run.goal, snap.package))
-    if direction not in ("on", "off"):
-        return None
-    switch = proof if proof.checked is not None else _switch_beside(proof, snap)
-    if switch is None:
-        return "for an on/off goal, done needs the element_id of the switch itself"
-    if switch.checked != (direction == "on"):
-        return f"the switch '{_label(proof)}' does not show what the goal asks yet"
-    return None
-
-
-def _switch_beside(el: Element, snap: ScreenSnapshot) -> Element | None:
-    """The switch on the same line as this label."""
-    middle = (el.bounds_norm[1] + el.bounds_norm[3]) / 2
-    return next((e for e in snap.elements if e.visible and e.checked is not None
-                 and e.bounds_norm[1] <= middle <= e.bounds_norm[3]), None)
 
 
 def _stop_at_switch(
@@ -647,6 +646,13 @@ def _asks_to_book(run: ActionRun, decision: ActionDecision) -> bool:
         FINAL_BUTTON.search(t) for t in (decision.say or "", *decision.options))
 
 
+def _wait_for_fares(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
+    """The last button is there and the prices are not: look again, then say so."""
+    if looks_left(run.executed):
+        return _command(run, snap, "tree", [WireStep(action="wait")])
+    return _done(run, "failed", "no_fares", run.language, speech=msg("no_fares", run.language))
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
         return _done(run, "done", "ride_options", run.language,
@@ -690,7 +696,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             err = _CANNOT_SCROLL.format(run.dead_scroll)
             continue
         if decision.action == "done":
-            err = _not_proven(run, decision, snap) if run.mode == "guide" else None
+            err = not_proven(run, decision, snap)
             if err is not None:
                 unproven = True
                 continue
@@ -700,6 +706,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                 err = _NEEDLESS_QUESTION
                 continue
             if _asks_to_book(run, decision):
+                if fares_missing(run.goal, snap):
+                    return _wait_for_fares(run, snap)
                 return _done(run, "done", "final_button", run.language,
                              speech=msg("final_button", run.language), chip_list=[])
             q = lint_speech_text(decision.say or msg("failed", run.language))
@@ -710,6 +718,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         steps, run.pending_switch, err = _stop_at_switch(run, steps, snap)
         if err is not None:
             continue
+        if (run.mode == "action" and steps and FINAL_BUTTON.search(steps[0].label or "")
+                and fares_missing(run.goal, snap)):
+            return _wait_for_fares(run, snap)
         rung = "vision" if steps and steps[0].action == "vision_tap" else "tree"
         return _command(run, snap, rung, steps, decision.say or msg("acting", run.language))
     if unproven:
@@ -1028,6 +1039,7 @@ def _bounds_itself(run: ActionRun) -> bool:
 async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
                          first: bool) -> dict[str, Any]:
     settings = get_settings()
+    remember_first_look(run, snap)
     # Rung 1: intent (only as the first move of a run).
     if first:
         match = match_intent(run.goal, local_day(event), run.language)

@@ -48,6 +48,16 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "చివరి అడుగు జరిగిందో లేదో తెలియదు. దయచేసి స్క్రీన్ చూడండి.",
         "ml": "അവസാന ഘട്ടം നടന്നോ എന്ന് ഉറപ്പില്ല. ദയവായി സ്ക്രീൻ നോക്കൂ.",
     },
+    # NEEDS NATIVE REVIEW: every line except English.
+    "no_fares": {
+        "en": "The prices have not come up yet, so I stopped here. Please wait a little and look.",
+        "ta": "விலைகள் இன்னும் வரவில்லை, அதனால் இங்கே நிறுத்தினேன். சிறிது காத்திருந்து பாருங்கள்.",
+        "ta_mixed": "Vilai innum varala, adhanaala inga niruthinen. Konjam wait panni paarunga.",
+        "hi": "दाम अभी नहीं आए हैं, इसलिए मैं यहीं रुक गया। थोड़ा रुककर देखिए।",
+        "kn": "ಬೆಲೆಗಳು ಇನ್ನೂ ಬಂದಿಲ್ಲ, ಆದ್ದರಿಂದ ಇಲ್ಲಿ ನಿಲ್ಲಿಸಿದೆ. ಸ್ವಲ್ಪ ಕಾದು ನೋಡಿ.",
+        "te": "ధరలు ఇంకా రాలేదు, అందుకే ఇక్కడ ఆపాను. కాసేపు ఆగి చూడండి.",
+        "ml": "നിരക്കുകൾ ഇതുവരെ വന്നിട്ടില്ല, അതിനാൽ ഇവിടെ നിർത്തി. അൽപം കാത്തിരുന്ന് നോക്കൂ.",
+    },
     "refused": {
         "en": "I will not do this step. Please do it yourself if you want to.",
         "ta": "இந்த படியை நான் செய்ய மாட்டேன். வேண்டுமானால் நீங்களே செய்யுங்கள்.",

@@ -294,5 +294,7 @@ class ActionRun(BaseModel):
     intent_spec: dict[str, Any] | None = None
     llm_calls: int = 0
     rungs: dict[str, int] = Field(default_factory=dict)
+    # Hashes of the labels each app showed at first, so that an old entry is not taken for a result.
+    first_look: dict[str, list[str]] = Field(default_factory=dict)
     outcome: str | None = None
     reason_code: str | None = None

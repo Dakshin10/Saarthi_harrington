@@ -24,6 +24,9 @@ SYSTEM_PREFIX = (
     "scroll_down, slider_up, slider_down (element_id of the slider's named row; one step), "
     "back, home, open_app (package), wait, ask_user (question in say, up to 3 "
     "options), done (the goal is visibly complete on this screen).\n"
+    "For done, set element_id to the element on this screen that proves the goal is complete (the "
+    "switch in the asked position, the new entry, the page or the results that were asked for). "
+    "Without such an element the goal is not complete.\n"
     "Tap only an element whose own text names the target. If the app you need is not open, use "
     "open_app; never tap a home screen widget to open an app.\n"
     "You may add up to 2 follow-on steps in `then` ONLY when the screen is predictable (for "
@@ -57,9 +60,6 @@ GUIDE_RULES = (
     "- Choose scroll_down when the target is not on the screen yet.\n"
     "- For a slider choose slider_up or slider_down with its row.\n"
     "- Never say that a person, chat or item is there unless its name is in the Elements list.\n"
-    "- For done, set element_id to the element on this screen that proves the goal is complete "
-    "(the switch in the asked position, the saved entry, the page she asked for). Without such an "
-    "element the goal is not complete.\n"
 )
 
 
