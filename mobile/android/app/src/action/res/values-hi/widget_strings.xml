@@ -13,4 +13,10 @@
     <string name="widget_chosen">%1$s, चुना हुआ</string>
     <string name="widget_mode_title">सारथी: गाइड या एक्शन</string>
     <string name="widget_mode_about">चुनें कि सारथी तरीका दिखाए या खुद करे, फिर बोलें।</string>
+    <string name="widget_open_app">ऐप खोलें</string>
+    <string name="widget_message">संदेश</string>
+    <string name="widget_call">कॉल</string>
+    <string name="widget_event">इवेंट जोड़ें</string>
+    <string name="widget_shortcuts_title">सारथी: शॉर्टकट</string>
+    <string name="widget_shortcuts_about">बोलकर ऐप खोलें, संदेश भेजें, कॉल करें या इवेंट जोड़ें।</string>
 </resources>

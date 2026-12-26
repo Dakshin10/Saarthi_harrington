@@ -104,6 +104,32 @@ void main() {
     expect(host.ended, [true], reason: 'a guide started, so the context is kept');
   });
 
+  testWidgets('a short answer to the opening question is sent as a full request, once', (tester) async {
+    host.heard.addAll(['YouTube', 'thank you for that']);
+    driver.open(listen: true, question: 'Which app should I open?', shapeAnswer: (said) => 'Open $said');
+    await settle(tester);
+    expect(spoken().first, 'Which app should I open?');
+    expect(host.asked, ['Open YouTube', 'thank you for that']);
+  });
+
+  testWidgets('an answer that got no reply is shaped again when repeated', (tester) async {
+    host.heard.addAll(['YouTube', 'YouTube']);
+    var tries = 0;
+    host.onReply = (_, __) async => ++tries == 1 ? throw StateError('no reply') : const VoiceReply(sentence: 'Okay.');
+    driver.open(listen: true, question: 'Which app should I open?', shapeAnswer: (said) => 'Open $said');
+    await settle(tester);
+    expect(host.asked, ['Open YouTube', 'Open YouTube']);
+  });
+
+  testWidgets('the shape of an old question is gone in the next conversation', (tester) async {
+    driver.open(listen: false, shapeAnswer: (said) => 'Open $said');
+    driver.end();
+    driver.open(listen: false);
+    driver.submit('hello', fromVoice: true);
+    await settle(tester);
+    expect(host.asked, ['hello']);
+  });
+
   testWidgets('music playing keeps the mic closed after the answer', (tester) async {
     mediaPlaying = true;
     host.heard.addAll(['hello', 'this must not be recorded']);

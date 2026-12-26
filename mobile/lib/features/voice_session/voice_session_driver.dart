@@ -96,13 +96,28 @@ class VoiceSessionDriver extends ChangeNotifier {
   Future<void>? _recording;
   bool _disposed = false;
 
+  /// Makes a full request of a short answer to the opening question; kept until one got a reply.
+  String Function(String said)? _shapeAnswer;
+
   /// Starts a conversation. [listen]: open the mic at once; otherwise wait for [submit].
-  void open({required bool listen, bool typed = false}) {
+  /// [question] is asked before listening, and [shapeAnswer] turns its answer into a request.
+  void open({
+    required bool listen,
+    bool typed = false,
+    String? question,
+    String Function(String said)? shapeAnswer,
+  }) {
+    _shapeAnswer = shapeAnswer;
     _open = true;
     _closeRequested = false;
     _pending = null;
     _afterClose = null;
-    _dispatch(SessionOpened(listenImmediately: listen, typedMode: typed, keepListening: _keepListening));
+    _dispatch(SessionOpened(
+      listenImmediately: listen,
+      typedMode: typed,
+      keepListening: _keepListening,
+      question: question,
+    ));
   }
 
   void submit(String text, {required bool fromVoice}) => _dispatch(TextSubmitted(text, fromVoice: fromVoice));
@@ -257,10 +272,12 @@ class VoiceSessionDriver extends ChangeNotifier {
       }
       // "No, in the phone" is a corrected request, not a plain no.
     }
-    await _ask(effect.turnId, effect.text, fromVoice: effect.fromVoice);
+    final request = _shapeAnswer?.call(effect.text) ?? effect.text;
+    await _ask(effect.turnId, request, fromVoice: effect.fromVoice);
   }
 
   Future<void> _confirmChoice(ConfirmChoice effect) async {
+    _shapeAnswer = null;
     if (effect.isYesNo && _pending != null) {
       _answerYesNo(effect.turnId, effect.index == 0, fromVoice: effect.fromVoice);
       return;
@@ -298,6 +315,7 @@ class VoiceSessionDriver extends ChangeNotifier {
       return;
     }
     if (!_isCurrent(turnId)) return;
+    _shapeAnswer = null;
     _pending = reply;
     final speak = fromVoice && !reply.alreadySpoken;
     final media = !speak && await SaarthiBridge.isMediaPlaying();

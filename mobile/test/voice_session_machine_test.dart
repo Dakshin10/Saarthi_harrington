@@ -76,6 +76,41 @@ void main() {
     });
   });
 
+  group('opened with a question', () {
+    const question = 'Which app should I open?';
+    final asking = _step(const VoiceSessionState(), const SessionOpened(question: question, keepListening: false));
+
+    test('the question is spoken and shown, with the microphone closed', () {
+      expect(asking.state.stage, VoiceSessionStage.speaking);
+      expect(asking.state.promptText, question);
+      expect(_effect<SpeakLine>(asking).text, question);
+      expect(asking.effects.whereType<StartListening>(), isEmpty);
+    });
+
+    test('it listens afterwards, also with keep listening off or music playing', () {
+      final t = _step(asking.state, SpeechFinished(asking.state.turnId, mediaPlaying: true));
+      expect(t.state.stage, VoiceSessionStage.listening);
+      expect(_effect<StartListening>(t).delay, VoiceSessionMachine.postSpeechMicDelay);
+    });
+
+    test('silence asks the same question once more, then stops', () {
+      final quiet = _step(_run([(t) => SpeechFinished(t)], from: asking.state), SilenceHeard(asking.state.turnId + 1));
+      expect(_effect<SpeakLine>(quiet).text, question);
+      final again = _run([(t) => SpeechFinished(t), (t) => SilenceHeard(t)], from: quiet.state);
+      expect(again.stage, VoiceSessionStage.ended);
+    });
+
+    test('once answered, the usual rules are back', () {
+      final s = _run([
+        (t) => SpeechFinished(t),
+        (t) => SpeechHeard(t, 'YouTube'),
+        (t) => ReplyReady(turnId: t, sentence: 'Okay.'),
+        (t) => SpeechFinished(t),
+      ], from: asking.state);
+      expect(s.stage, VoiceSessionStage.idle);
+    });
+  });
+
   group('what Saarthi says', () {
     const long = 'This message looks like fraud. Do not share the code. Call your bank on the number on your card.';
 

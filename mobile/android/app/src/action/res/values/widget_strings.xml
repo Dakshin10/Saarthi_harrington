@@ -13,4 +13,10 @@
     <string name="widget_chosen">%1$s, chosen</string>
     <string name="widget_mode_title">Saarthi: Guide or Action</string>
     <string name="widget_mode_about">Choose if Saarthi shows you how or does it for you, then speak.</string>
+    <string name="widget_open_app">Open app</string>
+    <string name="widget_message">Message</string>
+    <string name="widget_call">Call</string>
+    <string name="widget_event">Add event</string>
+    <string name="widget_shortcuts_title">Saarthi: shortcuts</string>
+    <string name="widget_shortcuts_about">Open an app, message, call or add an event by speaking.</string>
 </resources>

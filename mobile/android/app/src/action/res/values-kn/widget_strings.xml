@@ -13,4 +13,10 @@
     <string name="widget_chosen">%1$s, ಆಯ್ಕೆಯಾಗಿದೆ</string>
     <string name="widget_mode_title">ಸಾರಥಿ: ಗೈಡ್ ಅಥವಾ ಆಕ್ಷನ್</string>
     <string name="widget_mode_about">ಸಾರಥಿ ತೋರಿಸಬೇಕೇ ಅಥವಾ ತಾನೇ ಮಾಡಬೇಕೇ ಎಂದು ಆರಿಸಿ, ನಂತರ ಮಾತನಾಡಿ.</string>
+    <string name="widget_open_app">ಆ್ಯಪ್ ತೆರೆ</string>
+    <string name="widget_message">ಸಂದೇಶ</string>
+    <string name="widget_call">ಕರೆ</string>
+    <string name="widget_event">ಈವೆಂಟ್ ಸೇರಿಸಿ</string>
+    <string name="widget_shortcuts_title">ಸಾರಥಿ: ಶಾರ್ಟ್‌ಕಟ್‌ಗಳು</string>
+    <string name="widget_shortcuts_about">ಮಾತನಾಡಿ ಆ್ಯಪ್ ತೆರೆಯಿರಿ, ಸಂದೇಶ ಕಳುಹಿಸಿ, ಕರೆ ಮಾಡಿ ಅಥವಾ ಈವೆಂಟ್ ಸೇರಿಸಿ.</string>
 </resources>

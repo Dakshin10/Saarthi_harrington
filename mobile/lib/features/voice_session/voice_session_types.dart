@@ -26,6 +26,7 @@ class VoiceSessionState {
     this.pendingUnfinished,
     this.endAfterSpeech = false,
     this.launchAfterSpeech = false,
+    this.openingQuestion,
   });
 
   final VoiceSessionStage stage;
@@ -61,6 +62,9 @@ class VoiceSessionState {
   final bool endAfterSpeech;
   final bool launchAfterSpeech;
 
+  /// Saarthi opened with this question and has no answer yet: it always listens after it.
+  final String? openingQuestion;
+
   bool get isMicOpen =>
       !transcribing &&
       (stage == VoiceSessionStage.listening || (stage == VoiceSessionStage.choosing && answerMicOpen));
@@ -87,6 +91,7 @@ class VoiceSessionState {
     bool clearPendingUnfinished = false,
     bool? endAfterSpeech,
     bool? launchAfterSpeech,
+    bool clearOpeningQuestion = false,
   }) =>
       VoiceSessionState(
         stage: stage ?? this.stage,
@@ -109,6 +114,7 @@ class VoiceSessionState {
         pendingUnfinished: clearPendingUnfinished ? null : (pendingUnfinished ?? this.pendingUnfinished),
         endAfterSpeech: endAfterSpeech ?? this.endAfterSpeech,
         launchAfterSpeech: launchAfterSpeech ?? this.launchAfterSpeech,
+        openingQuestion: clearOpeningQuestion ? null : openingQuestion,
       );
 }
 
@@ -117,10 +123,18 @@ sealed class VoiceSessionEvent {
 }
 
 class SessionOpened extends VoiceSessionEvent {
-  const SessionOpened({this.listenImmediately = true, this.typedMode = false, this.keepListening = true});
+  const SessionOpened({
+    this.listenImmediately = true,
+    this.typedMode = false,
+    this.keepListening = true,
+    this.question,
+  });
   final bool listenImmediately;
   final bool typedMode;
   final bool keepListening;
+
+  /// Asked before the first listening, when the user tapped a shortcut.
+  final String? question;
 }
 
 class OrbTapped extends VoiceSessionEvent {

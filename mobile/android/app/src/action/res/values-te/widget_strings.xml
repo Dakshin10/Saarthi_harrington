@@ -13,4 +13,10 @@
     <string name="widget_chosen">%1$s, ఎంచుకోబడింది</string>
     <string name="widget_mode_title">సారథి: గైడ్ లేదా యాక్షన్</string>
     <string name="widget_mode_about">సారథి చూపించాలా లేక తానే చేయాలా ఎంచుకుని, మాట్లాడండి.</string>
+    <string name="widget_open_app">యాప్ తెరువు</string>
+    <string name="widget_message">సందేశం</string>
+    <string name="widget_call">కాల్</string>
+    <string name="widget_event">ఈవెంట్ చేర్చు</string>
+    <string name="widget_shortcuts_title">సారథి: షార్ట్‌కట్‌లు</string>
+    <string name="widget_shortcuts_about">మాట్లాడి యాప్ తెరవండి, సందేశం పంపండి, కాల్ చేయండి లేదా ఈవెంట్ చేర్చండి.</string>
 </resources>

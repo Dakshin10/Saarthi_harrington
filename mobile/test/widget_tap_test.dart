@@ -95,6 +95,14 @@ void main() {
     expect(controller.voice.state.stage, VoiceSessionStage.listening);
   });
 
+  testWidgets('a shortcut asks its question before it listens', (tester) async {
+    waitingTap = {'action': 'open_app'};
+    await openMain(tester);
+    expect(controller.voice.state.promptText, 'Which app should I open?');
+    expect(calls, contains('speakAndWait'));
+    expect(controller.voice.state.stage, VoiceSessionStage.listening);
+  });
+
   testWidgets('no tap: the microphone stays closed, also on coming back later', (tester) async {
     await openMain(tester);
     expect(controller.voice.isOpen, isFalse);

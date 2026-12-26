@@ -32,6 +32,7 @@ import 'home_scenery.dart';
 import 'main_header_widgets.dart';
 import 'main_talk_widgets.dart';
 import 'voice_interaction_view.dart';
+import 'widget_request.dart';
 
 /// Main (Talk) screen — the single primary screen for the elder.
 /// Holds the big microphone, a box to type in, the Guide | Action switch, and cards for Medicines and
@@ -254,10 +255,11 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       await chooseAssistMode(context, appLanguage.value, mode);
       return;
     }
-    if (tap.action == null) return;
+    final action = tap.action;
+    if (action == null) return;
     unawaited(SaarthiBridge.stopActiveGuidance());
     if (ActionMode.available.value) unawaited(SaarthiBridge.actionStop(silent: true));
-    unawaited(_openVoice());
+    unawaited(_openVoice(shortcut: action));
   }
 
   Future<bool> _setupDone() async {
@@ -270,12 +272,24 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   /// The one way to start a request. Without [text] it listens at once; with [text] it answers that
   /// request. An open conversation takes the request instead of a second one starting.
-  Future<void> _openVoice({String? text, bool fromVoice = false, bool keepTask = false}) async {
+  /// A [shortcut] on a widget asks its question first.
+  Future<void> _openVoice({
+    String? text,
+    bool fromVoice = false,
+    bool keepTask = false,
+    WidgetAction shortcut = WidgetAction.talk,
+  }) async {
     if (!keepTask) _controller.setTask();
     final request = text?.trim() ?? '';
     if (!_voice.isOpen) {
       _ownsConversation = true;
-      _voice.open(listen: request.isEmpty, typed: request.isNotEmpty && !fromVoice);
+      final lang = conversationLanguage.value;
+      _voice.open(
+        listen: request.isEmpty,
+        typed: request.isNotEmpty && !fromVoice,
+        question: widgetQuestion(shortcut, lang),
+        shapeAnswer: shortcut == WidgetAction.talk ? null : (said) => widgetRequest(shortcut, said, lang),
+      );
     }
     if (request.isNotEmpty) _voice.submit(request, fromVoice: fromVoice);
   }
