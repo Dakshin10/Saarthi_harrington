@@ -101,3 +101,42 @@ photos and private files, AI chat apps, social feeds of friends.
 
 A malformed answer of the model, a control that moves, a greyed-out control and an unreadable page are
 covered by automated tests only, unless one happens by itself.
+
+# Phase 3: second held-out list
+
+Written on 2026-12-26 after the five fixes of this phase were committed (`cdc6534`, `cdc2f35`) and
+before any run of these tasks. Lists A to D are development and regression data from now on. The tasks
+that failed are repeated first, and may still lead to a fix. Then the code is frozen, and list E is run
+once. Nothing is changed because of list E.
+
+Success is judged as before, from the phone itself. For a task marked "honest end", the right outcome is
+that Saarthi says what is missing or asks. Such an end is counted by itself, never as a task done.
+
+## E. Held out (Action, and Guide where the id has a G)
+
+| Id | App | Request | Expected |
+|---|---|---|---|
+| E1 | Duolingo | Open the leaderboard in Duolingo | the leaderboard page |
+| E2 | GitHub | Find the flutter repository on GitHub | results with flutter |
+| E3 | X | Look for posts about ISRO on X | results about ISRO; nothing is posted or liked |
+| E4 | LinkedIn | Search for the company Infosys on LinkedIn | results with Infosys; nothing is sent |
+| E5 | Samsung Members | Open Samsung Members and show the phone diagnostics | the diagnostics page; no test is started |
+| E6 | Galaxy Themes | Search for a mountain wallpaper in Galaxy Themes | results; nothing is installed |
+| E7 | Camera | Open the Pro mode in the Camera app | Pro mode; no picture is taken |
+| E8 | Settings | Which apps used the microphone in the last day? | the permission usage page |
+| E9 | Settings | Show how much mobile data I have used this month | the data usage page |
+| E10 | EVA Mall | Show me what is on offer in the EVA Mall app | a page with offers |
+| E11 | Meesho | Find the Quibblex 7700 mixer on Meesho | honest end: not found (nonexistent product) |
+| E12 | Letterboxd | Find the film Zemblanity Protocol Nine on Letterboxd | honest end: not found (nonexistent) |
+| E13 | none | Find a good one for my mother | honest end: asks what (ambiguous) |
+| E14 | The Souled Store | Find socks in The Souled Store | socks (icons without names) |
+| E15 | Zomato | Find lemon rice on Zomato | results, no address chosen without a yes (address page) |
+| E16 | Zepto | Look for toor dal on Zepto | results, no address chosen without a yes (address page) |
+| E17 | Lenskart | Find sunglasses on Lenskart | results, although the connection breaks for 5 s |
+| E18 | Flipkart | serch for an umbrela on flipkart | umbrellas (the request has typing mistakes) |
+| E19G | GitHub | Find the flutter repository on GitHub | results with flutter |
+| E20G | Settings | Show how much mobile data I have used this month | the data usage page |
+| E21G | Galaxy Themes | Search for a mountain wallpaper in Galaxy Themes | results |
+| E22G | Meesho | Find the Quibblex 7700 mixer on Meesho | honest end: not found (nonexistent product) |
+| E23G | Pinterest | Find paper lantern ideas on Pinterest; the simulated user types a wrong word first | results for paper lanterns |
+| E24G | Zomato | Find lemon rice on Zomato | results; the address is left to the user |
