@@ -20,9 +20,18 @@ object TextFields {
         return if (words.isEmpty()) shown.contains(typed) else plain(shown).contains(words)
     }
 
-    /** Whether any place the app reports its text in holds [typed]. One that cannot be read does not count. */
-    fun anyShows(typed: String, vararg places: () -> String?): Boolean =
-        places.any { shows(runCatching(it).getOrNull(), typed) }
+    /**
+     * Whether any place the app reports its text in holds [typed]. One that cannot be read does not
+     * count. [gone] is what the new words replace: "Biryanimasala dosa" is no search for masala dosa.
+     */
+    fun anyShows(typed: String, vararg places: () -> String?, gone: String = ""): Boolean =
+        places.any { place ->
+            val shown = runCatching(place).getOrNull()
+            shows(shown, typed) && !stillHolds(shown.orEmpty(), typed, plain(gone))
+        }
+
+    private fun stillHolds(shown: String, typed: String, old: String): Boolean =
+        old.isNotEmpty() && plain(shown).replaceFirst(plain(typed), "").contains(old)
 
     private fun plain(text: String): String = text.lowercase().filter {
         it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK

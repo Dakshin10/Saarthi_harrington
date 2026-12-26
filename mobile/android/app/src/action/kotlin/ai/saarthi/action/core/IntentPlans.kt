@@ -156,7 +156,9 @@ object IntentPlans {
         val to = (spec["to"] as? String).orEmpty().trim()
         if (to.isNotEmpty() && !ADDRESS.matches(to)) return null
         val subject = (spec["subject"] as? String).orEmpty().trim().take(MAX_SUBJECT)
-        val text = (spec["text"] as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_EMAIL } ?: return null
+        // Without text something went wrong, unless the user asked for an empty email to write in.
+        val text = (spec["text"] as? String)?.trim()
+            ?.takeIf { (it.isNotEmpty() || spec["empty"] == true) && it.length <= MAX_EMAIL } ?: return null
         val parts = listOf("subject" to subject, "body" to text).filter { it.second.isNotEmpty() }
         // A space is %20 in an address of this kind, never "+".
         val query = parts.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8").replace("+", "%20")}" }

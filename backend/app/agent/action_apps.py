@@ -88,6 +88,12 @@ _OPEN_ONLY = re.compile(
 _OPEN_ONLY_ANY = re.compile(_OPEN_ONLY.pattern.replace("[a-z ]+?", ".+?"), re.IGNORECASE)
 
 
+def app_said(goal: str) -> str | None:
+    """The app's name as the user said it, when opening it is all that was asked."""
+    found = _OPEN_ONLY_ANY.fullmatch(" ".join(goal.split()).strip(" .?!"))
+    return found.group("app") if found else None
+
+
 def only_opens(goal: str) -> str | None:
     """Package when opening one everyday app is all the goal asks for, or None."""
     found = _OPEN_ONLY.fullmatch(" ".join(goal.split()).strip(" .?!"))

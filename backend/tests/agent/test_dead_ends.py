@@ -149,3 +149,38 @@ async def test_a_counter_that_goes_up_is_progress_and_not_a_loop(
         if state.directive["type"] == "ACT_STEP":
             state = await result(state, _full(button, _el(1, str(count))))
     assert state.directive["reason_code"] == "loop_detected", "but not without an end"
+
+
+LOST = {"action": "tap", "element_id": None, "target_description": "search button", "say": "x"}
+
+
+async def test_a_page_that_was_read_early_is_read_again_before_giving_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scripted(monkeypatch, {"action": "open_app", "package": "com.some.app", "say": "x"}, LOST, TAP)
+    state = await start(new_state(), "find a film", _full(GO, package="com.other.app"))
+    tabs = ScreenSnapshot(snapshot_id="s", package="com.some.app", elements=[_el(5, "Films")]).model_dump()
+    state = await result(state, tabs)
+    assert [s["action"] for s in state.directive["steps"]] == ["wait"]
+    state = await result(state, _full(GO))
+    assert state.directive["steps"][0]["element_id"] == "e0"
+
+
+async def test_words_that_did_not_arrive_are_planned_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    field = _el(0, "Where to?", role="edit_text", clickable=True)
+    typing = {"action": "type_text", "element_id": "e0", "text": "Ooty", "say": "x"}
+    prompts = scripted(monkeypatch, typing, BACK)
+    state = await start(new_state(), "do a strange thing", _full(field))
+    state = await result(state, _full(field), outcome="REFUSED", executed=0,
+                         reason_code="type_not_confirmed")
+    assert "'type_text:Where to?'" in prompts[-1]
+    assert state.directive["steps"][0]["action"] == "back"
+
+
+async def test_a_password_field_still_ends_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    field = _el(0, "Name", role="edit_text", clickable=True)
+    scripted(monkeypatch, {"action": "type_text", "element_id": "e0", "text": "Ooty", "say": "x"})
+    state = await start(new_state(), "do a strange thing", _full(field))
+    state = await result(state, _full(field), outcome="REFUSED", executed=0,
+                         reason_code="type_password_field")
+    assert state.directive["type"] == "ACTION_DONE" and state.directive["outcome"] != "done"

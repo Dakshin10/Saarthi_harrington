@@ -30,6 +30,17 @@ def is_email_request(goal: str) -> bool:
     return _ABOUT.match(" ".join(goal.split())) is not None
 
 
+_EMPTY = re.compile(
+    r"(?:open|go to) (?:the )?(?:gmail|e-?mail|mail)(?: app)? (?:and |to )?(?:then )?"
+    r"(?:start|open|create|compose|write|begin) (?:an? )?(?:new |blank |empty )?(?:e-?mail|mail|draft|message)"
+    r"|(?:start|open|create|compose|begin) (?:an? )?(?:new|blank|empty) (?:e-?mail|mail|draft)", re.IGNORECASE)
+
+
+def asks_for_empty_email(spoken: str) -> bool:
+    """"Open Gmail and start a new email": the user will write it, so its text is not asked for."""
+    return _EMPTY.fullmatch(" ".join(spoken.split()).strip(" .?!")) is not None
+
+
 _SECRET = re.compile(r"\b(?:otp|pin|password|cvv)\b", re.IGNORECASE)
 
 

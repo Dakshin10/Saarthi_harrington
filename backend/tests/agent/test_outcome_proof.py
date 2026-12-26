@@ -113,3 +113,21 @@ async def test_the_last_button_waits_for_the_prices(monkeypatch: pytest.MonkeyPa
     assert (d["outcome"], d["reason_code"]) == ("failed", "no_fares")
     d = await _ride(monkeypatch, _page(BOOK, _el(1, "₹84")), 0)
     assert d["steps"][0]["element_id"] == "e0"  # the safety node hands it to the user
+
+
+@BOTH
+@pytest.mark.parametrize("goal", [
+    "Search for compass on Galaxy Store", "Find toor dal on Blinkit", "Show my lists on Letterboxd",
+])
+def test_on_an_app_is_a_place_and_not_a_switch(mode: str, goal: str) -> None:
+    page = _page(_el(0, "Compass"), package="com.sec.android.app.samsungapps")
+    assert _why(goal, page, mode=mode) is None
+
+
+@pytest.mark.parametrize("goal", [
+    "turn on wifi calling", "switch wifi calling on", "turn wifi calling on please",
+    "keep wifi calling on", "enable wifi calling", "put on wifi calling", "wifi calling on",
+])
+def test_a_switch_goal_still_needs_its_switch(goal: str) -> None:
+    page = _page(_el(0, "Wifi calling"), _el(1, role="switch", clickable=True, checked=False))
+    assert _why(goal, page) is not None

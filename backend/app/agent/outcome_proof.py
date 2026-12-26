@@ -43,11 +43,25 @@ def remember_first_look(run: ActionRun, snap: ScreenSnapshot) -> None:
     run.first_look = {**run.first_look, snap.package: marks}
 
 
-def _without_app(goal: str, package: str) -> str:
-    """"Show my orders on Zomato" switches nothing on: "on" belongs to the name of the open app."""
-    return re.sub(r"\bon (?:the )?(\w{3,})",
+_ON_OFF = re.compile(r"\b(?:on|off)\b", re.IGNORECASE)
+_SWITCHES = re.compile(
+    r"\b(?:(?:turn|switch|shut|put|keep|leave)(?:ed|ing)?\b(?! to\b)|enable|disable)|\b(?:on|off)\W*$"
+    r"|\b(?:on|off) (?:please|now|again|for (?:me|now))\b", re.IGNORECASE)
+
+
+def _asked_state(goal: str, package: str) -> str | None:
+    """"on" or "off" when the goal is to switch something.
+
+    "Search for a compass on Galaxy Store" switches nothing on: there "on" only says where.
+    """
+    # "Turn on notifications on Zomato": the second one belongs to the name of the open app.
+    goal = re.sub(r"\bon (?:the )?(\w{3,})",
                   lambda m: " " if m.group(1).lower() in package.lower() else m.group(0),
                   goal, flags=re.IGNORECASE)
+    if _ON_OFF.search(goal) and not _SWITCHES.search(goal):
+        goal = _ON_OFF.sub(" ", goal)
+    direction = extract_direction(goal)
+    return direction if direction in ("on", "off") else None
 
 
 def _switch_beside(el: Element, snap: ScreenSnapshot) -> Element | None:
@@ -71,8 +85,8 @@ def not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -
     proof = next((e for e in snap.elements if e.id == decision.element_id and e.visible), None)
     if proof is None:
         return "done needs the element_id of the element on this screen that proves it"
-    direction = extract_direction(_without_app(run.goal, snap.package))
-    if direction in ("on", "off"):
+    direction = _asked_state(run.goal, snap.package)
+    if direction is not None:
         return _switch_is_wrong(proof, direction, snap)
     label = _label(proof)
     if not label and proof.checked is None:

@@ -56,44 +56,54 @@ class ActionTypist(private val service: AccessibilityService) {
             refuse("type_password_field", done) // passwords are the user's to type
             return
         }
-        val existing = field.text?.toString().takeUnless { field.isShowingHintText }.orEmpty()
+        val shown = field.text?.toString().takeUnless { field.isShowingHintText }.orEmpty()
         val replace = !field.isMultiLine
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val connection = keyboardFor(field.packageName)?.currentInputConnection
             if (connection != null) {
+                // Zomato's field does not report its own text; the app still answers the keyboard.
+                val existing = shown.ifEmpty { textAroundCursor(connection) }
                 val ok = runCatching {
                     // The tap may have put the cursor in the middle of a note.
                     if (existing.isNotEmpty()) connection.setSelection(if (replace) 0 else existing.length, existing.length)
                     connection.commitText(text, 1, null)
                 }.isSuccess
-                // Zomato's field does not report its own text; the app still answers the keyboard.
-                val beforeCursor = { connection.getSurroundingText(text.length, 0, 0)?.text?.toString() }
-                if (ok) confirm(text, done, ::fieldText, beforeCursor) else refuse("type_commit_failed", done)
+                val whole = { textAroundCursor(connection) }
+                val gone = if (replace) existing else ""
+                if (ok) confirm(text, done, ::fieldText, whole, gone = gone) else refuse("type_commit_failed", done)
                 return
             }
         }
         val args = Bundle().apply {
             putCharSequence(
                 AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                if (replace) text else existing + text,
+                if (replace) text else shown + text,
             )
         }
         val ok = runCatching { field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }.getOrDefault(false)
-        if (ok) confirm(text, done, ::fieldText) else refuse("type_set_text_failed", done)
+        val gone = if (replace) shown else ""
+        if (ok) confirm(text, done, ::fieldText, gone = gone) else refuse("type_set_text_failed", done)
     }
 
-    /** Sending the words proves nothing: they count once the app shows them. */
+    private fun textAroundCursor(connection: InputMethod.AccessibilityInputConnection): String =
+        runCatching { connection.getSurroundingText(MAX_TEXT, MAX_TEXT, 0)?.text?.toString() }.getOrNull().orEmpty()
+
+    /**
+     * Sending the words proves nothing: they count once the app shows them. [gone] is the old text
+     * that they replace: when it is still there, a search looks for the wrong thing.
+     */
     private fun confirm(
         text: String,
         done: (Outcome) -> Unit,
         vararg places: () -> String?,
+        gone: String = "",
         triesLeft: Int = PROOF_TRIES,
     ) {
         handler.postDelayed({
             when {
-                TextFields.anyShows(text, *places) -> done(Outcome.DONE)
+                TextFields.anyShows(text, *places, gone = gone) -> done(Outcome.DONE)
                 triesLeft == 0 -> refuse("type_not_confirmed", done)
-                else -> confirm(text, done, *places, triesLeft = triesLeft - 1)
+                else -> confirm(text, done, *places, gone = gone, triesLeft = triesLeft - 1)
             }
         }, PROOF_POLL_MS)
     }
@@ -169,5 +179,6 @@ class ActionTypist(private val service: AccessibilityService) {
     private companion object {
         const val PROOF_TRIES = 8
         const val PROOF_POLL_MS = 150L
+        const val MAX_TEXT = 2_000
     }
 }

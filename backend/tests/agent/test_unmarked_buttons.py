@@ -46,3 +46,11 @@ def test_typing_into_a_drawn_field_opens_it_first() -> None:
     assert err is None and [s.action for s in steps] == ["tap"]
     steps, err = _type(text="Rate us", role="button")
     assert not steps and err is not None
+
+
+@pytest.mark.parametrize(("name", "allowed"), [
+    ("Back", True), ("Navigate up", True), ("Close button", True), ("Search", True),
+    ("Go back to payment", False), ("Close account", False), ("Pay", False),
+])
+def test_an_unmarked_item_that_only_moves_through_pages_may_be_tapped(name: str, allowed: bool) -> None:
+    assert (_check(desc=name, role="other") is None) == allowed

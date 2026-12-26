@@ -19,4 +19,14 @@ class TypedTextProofTest {
         assertFalse(TextFields.anyShows("biryani", { null }, { "" }))
         assertFalse(TextFields.anyShows("biryani", { "Restaurant name" }, { error("gone") }))
     }
+
+    @Test
+    fun oldWordsThatAreStillThereMakeItAWrongSearch() {
+        assertFalse(TextFields.anyShows("masala dosa", { "Biryanimasala dosa" }, gone = "Biryani"))
+        assertFalse(TextFields.anyShows("masala dosa", { "masala dosa biryani" }, gone = "Biryani"))
+        assertTrue(TextFields.anyShows("masala dosa", { "Masala dosa" }, gone = "Biryani"))
+        assertTrue(TextFields.anyShows("biryani", { "Biryani" }, gone = "Biryani"))
+        // The app may complete the words by itself.
+        assertTrue(TextFields.anyShows("wikipedia", { "wikipedia.org" }, gone = "weather"))
+    }
 }

@@ -52,6 +52,13 @@ def note_effect(run: ActionRun, snap: ScreenSnapshot | None, executed: int) -> N
         run.no_effect = [*run.no_effect, _key(signature(snap), step["action"], label)][-_KEPT:]
 
 
+def step_failed(run: ActionRun, snap: ScreenSnapshot) -> None:
+    """The phone could not do the step on this page: the next plan is told so."""
+    step = run.pending_steps[0] if run.pending_steps else {}
+    key = _key(signature(snap), step.get("action"), step.get("label"))
+    run.no_effect = [*run.no_effect, key][-_KEPT:]
+
+
 def user_could_not(run: ActionRun, snap: ScreenSnapshot) -> None:
     """Guide mode: she pressed "I can't find it". The same step is not asked again on this page."""
     step = run.pending_steps[0] if run.pending_steps else {}

@@ -141,6 +141,7 @@ class IntentPlansTest {
         assertEquals("mailto:?body=Hello", planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to "Hello")!!.data)
         assertNull(planOf("kind" to "WRITE_EMAIL", "to" to "a@b.com?cc=x@y.com", "text" to "Hello"))
         assertNull(planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to " "))
+        assertEquals("mailto:?", planOf("kind" to "WRITE_EMAIL", "to" to "", "text" to "", "empty" to true)!!.data)
     }
 
     @Test

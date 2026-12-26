@@ -19,9 +19,16 @@ import inspect
 import re
 import time
 import uuid
+from dataclasses import replace
 from typing import Any
 
-from app.agent.action_apps import about_the_app, named_app_for, only_opens, opens_only_app
+from app.agent.action_apps import (
+    about_the_app,
+    app_said,
+    named_app_for,
+    only_opens,
+    opens_only_app,
+)
 from app.agent.action_brightness import (
     brightness_next,
     match_brightness,
@@ -38,10 +45,16 @@ from app.agent.action_dead_ends import (
     note_effect,
     nothing_to_read,
     signature,
+    step_failed,
     tried_in_vain,
     user_could_not,
 )
-from app.agent.action_email import GMAIL, holds_a_secret, is_email_request
+from app.agent.action_email import (
+    GMAIL,
+    asks_for_empty_email,
+    holds_a_secret,
+    is_email_request,
+)
 from app.agent.action_intents import FINISHED_KINDS, IntentMatch, match_intent
 from app.agent.action_known import local_day, recipe_plan_for, rung_knows
 from app.agent.action_messages import msg
@@ -432,10 +445,16 @@ def _name_inside(el: Element, by_id: dict[str, Element], package: str) -> Elemen
     return min(named, key=lambda e: (e.bounds_norm[1], e.bounds_norm[0]))
 
 
-def _named_for_screen_readers(el: Element) -> bool:
-    """Rapido's rides are neither buttons nor clickable, but each has a spoken name of its own.
+_OPENS_A_PAGE = frozenset({"open_app", "open_intent", "tap", "back", "type_text"})
+_MOVES_ABOUT = re.compile(
+    r"\W*(?:(?:go |navigate )?back|navigate up|close|dismiss|search|menu|open menu|next page|previous page)"
+    r"(?: button| icon)?\W*", re.IGNORECASE)
 
-    Guide only: there the user looks at it and taps it herself.
+
+def _named_for_screen_readers(el: Element) -> bool:
+    """Rapido's rides and its Back button are neither buttons nor clickable, but each has a spoken
+    name of its own. In Guide the user looks at it and taps it herself; Action presses only the
+    ones that move through pages ([_MOVES_ABOUT]).
     """
     return (el.role.value == "other" and bool(el.desc) and not el.text
             and el.clickable_ancestor_id is None
@@ -498,7 +517,8 @@ def validate_action_decision(
                 return None, err
             el = _name_inside(el, by_id, snap.package)
             if not el.clickable and not _is_unmarked_button(el) and not _reads_as_input(el) and not (
-                    guided and _named_for_screen_readers(el)):
+                    _named_for_screen_readers(el)
+                    and (guided or _MOVES_ABOUT.fullmatch(_label(el)))):
                 anc = by_id.get(el.clickable_ancestor_id or "")
                 if anc is None or not anc.clickable:
                     return None, f"element_id '{el_id}' is not clickable"
@@ -717,6 +737,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                 continue
             if _may_scroll_on(run, snap):
                 return _command(run, snap, "tree", [WireStep(action="scroll_down")])
+            if run.executed and run.executed[-1]["action"] in _OPENS_A_PAGE:
+                # Letterboxd shows its tabs first and the rest a second later: the page was read early.
+                return _command(run, snap, "tree", [WireStep(action="wait")])
             if attempt == 0:
                 err = _TRY_ANOTHER_WAY
                 continue
@@ -1082,6 +1105,9 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
         match = match_intent(run.goal, local_day(event), run.language)
         if match is not None:
             writes_herself = run.mode == "guide" and match.kind == "WRITE_EMAIL"
+            if (match.kind == "WRITE_EMAIL" and match.question
+                    and asks_for_empty_email(run.spoken or run.goal)):
+                match = replace(match, question=None, spec={**match.spec, "empty": True})
             if match.question and not writes_herself:
                 return _done(run, "ask_user", "intent_needs_detail", run.language,
                              speech=match.question, chip_list=match.options)
@@ -1208,13 +1234,17 @@ def _restated(run: ActionRun, goal: str) -> ActionRun:
     return run if goal == run.goal else run.model_copy(update={"goal": goal, "spoken": run.goal})
 
 
+_TYPING_FAILED = frozenset({"type_not_confirmed", "type_no_focus", "type_focus_not_editable",
+                            "type_commit_failed", "type_set_text_failed"})
+
+
 def _phone_refused(run: ActionRun, why: str) -> dict[str, Any]:
     """The phone did not do the step. A missing app ends quietly, with its name."""
     if why in ("app_not_installed", "app_store_page"):
         name = str((run.pending_steps or [{}])[0].get("label") or "")
         return _done(run, "stopped", why, run.language,
                      speech=guide_say(why, run.language, x=name))
-    name = str((run.pending_steps or [{}])[0].get("label") or "")
+    name = str((run.pending_steps or [{}])[0].get("label") or "") or app_said(run.goal) or ""
     if why == "open_app_failed" and name:
         return _done(run, "failed", why, run.language,
                      speech=msg("app_did_not_open", run.language).format(x=name))
@@ -1319,7 +1349,12 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         why = str(event.get("reason_code") or "unknown")
         if why == "open_intent_failed" and snap is not None and _opened_settings_page(run):
             return _open_main_settings(run, snap)
-        return _phone_refused(run, why)
+        if why not in _TYPING_FAILED or snap is None or run.mode == "guide":
+            return _phone_refused(run, why)
+        # The words did not arrive. That refuses nothing: the page is planned again, as after any
+        # step without an effect, and three failures in a row still end the run.
+        step_failed(run, snap)
+        outcome = "INVALID"
     # DONE (possibly a partial chunk) or INVALID (stale / unknown target): record what ran.
     for step in run.pending_steps[:executed]:
         run.executed.append({

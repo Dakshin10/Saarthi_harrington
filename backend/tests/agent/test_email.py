@@ -88,3 +88,24 @@ async def test_the_words_of_an_email_are_not_a_request_to_pay(
     assert (st.directive or {})["outcome"] == "refused"
     st = await start(new_state(), "send 500 rupees to Ravi", HOME)
     assert (st.directive or {})["outcome"] == "refused"
+
+
+@pytest.mark.parametrize(("spoken", "empty"), [
+    ("Open Gmail and start a new email", True), ("compose a new email", True),
+    ("open gmail and compose a mail", True), ("write an email to my son", False),
+    ("send an email", False), ("open gmail", False),
+])
+def test_only_a_wish_for_an_empty_email_is_not_asked_for_its_text(spoken: str, empty: bool) -> None:
+    from app.agent.action_email import asks_for_empty_email
+
+    assert asks_for_empty_email(spoken) is empty
+
+
+async def test_an_empty_email_is_opened_without_a_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.agent.test_action_mode import new_state, scripted, start
+    from tests.agent.test_dead_ends import GO, _full
+
+    scripted(monkeypatch)
+    state = await start(new_state(), "compose a new email", _full(GO))
+    intent = state.directive["steps"][0]["intent"]
+    assert intent["kind"] == "WRITE_EMAIL" and intent["empty"] is True
