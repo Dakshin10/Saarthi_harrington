@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'saarthi_bridge.dart';
+
 /// Supported UI & voice languages — only ONE language is displayed at a time.
 enum AppLanguage {
   en('en', 'English', Locale('en', 'IN')),
@@ -45,6 +47,7 @@ class AppLanguageController extends ValueNotifier<AppLanguage> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefKey, lang.code);
+      await SaarthiBridge.redrawWidgets();
     } catch (_) {
       // Ignore storage errors in widget tests
     }

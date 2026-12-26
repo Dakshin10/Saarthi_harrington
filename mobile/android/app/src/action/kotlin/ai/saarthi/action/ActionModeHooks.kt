@@ -3,6 +3,7 @@ package ai.saarthi.action
 import ai.saarthi.action.control.ShizukuControlHost
 import ai.saarthi.action.exec.AccessibilityActionExecutor
 import ai.saarthi.action.exec.ActionTypist
+import ai.saarthi.action.widget.SaarthiWidget
 import ai.saarthi.mode.ModeHooks
 import ai.saarthi.mode.ModeHost
 import android.content.Context
@@ -17,6 +18,7 @@ import android.content.Context
  * - `actionSetGuideUserOpensApps` {on} → Boolean: in Guide the user opens the app, or Saarthi does
  * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent, mode?} → Boolean; mode "guide" needs no consent
  * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
+ * - `actionRedrawWidgets`: the app's language changed
  */
 class ActionModeHooks : ModeHooks {
     override val actionModeAvailable: Boolean get() = true
@@ -80,6 +82,11 @@ class ActionModeHooks : ModeHooks {
             }
             "actionSteer" -> {
                 (args["text"] as? String)?.let { controller?.steer(it) }
+                true
+            }
+            "actionRedrawWidgets" -> {
+                val c = ctx ?: return false
+                SaarthiWidget.redrawAll(c)
                 true
             }
             "actionTeachBack" -> {

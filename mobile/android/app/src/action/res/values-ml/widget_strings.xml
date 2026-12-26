@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets. The same words as the app where it has them (see action_mode.dart and voice_session_widgets.dart). NEEDS NATIVE REVIEW. -->
+<resources>
+    <string name="widget_name">സാരഥി</string>
+    <string name="widget_talk">സംസാരിക്കാൻ ടാപ്പ് ചെയ്യൂ</string>
+    <string name="widget_talk_label">സാരഥിയോട് സംസാരിക്കൂ</string>
+    <string name="widget_talk_title">സാരഥി: സംസാരിക്കാൻ ടാപ്പ് ചെയ്യൂ</string>
+    <string name="widget_talk_about">ടാപ്പ് ചെയ്ത് സംസാരിക്കൂ. സാരഥി തുറന്ന് ഉടനെ കേൾക്കും.</string>
+</resources>

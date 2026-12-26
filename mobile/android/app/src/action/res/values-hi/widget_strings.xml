@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets. The same words as the app where it has them (see action_mode.dart and voice_session_widgets.dart). -->
+<resources>
+    <string name="widget_name">सारथी</string>
+    <string name="widget_talk">बोलने के लिए दबाएँ</string>
+    <string name="widget_talk_label">सारथी से बात करें</string>
+    <string name="widget_talk_title">सारथी: बोलने के लिए दबाएँ</string>
+    <string name="widget_talk_about">दबाएँ और बोलें। सारथी खुलकर तुरंत सुनता है।</string>
+</resources>

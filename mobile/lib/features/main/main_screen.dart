@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../companion/companion_bridge.dart';
 import '../../companion/family/family_link_api.dart';
@@ -19,6 +20,7 @@ import '../../core/vision_always_on.dart';
 import '../../core/speech_to_text.dart';
 import '../../core/starter_curriculum.dart';
 import '../../core/user_profile.dart';
+import '../../core/widget_tap.dart';
 import '../confirm/confirm_policy.dart';
 import '../conversation/conversation_controller.dart';
 import '../conversation/voice_screen_router.dart';
@@ -93,6 +95,9 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   /// This screen started the open conversation, so it must end it when it goes away.
   bool _ownsConversation = false;
 
+  /// Done once the phone has said which modes it has and whether the user agreed to Action.
+  late Future<void> _modeRead;
+
   VoiceSessionDriver get _voice => _controller.voice;
 
   @override
@@ -109,7 +114,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       startPolling: widget.familyPolling,
     );
     _refreshPermissions();
-    unawaited(ActionMode.refresh());
+    _modeRead = ActionMode.refresh();
     unawaited(VisionAlwaysOn.ensure(setupDoneKey: kOnboardingDoneKey));
     if (widget.familyConnected == null) {
       unawaited(CompanionBridge.refreshLocalFamilyConnected());
@@ -220,11 +225,46 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// A request said during a guide ("actually, open YouTube") starts here as a new conversation.
+  /// What was asked for outside this screen: a tap on a home screen widget, or a request said during
+  /// a guide ("actually, open YouTube"), which starts here as a new conversation.
   Future<void> _startPendingRequest() async {
+    final tap = WidgetTap.from(await SaarthiBridge.takeWidgetTap());
+    if (tap != null) return _startWidgetTap(tap);
     final request = await SaarthiBridge.takePendingRequest();
     if (!mounted || request == null || request.trim().isEmpty) return;
     unawaited(_openVoice(text: request, fromVoice: true));
+  }
+
+  /// Goes to the main page, takes over the widget's mode, then listens. An open conversation is ended
+  /// first, so two microphones never run.
+  Future<void> _startWidgetTap(WidgetTap tap) async {
+    await _modeRead;
+    final setupDone = await _setupDone();
+    if (!mounted) return;
+    if (!setupDone) {
+      unawaited(Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false));
+      return;
+    }
+    final page = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == page || route.isFirst);
+    _endVoice();
+    final mode = tap.mode;
+    if (mode != null && !ActionMode.select(mode) && tap.action == null && ActionMode.available.value) {
+      await chooseAssistMode(context, appLanguage.value, mode);
+      return;
+    }
+    if (tap.action == null) return;
+    unawaited(SaarthiBridge.stopActiveGuidance());
+    if (ActionMode.available.value) unawaited(SaarthiBridge.actionStop(silent: true));
+    unawaited(_openVoice());
+  }
+
+  Future<bool> _setupDone() async {
+    try {
+      return (await SharedPreferences.getInstance()).getBool(kOnboardingDoneKey) ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// The one way to start a request. Without [text] it listens at once; with [text] it answers that

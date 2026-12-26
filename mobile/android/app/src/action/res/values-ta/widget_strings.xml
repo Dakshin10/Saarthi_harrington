@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets. The same words as the app where it has them (see action_mode.dart and voice_session_widgets.dart). -->
+<resources>
+    <string name="widget_name">சாரதி</string>
+    <string name="widget_talk">பேசத் தட்டவும்</string>
+    <string name="widget_talk_label">சாரதியிடம் பேசவும்</string>
+    <string name="widget_talk_title">சாரதி: பேசத் தட்டவும்</string>
+    <string name="widget_talk_about">தட்டிவிட்டுப் பேசுங்கள். சாரதி திறந்து உடனே கேட்கும்.</string>
+</resources>

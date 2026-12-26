@@ -17,5 +17,25 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- The address inside a widget's tap tells its buttons apart. It is not a page of the app. -->
+        <activity android:name="ai.saarthi.MainActivity">
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
+        </activity>
+
+        <!-- Home screen widgets. The system may send to them although they are not exported. -->
+        <receiver
+            android:name="ai.saarthi.action.widget.TalkWidget"
+            android:exported="false"
+            android:label="@string/widget_talk_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_talk_info" />
+        </receiver>
     </application>
 </manifest>

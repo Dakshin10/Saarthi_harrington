@@ -565,6 +565,10 @@ class SaarthiHostApiImpl(
                     // A request said mid-guide ("open YouTube") that the main screen should start.
                     result.success(ai.saarthi.voice.PendingAppRequest.take())
                 }
+                "takeWidgetTap" -> {
+                    // A tap on a home screen widget, read once by the main screen.
+                    result.success(ai.saarthi.voice.PendingWidgetTap.take()?.let { mapOf("action" to it.action, "mode" to it.mode) })
+                }
                 "isMediaPlaying" -> {
                     // A06: the answer window never opens the mic over media or music.
                     val audio = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager

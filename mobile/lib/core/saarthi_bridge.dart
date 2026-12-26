@@ -437,6 +437,23 @@ class SaarthiBridge {
     }
   }
 
+  /// Draws the home screen widgets again after the app's language changed. The guide build has none.
+  static Future<void> redrawWidgets() async {
+    try {
+      await _channel.invokeMethod<bool>('actionRedrawWidgets');
+    } catch (_) {}
+  }
+
+  /// The last tap on a home screen widget, read once; null when none.
+  static Future<Map<String, String?>?> takeWidgetTap() async {
+    try {
+      final tap = await _channel.invokeMethod<Map<dynamic, dynamic>>('takeWidgetTap');
+      return tap?.map((k, v) => MapEntry(k.toString(), v?.toString()));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// A06: true while media or music plays. On any error, true: the mic then stays closed.
   static Future<bool> isMediaPlaying() async {
     try {

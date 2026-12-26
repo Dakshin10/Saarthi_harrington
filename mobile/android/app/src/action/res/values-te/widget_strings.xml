@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets. The same words as the app where it has them (see action_mode.dart and voice_session_widgets.dart). NEEDS NATIVE REVIEW. -->
+<resources>
+    <string name="widget_name">సారథి</string>
+    <string name="widget_talk">మాట్లాడటానికి నొక్కండి</string>
+    <string name="widget_talk_label">సారథితో మాట్లాడండి</string>
+    <string name="widget_talk_title">సారథి: మాట్లాడటానికి నొక్కండి</string>
+    <string name="widget_talk_about">నొక్కి మాట్లాడండి. సారథి తెరుచుకుని వెంటనే వింటుంది.</string>
+</resources>

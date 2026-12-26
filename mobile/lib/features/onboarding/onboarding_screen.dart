@@ -404,7 +404,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         pageBuilder: (splashCtx, _, __) => IntroSplash(
-          onDone: () => Navigator.of(splashCtx).pushReplacementNamed('/home'),
+          onDone: () {
+            // A widget tapped during the setup must not open the microphone afterwards.
+            unawaited(SaarthiBridge.takeWidgetTap());
+            Navigator.of(splashCtx).pushReplacementNamed('/home');
+          },
         ),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       ),

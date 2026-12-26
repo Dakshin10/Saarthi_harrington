@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets. The same words as the app where it has them (see action_mode.dart and voice_session_widgets.dart). -->
+<resources>
+    <string name="widget_name">Saarthi</string>
+    <string name="widget_talk">Tap to talk</string>
+    <string name="widget_talk_label">Talk to Saarthi</string>
+    <string name="widget_talk_title">Saarthi: tap to talk</string>
+    <string name="widget_talk_about">Tap it and speak. Saarthi opens and listens at once.</string>
+</resources>
