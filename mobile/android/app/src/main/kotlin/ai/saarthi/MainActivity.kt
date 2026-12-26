@@ -13,4 +13,13 @@ class MainActivity : FlutterActivity() {
         SaarthiHostApiImpl(this, coordinator).register(flutterEngine)
         ai.saarthi.companion.CompanionBridge.register(flutterEngine, this)
     }
+
+    /**
+     * A keyboard that closed while another app was in front was not told to this page: it kept an
+     * empty space there, over the text box and the mode buttons.
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) window.decorView.requestApplyInsets()
+    }
 }

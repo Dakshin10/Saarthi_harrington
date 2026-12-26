@@ -276,6 +276,20 @@ void main() {
         expect(api.planned, 0);
       });
 
+      test('a question that needs a page to be shown is guided by the loop, not by the old guide', () async {
+        await loopOn();
+        final goals = <String>[];
+        ActionMode.startGuide = (g, l, u, j) async {
+          goals.add(g);
+          return true;
+        };
+        final reply = await ConversationController(backendApi: _FakeApi())
+            .reply('What will the weather be tomorrow?', fromVoice: true, progress: progress);
+        expect(await reply.launch!(), isTrue);
+        expect(goals, ['What will the weather be tomorrow?']);
+        expect(calls.where((c) => c.method == 'startGuidance'), isEmpty);
+      });
+
       test('a question is answered, not guided; "how do I" is guided', () async {
         await loopOn();
         final api = _FakeApi();

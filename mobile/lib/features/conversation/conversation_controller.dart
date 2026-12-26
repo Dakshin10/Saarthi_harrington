@@ -275,6 +275,10 @@ class ConversationController implements VoiceSessionHost {
     }
     final plan = await api.sendUtterance(text, language);
     _askedBack = plan.steps.isEmpty && plan.chips.isNotEmpty;
+    // "What will the weather be tomorrow?" has no answer in words: a page is to be shown. Then the
+    // same guide does it as for every other request, not the old one.
+    final shows = plan.steps.isNotEmpty || plan.launchTargetOnStart;
+    if (shows && ActionMode.guideLoop && !answersOldGuide && !_whatsAppCall.hasMatch(text)) return _guideReply(task);
     return _replyForPlan(plan, text);
   }
 
