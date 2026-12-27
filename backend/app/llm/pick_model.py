@@ -63,12 +63,14 @@ class Item:
     element: Element
     name: str
     kind: str
+    # What is pressed or typed into: the field itself when [element] is only the name inside it.
+    target: Element
 
     def line(self) -> str:
         return f"{self.letter}. {self.name} ({self.kind})"
 
     def told(self) -> dict[str, str]:
-        return {"letter": self.letter, "id": self.element.id, "name": self.name,
+        return {"letter": self.letter, "id": self.target.id, "name": self.name,
                 "kind": self.kind}
 
 
@@ -85,6 +87,12 @@ def _name(el: Element, goal: str) -> str:
     if text and desc and text.casefold() != desc.casefold():
         return sanitize_untrusted_text(f"{text} ({desc})", max_len=_NAME_LENGTH)
     return text or desc
+
+
+def _target(el: Element, snap: ScreenSnapshot) -> Element:
+    """Some apps write a field's name into a text inside the field, which has none itself."""
+    around = next((e for e in snap.elements if e.id == el.clickable_ancestor_id), None)
+    return around if around is not None and around.role.value == "edit_text" else el
 
 
 def _kind(el: Element) -> str:
@@ -116,7 +124,8 @@ def _refused(run: ActionRun, snap: ScreenSnapshot, earlier: list[dict[str, Any]]
     in_vain = {el.id for el in snap.elements
                if any(tried_in_vain(run, WireStep(action=a, label=_label(el)), snap)
                       for a in ("tap", "type_text"))}
-    return turned_down | in_vain
+    refused = turned_down | in_vain
+    return refused | {el.id for el in snap.elements if _target(el, snap).id in refused}
 
 
 def list_items(run: ActionRun, snap: ScreenSnapshot, without: set[str]) -> list[Item]:
@@ -128,7 +137,7 @@ def list_items(run: ActionRun, snap: ScreenSnapshot, without: set[str]) -> list[
     if seed:  # the same items under other letters, to see whether the place in the list decides
         chosen = random.Random(f"{seed}:{run.goal}").sample(chosen, len(chosen))
     goal = f"{run.goal} {run.spoken or ''}"
-    return [Item(letter, el, _name(el, goal), _kind(el))
+    return [Item(letter, el, _name(el, goal), _kind(_target(el, snap)), _target(el, snap))
             for letter, el in zip(LETTERS, chosen, strict=False)]
 
 
@@ -267,7 +276,7 @@ async def pick(client: OllamaLLMClient, run: ActionRun, snap: ScreenSnapshot,
            else "bad_letter", "sure": sure.get(letter or ""), "letters": sure,
            "items": [i.told() for i in items], "offered": letters,
            "screen_items": len(snap.elements),
-           "picked_id": item.element.id if item else None, "decision": decision,
+           "picked_id": item.target.id if item else None, "decision": decision,
            "asked": asker.asked, "ms": round(sum(a["wall_ms"] for a in asker.asked), 1), **row}
     debug_trace.record("pick", **row)
     write_row("pick", **row)
@@ -278,15 +287,15 @@ async def pick(client: OllamaLLMClient, run: ActionRun, snap: ScreenSnapshot,
 
 async def _press_or_type(asker: _Asker, run: ActionRun, item: Item, text: str,
                          row: dict[str, Any]) -> dict[str, Any]:
-    if item.element.role.value != "edit_text":
-        return {"action": "tap", "element_id": item.element.id}
+    if item.target.role.value != "edit_text":
+        return {"action": "tap", "element_id": item.target.id}
     reply = await asker.ask("type", f"{text}\n\nThe person will type into: {item.line()}\n"
                             f"{WHAT_TO_TYPE}", _TYPED, _TYPING_TOKENS)
     typed = " ".join((_value(reply) or "").split())
     if not said_by_user(typed, run):
         row["note"] = "typed_words_not_from_request" if typed else "nothing_to_type"
         return dict(_NOT_THERE)
-    return {"action": "type_text", "element_id": item.element.id, "text": typed}
+    return {"action": "type_text", "element_id": item.target.id, "text": typed}
 
 
 async def _done(asker: _Asker, run: ActionRun, snap: ScreenSnapshot, items: list[Item], text: str,

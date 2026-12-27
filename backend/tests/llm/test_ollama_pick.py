@@ -263,3 +263,13 @@ async def test_on_and_off_are_said_only_of_things_that_have_them() -> None:
     text = fake.sent[0]["messages"][1]["content"]
     assert "A. Yoga (button)" in text and "B. Sound (switch, off)" in text
     assert "C. Lessons (button, on)" in text
+
+
+async def test_a_field_whose_name_is_a_text_inside_it_is_typed_into() -> None:
+    fake = Fake("A", "lemon rice")
+    directive = await decide(run_for("Search for lemon rice"), page(
+        el(0, None, ElementRole.edit_text),
+        el(1, "Search dishes", ElementRole.text, clickable=False, clickable_ancestor_id="e0")))
+    assert "A. Search dishes (text field)" in fake.sent[0]["messages"][1]["content"]
+    step = directive["steps"][0]
+    assert (step["action"], step["element_id"], step["text"]) == ("type_text", "e0", "lemon rice")
