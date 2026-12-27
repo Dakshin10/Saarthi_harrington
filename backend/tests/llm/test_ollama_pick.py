@@ -68,7 +68,7 @@ class Fake:
         if isinstance(reply, Exception):
             raise reply
         content = json.dumps(reply)
-        first = next(iter(reply.values()))
+        first = reply
         return httpx.Response(200, json={
             "message": {"content": content}, "prompt_eval_count": 90, "eval_count": 5,
             "total_duration": 5_000_000,
@@ -149,13 +149,15 @@ async def test_health_wants_exactly_the_configured_model() -> None:
 
 
 async def test_a_letter_becomes_a_tap_and_the_request_has_the_agreed_form() -> None:
-    fake = Fake({"letter": "B"})
+    fake = Fake("B")
     directive = await decide(run_for("Open the offers"), page(el(0, "Menu"), el(1, "Offers")))
     assert directive["steps"][0]["element_id"] == "e1"
     sent = fake.sent[0]
     assert sent["model"] == "qwen3-vl:2b-instruct" and sent["stream"] is False
-    assert sent["options"] == {"temperature": 0, "seed": 7, "num_ctx": 4096, "num_predict": 16}
-    assert sent["format"]["properties"]["letter"]["enum"] == ["A", "B", "R", "Z", "N"]
+    assert sent["options"] == {"temperature": 0, "seed": 7, "num_ctx": 4096, "num_predict": 16,
+                               "repeat_penalty": 1.0, "presence_penalty": 0.0,
+                               "frequency_penalty": 0.0}
+    assert sent["format"]["enum"] == ["A", "B", "R", "Z", "N"]
     text = sent["messages"][1]["content"]
     assert "A. Menu (button)\nB. Offers (button)" in text and "e1" not in text
     assert rows()[0]["sure"] == pytest.approx(0.9, abs=0.01)
@@ -197,7 +199,7 @@ def test_another_order_has_the_same_items(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 async def test_a_text_field_is_typed_into_with_the_users_words() -> None:
-    fake = Fake({"letter": "A"}, {"text": "lemon rice"})
+    fake = Fake("A", "lemon rice")
     directive = await decide(run_for("Search for lemon rice"),
                              page(el(0, "Search", ElementRole.edit_text)))
     step = directive["steps"][0]
@@ -206,7 +208,7 @@ async def test_a_text_field_is_typed_into_with_the_users_words() -> None:
 
 
 async def test_words_the_user_never_said_are_not_typed() -> None:
-    Fake({"letter": "A"}, {"text": "lemon rice with extra ghee"})
+    Fake("A", "lemon rice with extra ghee")
     directive = await decide(run_for("Search for lemon rice"),
                              page(el(0, "Search", ElementRole.edit_text)))
     assert (directive["type"], directive["reason_code"]) == ("ACTION_DONE", "target_not_found")
@@ -214,40 +216,40 @@ async def test_words_the_user_never_said_are_not_typed() -> None:
 
 
 async def test_n_scrolls_when_the_page_goes_on_and_else_says_not_found() -> None:
-    Fake({"letter": "N"})
+    Fake("N")
     more = await decide(run_for("Open yoga"), page(el(0, "Rice"), can_scroll_down=True))
     assert more["steps"][0]["action"] == "scroll_down"
-    fake = Fake({"letter": "N"})
+    fake = Fake("N")
     end = await decide(run_for("Open yoga"), page(el(0, "Rice")))
     assert end["reason_code"] == "target_not_found" and end["outcome"] != "done"
     assert len(fake.sent) == 1, "the same question is not asked twice"
 
 
 async def test_done_needs_a_proof_that_the_rules_accept() -> None:
-    Fake({"letter": "Z"}, {"letter": "A"})
+    Fake("Z", "A")
     snap = page(el(0, "Reading list", ElementRole.text, clickable=False), el(1, "Save"))
     assert (await decide(run_for("Open the reading list"), snap))["reason_code"] == "model_done"
-    fake = Fake({"letter": "Z"}, {"letter": "N"}, {"letter": "B"})
+    fake = Fake("Z", "N", "B")
     refused = await decide(run_for("Open the reading list"), snap)
     assert refused["steps"][0]["element_id"] == "e1"
-    assert "Z" not in fake.sent[2]["format"]["properties"]["letter"]["enum"]
+    assert "Z" not in fake.sent[2]["format"]["enum"]
 
 
 async def test_dead_ends_are_not_offered_again() -> None:
-    fake = Fake({"letter": "A"})
+    fake = Fake("A")
     await decide(run_for("Open yoga", no_effect=["page|tap|Yoga"] * 2),
                  page(el(0, "Yoga"), el(1, "Yoga classes")))
     assert "A. Yoga classes (button)" in fake.sent[0]["messages"][1]["content"]
 
 
 async def test_no_answer_ends_the_run_without_another_model() -> None:
-    for broken in (httpx.ConnectError("x"), httpx.ReadTimeout("x"), {"letter": "Q"}):
+    for broken in (httpx.ConnectError("x"), httpx.ReadTimeout("x"), "Q"):
         Fake(broken)
         directive = await decide(run_for("Open yoga"), page(el(0, "Yoga")))
         assert (directive["outcome"], directive["reason_code"]) == ("failed", "model_unavailable")
 
 
 async def test_the_guide_gets_the_same_pick() -> None:
-    Fake({"letter": "A"})
+    Fake("A")
     directive = await decide(run_for("Show me yoga", mode="guide"), page(el(0, "Yoga")))
     assert directive["speech_text"] == "Tap Yoga."

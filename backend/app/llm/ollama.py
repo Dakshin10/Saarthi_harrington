@@ -33,6 +33,9 @@ PROVIDER = "ollama"
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "host.docker.internal"})
 _SEED = 7
 _TOP_LOGPROBS = 20
+# Ollama's default repeat_penalty (1.1) punishes words that stand shortly before the answer. Here
+# those are the letters of the items: the model gave "D" 96 % and Ollama still wrote "N".
+_NO_PENALTIES = {"repeat_penalty": 1.0, "presence_penalty": 0.0, "frequency_penalty": 0.0}
 _HEALTH_TIMEOUT_SECONDS = 2.0
 _NS_PER_MS = 1_000_000
 # Frames that only pass a call on: the place that is reported is the one behind them.
@@ -137,7 +140,7 @@ class OllamaLLMClient:
                     "stream": False, "keep_alive": s.ollama_keep_alive, "format": schema,
                     "logprobs": True, "top_logprobs": _TOP_LOGPROBS,
                     "options": {"temperature": 0, "seed": _SEED, "num_ctx": s.ollama_num_ctx,
-                                "num_predict": max_tokens},
+                                "num_predict": max_tokens, **_NO_PENALTIES},
                 })
                 resp.raise_for_status()
                 body = resp.json()

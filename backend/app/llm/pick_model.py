@@ -167,44 +167,38 @@ def allowed(run: ActionRun, snap: ScreenSnapshot, items: list[Item],
 
 
 def _one_of(letters: list[str]) -> dict[str, Any]:
-    return {"type": "object", "properties": {"letter": {"type": "string", "enum": letters}},
-            "required": ["letter"], "additionalProperties": False}
+    """Only the letter. Inside {"letter": ...} the model writes a frame first, and its answer
+    changed with it."""
+    return {"type": "string", "enum": letters}
 
 
-_TYPED = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"],
-          "additionalProperties": False}
+_TYPED = {"type": "string"}
 
 
 # --- The answer ----------------------------------------------------------------------------------
 
 
-def _value(reply: LocalReply, name: str) -> str | None:
+def _value(reply: LocalReply) -> str | None:
     if reply.text is None:
         return None
     try:
-        data = json.loads(reply.text)
+        value = json.loads(reply.text)
     except ValueError:
         return None
-    value = data.get(name) if isinstance(data, dict) else None
     return value if isinstance(value, str) else None
 
 
-def how_sure(reply: LocalReply, letter: str | None, letters: list[str]) -> dict[str, float]:
-    """Probability of each allowed letter where the letter was written, highest first."""
-    for written, others in reply.choices:
-        if letter is None or written.strip().strip('"') != letter:
-            continue
-        found: dict[str, float] = {}
-        for token, p in others.items():
-            name = token.strip().strip('"')
-            if name in letters:
-                found[name] = found.get(name, 0.0) + p
-        total = sum(found.values())
-        if total <= 0:
-            return {}
-        return {k: round(v / total, 4) for k, v in
-                sorted(found.items(), key=lambda kv: -kv[1])}
-    return {}
+def how_sure(reply: LocalReply, letters: list[str]) -> dict[str, float]:
+    """Probability of each allowed letter at the start of the answer, highest first."""
+    found: dict[str, float] = {}
+    for token, p in (reply.choices[0][1] if reply.choices else {}).items():
+        name = token.strip().strip('"')
+        if name in letters:
+            found[name] = found.get(name, 0.0) + p
+    total = sum(found.values())
+    if total <= 0:
+        return {}
+    return {k: round(v / total, 4) for k, v in sorted(found.items(), key=lambda kv: -kv[1])}
 
 
 def said_by_user(text: str, run: ActionRun) -> bool:
@@ -247,7 +241,7 @@ async def pick(client: OllamaLLMClient, run: ActionRun, snap: ScreenSnapshot,
     text = question(run, snap, items)
     asker = _Asker(client)
     reply = await asker.ask("pick", text, _one_of(letters), _LETTER_TOKENS)
-    letter = _value(reply, "letter")
+    letter = _value(reply)
     if letter not in letters:
         letter = None
     item = next((i for i in items if i.letter == letter), None)
@@ -263,7 +257,7 @@ async def pick(client: OllamaLLMClient, run: ActionRun, snap: ScreenSnapshot,
         decision = dict(_NOT_THERE)
     else:
         decision = {"action": "back" if letter == BACK else "scroll_down"}
-    sure = how_sure(reply, letter, letters)
+    sure = how_sure(reply, letters)
     row = {"run_id": run.run_id, "mode": run.mode, "step": run.step_count + 1,
            "attempt": len(earlier) + 1, "app": snap.package, "snapshot_id": snap.snapshot_id,
            "letter": letter, "reason": reply.reason if letter or reply.reason != "ok"
@@ -285,7 +279,7 @@ async def _press_or_type(asker: _Asker, run: ActionRun, item: Item, text: str,
         return {"action": "tap", "element_id": item.element.id}
     reply = await asker.ask("type", f"{text}\n\nThe person will type into: {item.line()}\n"
                             f"{WHAT_TO_TYPE}", _TYPED, _TYPING_TOKENS)
-    typed = " ".join((_value(reply, "text") or "").split())
+    typed = " ".join((_value(reply) or "").split())
     if not said_by_user(typed, run):
         row["note"] = "typed_words_not_from_request" if typed else "nothing_to_type"
         return dict(_NOT_THERE)
@@ -299,9 +293,9 @@ async def _done(asker: _Asker, run: ActionRun, snap: ScreenSnapshot, items: list
     letters = [*(i.letter for i in items), NONE]
     reply = await asker.ask("proof", f"{text}\n\nYou said that the goal is already reached.\n"
                             f"{WHAT_PROVES_IT}", _one_of(letters), _LETTER_TOKENS)
-    proof = _value(reply, "letter")
+    proof = _value(reply)
     row["proof"] = proof
-    row["proof_sure"] = how_sure(reply, proof, letters).get(proof or "")
+    row["proof_sure"] = how_sure(reply, letters).get(proof or "")
     shown = next((i.element.id for i in items if i.letter == proof), None)
     return {"action": "done", "element_id": shown}
 
