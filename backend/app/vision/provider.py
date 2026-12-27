@@ -17,6 +17,7 @@ import httpx
 
 from app.core.config import get_settings
 from app.integrations.embedder import GroqRateLimitedError
+from app.llm.cloud_guard import forbid_cloud_model
 
 
 @dataclass(frozen=True)
@@ -154,4 +155,5 @@ def get_vision_provider() -> VisionProvider:
     if not has_usable_groq_key(settings.groq_api_key):
         # Keyless: never invent a selection.
         return MockVisionProvider(MockMode.ABSTAIN)
+    forbid_cloud_model("Groq vision")
     return GroqQwenVisionProvider()

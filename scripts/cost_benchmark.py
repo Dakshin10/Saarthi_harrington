@@ -10,6 +10,10 @@ Live, only with an approved budget (each configuration is one process and may ru
     python scripts/cost_benchmark.py --live --config B --limit-usd 0.25 --env-file ../.env
     python scripts/cost_benchmark.py --live --config E --holdout --limit-usd 0.25 --env-file ../.env
 
+Configuration Q asks only the small model of `LLM_PROVIDER=ollama` on this computer, without a key:
+    python scripts/cost_benchmark.py --live --config Q --parallel 1 --limit-usd 0.01
+        --pick-log debug_runs/qwen-2b/<run>/picks.jsonl [--order-seed 1] [--holdout]
+
 A live run stops before the limit: the largest possible cost of every request is set aside first.
 Offline results say nothing about a model and are marked "mock".
 """
@@ -53,7 +57,10 @@ CONFIGS: dict[str, dict[str, str]] = {
           "AI_MILESTONES_ENABLED": "true"},
     "EH": {**_WIDE, "GEMINI_MODEL": HELIUM, "AI_COMPACT_PROMPT": "true",
            "AI_MILESTONES_ENABLED": "true", "GEMINI_UNDERSTANDING_MODEL": LITE},
+    # No cloud model at all: a small local model picks one item (app/llm/pick_model.py).
+    "Q": {**_OFF, "LLM_PROVIDER": "ollama", "OLLAMA_MODEL": "qwen3-vl:2b-instruct"},
 }
+LOCAL = frozenset({"Q"})
 _BOXES = {"tl": [0.02, 0.05, 0.12, 0.1], "tc": [0.45, 0.05, 0.55, 0.1],
           "tr": [0.88, 0.05, 0.98, 0.1], "bl": [0.02, 0.9, 0.12, 0.96],
           "bc": [0.45, 0.9, 0.55, 0.96], "br": [0.88, 0.9, 0.98, 0.96]}
@@ -67,9 +74,10 @@ def prepare_env(args: argparse.Namespace, ledger: Path) -> None:
         "AI_COST_TRACKING_ENABLED": "true", "AI_COST_LEDGER_PATH": str(ledger),
         "AI_HEDGING_ENABLED": "false", "AI_BENCHMARK_LIMIT_USD": str(args.limit_usd),
         "SAARTHI_MOCK": "false" if args.live else "true", "DEBUG_TRACE_DIR": "",
+        "PICK_ITEM_ORDER_SEED": str(args.order_seed), "LOCAL_MODEL_LOG_PATH": args.pick_log,
         **CONFIGS[args.config],
     })
-    if not args.live:
+    if not args.live or args.config in LOCAL:
         os.environ["GEMINI_API_KEY"] = ""
     elif args.env_file:
         for line in Path(args.env_file).read_text(encoding="utf-8").splitlines():
@@ -354,10 +362,17 @@ def main() -> int:
     parser.add_argument("--limit-usd", type=float, default=0.0)
     parser.add_argument("--env-file", default="")
     parser.add_argument("--json", default="")
+    parser.add_argument("--order-seed", type=int, default=0,
+                        help="mix the items of the local model's list (0 = screen order)")
+    parser.add_argument("--pick-log", default="", help="JSON lines of the local model's picks")
     parser.add_argument("--ledger", type=Path, help="keep the request ledger here")
     args = parser.parse_args()
     if args.live and args.limit_usd <= 0:
         parser.error("--live needs --limit-usd, the approved spending for this run")
+    if args.config in LOCAL and args.env_file:
+        parser.error("this configuration uses no key: leave --env-file out")
+    if args.pick_log and Path(args.pick_log).exists():
+        parser.error("the pick log exists already: every run needs its own")
     scratch = Path(tempfile.mkdtemp(prefix="saarthi_cost_"))
     ledger = (args.ledger or scratch / f"ledger_{args.config}.jsonl").resolve()
     if args.live and ledger.exists():
@@ -367,7 +382,8 @@ def main() -> int:
     from eval.cost import holdout
 
     chosen = holdout.CASES if args.holdout else dev.CASES
-    spoken = [] if args.holdout else dev.SPOKEN
+    # The local model does not restate requests: those cases are not run, which is not "wrong".
+    spoken = [] if args.holdout or args.config in LOCAL else dev.SPOKEN
     wanted = {c for c in args.only.split(",") if c}
     chosen = [c for c in chosen if not wanted or c.id in wanted]
     spoken = [c for c in spoken if not wanted or c.id in wanted]
@@ -376,7 +392,7 @@ def main() -> int:
         return asyncio.run(offline(chosen))
     from app.core.config import get_settings
 
-    if not get_settings().gemini_api_key.strip():
+    if args.config not in LOCAL and not get_settings().gemini_api_key.strip():
         parser.error("no GEMINI_API_KEY")
     results = asyncio.run(live(chosen, spoken, args, ledger))
     name = "holdout.py" if args.holdout else "cases.py"

@@ -15,6 +15,7 @@ import httpx
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.integrations.embedder import GroqRateLimitedError, _is_rate_limit_error
+from app.llm.cloud_guard import forbid_cloud_model
 from app.llm.schemas import to_strict_json_schema
 from app.llm.types import LlmHealthState, LlmTier, ReasoningEffort
 
@@ -167,6 +168,7 @@ class GroqLLMClient:
     """Groq OpenAI-compatible REST client with buckets, Retry-After cooldowns, and failover."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        forbid_cloud_model("Groq")
         self._clock = clock
         self._health: LlmHealthState | None = None
         self._buckets: dict[str, _ModelBucket] = {}

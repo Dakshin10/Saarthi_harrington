@@ -1,6 +1,7 @@
 """Process-wide factory for the active LLMClient.
 
-`LLM_PROVIDER` picks the provider for every text reasoning call: "gemini" (default) or "groq".
+`LLM_PROVIDER` picks the provider for every text reasoning call: "gemini" (default), "groq", or
+"ollama" (experiment: a local model that only picks items, app/llm/pick_model.py).
 There is no automatic substitution between them: with "gemini", Groq is never called.
 """
 from __future__ import annotations
@@ -11,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.llm.client import LLMClient
 from app.llm.gemini import GeminiLLMClient
 from app.llm.groq import GroqLLMClient, has_usable_groq_key
+from app.llm.ollama import OllamaLLMClient
 from app.llm.stub import StubGroqClient
 
 _override_client: LLMClient | None = None
@@ -25,11 +27,12 @@ def set_llm_client(client: LLMClient | None) -> None:
 
 
 def llm_provider(settings: Settings | None = None) -> str:
-    """"gemini" or "groq" (anything else counts as groq). "stub" under SAARTHI_MOCK."""
+    """"gemini", "ollama" or "groq" (anything else counts as groq). "stub" under SAARTHI_MOCK."""
     s = settings or get_settings()
     if s.saarthi_mock:
         return "stub"
-    return "gemini" if s.llm_provider.strip().lower() == "gemini" else "groq"
+    name = s.llm_provider.strip().lower()
+    return name if name in ("gemini", "ollama") else "groq"
 
 
 def llm_configured(settings: Settings | None = None) -> bool:
@@ -38,6 +41,8 @@ def llm_configured(settings: Settings | None = None) -> bool:
     provider = llm_provider(s)
     if provider == "stub":
         return True
+    if provider == "ollama":  # no key: an address and a model are all it needs
+        return bool(s.ollama_base_url.strip() and s.ollama_model.strip())
     if provider == "gemini":
         if s.gemini_use_enterprise:
             return bool(s.gemini_api_key or s.gemini_project)
@@ -65,12 +70,16 @@ def get_llm_client() -> LLMClient:
         settings.llm_vision_model,
         settings.gemini_api_key,
         settings.gemini_model,
+        settings.ollama_base_url,
+        settings.ollama_model,
     )
     if _cached_client is None or _cached_key != key:
         if provider == "stub":
             _cached_client = StubGroqClient()
         elif provider == "gemini":
             _cached_client = GeminiLLMClient()
+        elif provider == "ollama":
+            _cached_client = OllamaLLMClient()
         else:
             _cached_client = GroqLLMClient()
         _cached_key = key

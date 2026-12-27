@@ -134,12 +134,15 @@ async def call_understanding(prompt: str) -> dict[str, Any] | None:
     return result if isinstance(result, dict) else None
 
 
-def _plain(text: str) -> str:
+def plain_words(text: str) -> str:
     """Lower case letters and digits only, so quotes and punctuation do not matter."""
     folded = unicodedata.normalize("NFC", text).casefold()
     kept = "".join(c if c.isalnum() or unicodedata.category(c).startswith("M") else " "
                    for c in folded)
     return " ".join(kept.split())
+
+
+_plain = plain_words
 
 
 def _digits(text: str) -> str:

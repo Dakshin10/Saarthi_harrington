@@ -23,6 +23,7 @@ from app.core import debug_trace
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.llm import cost_ledger
+from app.llm.cloud_guard import forbid_cloud_model
 from app.llm.gemini_retry import GeminiCallError, RequestSize, call_gemini
 from app.llm.groq import _bump_turn_usage, strip_json_fences
 from app.llm.types import LlmHealthState, LlmTier, ReasoningEffort
@@ -64,6 +65,7 @@ class GeminiLLMClient:
     """`LLMClient` over google-genai GenerateContent. One SDK client per instance."""
 
     def __init__(self, settings: Settings | None = None, client: Any | None = None) -> None:
+        forbid_cloud_model("Gemini")
         self._settings_override = settings
         self._client = client
         self._health: LlmHealthState | None = None

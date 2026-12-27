@@ -17,6 +17,7 @@ from typing import Any, Protocol
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.llm.cloud_guard import forbid_cloud_model
 from app.llm.gemini_retry import GeminiCallError, RequestSize, call_gemini
 from app.vision.gemini.schemas import ModelGrounding
 
@@ -131,6 +132,7 @@ class GeminiHydrogenProvider:
     name = "gemini"
 
     def __init__(self, settings: Settings | None = None, client: Any | None = None) -> None:
+        forbid_cloud_model("Gemini vision")
         self._settings = settings or get_settings()
         self._client = client
 

@@ -104,9 +104,13 @@ def shortlist_elements(
     *,
     goal: str = "",
     max_items: int = 32,
+    without: set[str] | None = None,
 ) -> list[Element]:
-    """Keep all elements on small screens; shortlist high-signal nodes on dense screens."""
-    if len(elements) <= 25 or len(elements) <= max_items:
+    """Keep all elements on small screens; shortlist high-signal nodes on dense screens.
+
+    With [without] (ids that are not wanted) small screens are shortlisted as well.
+    """
+    if without is None and (len(elements) <= 25 or len(elements) <= max_items):
         return list(elements)
 
     dropped = _spoken_for(elements)
@@ -117,7 +121,7 @@ def shortlist_elements(
         label = f"{el.text or ''} {el.desc or ''}".strip().lower()
         if not el.visible and not el.clickable and not el.scrollable:
             continue
-        if el.id in dropped:
+        if el.id in dropped or (without is not None and el.id in without):
             continue
         score = 0
         if el.clickable or el.clickable_ancestor_id in dropped:

@@ -386,8 +386,10 @@ def recipe_open_step(run: ActionRun) -> WireStep | None:
 
 
 def _gemini_client_for(model: str) -> Any:
+    from app.llm.cloud_guard import forbid_cloud_model
     from app.llm.gemini import GeminiLLMClient
 
+    forbid_cloud_model("Gemini")  # also when a client was kept from before
     settings = get_settings()
     cached = _CLIENTS.get(model)
     if cached is None:
@@ -849,10 +851,35 @@ def _page_proves_it(run: ActionRun, snap: ScreenSnapshot) -> bool:
     return asked_state(run.goal, snap.package) is not None  # its switch was just checked
 
 
+async def _ask_local_model(run: ActionRun, snap: ScreenSnapshot, prompt: str,
+                           earlier: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The same decision from a small local model, which only picks from a short list."""
+    from app.llm import pick_model
+    from app.llm.factory import get_llm_client
+
+    if earlier and pick_model.is_not_there(earlier[-1]):
+        return dict(earlier[-1])  # the same screen and the same question: the same answer
+    client: Any = get_llm_client()
+    raw, asked_now = await decision_cache.ask_once(
+        decision_cache.key(run.run_id, "pick", prompt, len(earlier)),
+        lambda: pick_model.pick(client, run, snap, earlier))
+    run.llm_calls += asked_now
+    if raw is not None:
+        earlier.append(raw)
+    return raw
+
+
 async def _ask_model(run: ActionRun, snap: ScreenSnapshot, prompt: str, route: Route,
-                     ) -> dict[str, Any] | None:
-    """The model's answer. A repeat of a question that is still open shares its answer."""
+                     earlier: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """The model's answer. A repeat of a question that is still open shares its answer.
+
+    [earlier] collects the answers that were turned down for this screen (local model only).
+    """
+    from app.llm.factory import llm_provider
+
     settings = get_settings()
+    if llm_provider(settings) == "ollama":
+        return await _ask_local_model(run, snap, prompt, [] if earlier is None else earlier)
     system = system_for(run, snap) if settings.ai_compact_prompt else None
     name = decision_cache.key(run.run_id, prompt, system, route.cheap)
     started = time.perf_counter()
@@ -898,6 +925,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         return _command(run, snap, "recipe", [step])
     told = False  # a search that looks unfinished is questioned once, with one more try
     raw: dict[str, Any] | None = None
+    earlier: list[dict[str, Any]] = []
     for attempt in range(_MODEL_TRIES + 1):
         if attempt >= _MODEL_TRIES + told:
             break
@@ -910,7 +938,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         route = Route(False, "second_opinion") if doubted else route_action(run, snap, attempt)
         with cost_ledger.decision("guide_step" if run.mode == "guide" else "action_step",
                                   route.reason) as asked:
-            raw = await _ask_model(run, snap, prompt, route)
+            raw = await _ask_model(run, snap, prompt, route, earlier)
         # Provider retries are already bounded. Only a concrete proposal can be corrected.
         if raw is None:
             cost_ledger.note_decision("no_answer", asked=asked)

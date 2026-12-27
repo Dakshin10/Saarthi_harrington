@@ -274,6 +274,24 @@ def settle(attempt: Attempt, result: str, *, resp: Any = None, http_status: Any 
     })
 
 
+def note_local(model: str, result: str, *, input_tokens: int, output_tokens: int,
+               ms: float) -> None:
+    """A question to a model on this computer: written down like the others, and free."""
+    asked = current_decision()
+    if asked is not None:
+        asked.attempts += 1
+        if result == "ok":
+            asked.model = model
+    _write({
+        "kind": "attempt", "attempt_id": f"att_{uuid.uuid4().hex[:12]}",
+        "attempt": asked.attempts if asked else 1, "backup": False, "model": model,
+        "result": result, "http_status": None, "ms": ms, "input_tokens": input_tokens,
+        "output_tokens": output_tokens, "thinking_tokens": 0, "cached_tokens": 0,
+        "total_tokens": input_tokens + output_tokens, "billing": "local", "cost_usd": 0.0,
+        "possible_usd": 0.0, "pricing": "local", "priced": True,
+    })
+
+
 def note_decision(validation: str, *, action: str | None = None,
                   asked: Decision | None = None) -> None:
     """How the answer of the last decision was judged ("valid", "invalid", "no_answer")."""

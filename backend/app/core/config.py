@@ -103,6 +103,17 @@ class Settings(BaseSettings):
     # answers): "gemini" (default; GEMINI_MODEL, same key as grounding) or "groq". With
     # "gemini" there is no silent Groq substitution: a failed call returns no answer.
     llm_provider: str = "gemini"
+    # Experiment `LLM_PROVIDER=ollama`: a small model on this computer picks one item per screen
+    # (app/llm/pick_model.py). Every other model question stays unanswered, and building a cloud
+    # client raises an error (app/llm/cloud_guard.py).
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen3-vl:2b-instruct"
+    ollama_num_ctx: int = 4096
+    ollama_keep_alive: str = "60m"
+    # 0 = the items in screen order. Any other number mixes them, to test the effect of the order.
+    pick_item_order_seed: int = 0
+    # One JSON line per pick and per skipped model call. Holds screen words: local, never in git.
+    local_model_log_path: str = ""
     # Gemini text calls: lower bound on the caller's timeout (Gemini latency is higher than
     # Groq's), and the thinking level for the "fast" and "reasoning" tiers.
     gemini_text_min_timeout_seconds: float = 8.0

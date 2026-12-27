@@ -40,7 +40,7 @@ async def _check_llm() -> str:
     if llm_provider(settings) == "gemini":
         if not llm_configured(settings):
             return "missing_key"
-    else:
+    elif llm_provider(settings) == "groq":
         api_key = (settings.groq_api_key or "").strip()
         if not api_key or api_key == "dev-placeholder":
             return "missing_key"
