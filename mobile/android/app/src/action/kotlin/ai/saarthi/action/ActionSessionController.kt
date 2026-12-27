@@ -29,6 +29,7 @@ import ai.saarthi.action.core.ScreenSource
 import ai.saarthi.action.core.StepAction
 import ai.saarthi.action.core.SnapshotFreshness
 import ai.saarthi.action.core.SnapshotView
+import ai.saarthi.action.core.StepLog
 import ai.saarthi.action.core.TorchControl
 import ai.saarthi.action.core.ViewElement
 import ai.saarthi.action.core.textOrNull
@@ -40,6 +41,7 @@ import ai.saarthi.action.exec.GuideTorchWatch
 import ai.saarthi.mode.CapturedScreen
 import ai.saarthi.mode.GroundRequest
 import ai.saarthi.mode.ModeHost
+import ai.saarthi.mode.UserEvent
 import ai.saarthi.screen.AddressText
 import ai.saarthi.screen.RedactedElement
 import ai.saarthi.voice.ControlGrammar
@@ -217,7 +219,11 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         guided = guide
         sayAgain = false
 
-        val ov = ActionOverlay(service, language, Editing(), guided) { main.post { core?.stop() } }
+        log("run_begin", mapOf("mode" to if (guided) "guide" else "action", "server" to backendUrl))
+        val ov = ActionOverlay(service, language, Editing(), guided) {
+            log("stop_pressed", emptyMap())
+            main.post { core?.stop() }
+        }
         overlay = ov
         val seq = AtomicInteger(0)
         val l = ActionBackendLink(
@@ -273,9 +279,13 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     /** Asks the user for every step. It is given no way to send input except going Home at the start. */
     private fun guideExecutor(screen: ScreenSource, scheduler: Scheduler): ActionExecutor {
         val guide = GuideExecutor(baseExecutor, screen, Pointer(), scheduler, GuideTorchWatch(service, main))
-        anotherWay = guide::anotherWay
+        anotherWay = {
+            log("guide_another_way_chosen", emptyMap())
+            guide.anotherWay()
+        }
         host.observeUser { event ->
             main.post {
+                logUser(event)
                 guide.onUserEvent(event)
                 opening?.onUserEvent(event)
             }
@@ -295,10 +305,12 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         override fun ring(aim: Aim) {
             // Typing needs the keyboard, which lies outside the ring: the page stays bright then.
             val dim = aim.action != StepAction.TYPE_TEXT
+            log("guide_ring", mapOf("does" to aim.action.wire) + StepLog.target(aim.element))
             aim.element?.let { overlay?.showRing(it.boundsNorm, aim.warning, dim) }
         }
 
         override fun clear() {
+            log("guide_ring_removed", emptyMap())
             sayAgain = true
             overlay?.hideRing()
             stuckHelp?.close()
@@ -306,11 +318,13 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         }
 
         override fun hint() {
+            log("guide_reminder", emptyMap())
             if (lastSpeech.isNotBlank()) host.speak(lastSpeech, language)
         }
 
         /** The user may give up on this step, or say what is wrong. The ring stays. */
         override fun stuck() {
+            log("guide_other_way_offered", emptyMap())
             val ov = overlay ?: return
             stuckHelp = StuckHelp(HelpOn(ov), language, anotherWay, { core?.steer(it) }, { core?.stop() }) { onHeard, onUnread ->
                 val listening = AppOpeningText.get(AppOpeningText.Line.LISTENING, language)
@@ -596,6 +610,15 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             )
         }
         return out.toString()
+    }
+
+    /** What the user did, without its words. Whether it was the asked control says action_result_sent. */
+    private fun logUser(event: UserEvent) {
+        when (event) {
+            is UserEvent.Clicked -> log("guide_user_tapped", mapOf("place" to StepLog.place(event.source.boundsNorm)))
+            is UserEvent.Typed -> log("guide_user_typed", mapOf("letters" to event.text.length))
+            UserEvent.Scrolled -> Unit
+        }
     }
 
     private fun log(event: String, fields: Map<String, Any?>) {

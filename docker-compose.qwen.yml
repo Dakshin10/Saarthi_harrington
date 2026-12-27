@@ -1,0 +1,42 @@
+# The server of the Qwen 2B test (branch test/qwen-2b-only): the only model is qwen3-vl:2b-instruct in
+# Ollama on this computer. No env file and no key: a cloud client cannot even be built.
+#
+#   $env:QWEN_RUN_DIR = "./debug_runs/qwen-2b/<date-time>"
+#   docker compose -f docker-compose.qwen.yml up -d       (http://127.0.0.1:8041)
+name: saarthi_qwen
+
+services:
+  backend:
+    # Only the installed Python packages come from the image; the code is this worktree's.
+    image: ${SAARTHI_BACKEND_IMAGE:-saarthi_harrington-backend:latest}
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment:
+      LLM_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: qwen3-vl:2b-instruct
+      SAARTHI_MOCK: "false"
+      VISION_CLOUD_ENABLED: "false"
+      AI_ROUTING_POLICY: "off"
+      AI_COMPACT_PROMPT: "false"
+      AI_MILESTONES_ENABLED: "false"
+      AI_HEDGING_ENABLED: "false"
+      DATABASE_URL: sqlite+aiosqlite:////tmp/qwen.db
+      REDIS_ENABLED: "false"
+      APP_ENV: development
+      # Signs only the tokens of this throwaway server on this computer.
+      JWT_SECRET: local-development-only-placeholder
+      # Evidence, on this computer only. The trace holds screen text: never commit it.
+      DEBUG_TRACE_DIR: /logs/trace
+      LOCAL_MODEL_LOG_PATH: /logs/picks.jsonl
+      AI_COST_TRACKING_ENABLED: "true"
+      AI_COST_LEDGER_PATH: /logs/ledger.jsonl
+      PYTHONDONTWRITEBYTECODE: "1"
+    # A second lock: the cloud models' addresses lead nowhere.
+    extra_hosts:
+      - "generativelanguage.googleapis.com:127.0.0.1"
+      - "api.groq.com:127.0.0.1"
+    ports:
+      - "127.0.0.1:8041:8000"
+    volumes:
+      - ./backend:/app
+      - ${QWEN_RUN_DIR:?set QWEN_RUN_DIR to the folder of this run}:/logs

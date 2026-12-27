@@ -164,6 +164,9 @@ class ActionRunCore(
     /** When the last message left for the server, to log how long it took to answer. */
     private var sentAtMs = 0L
     private var waits = 0
+
+    /** Only for the log. */
+    private var stepsLogged = 0
     /** Command ids the user said yes to (a confirmed step runs alone, once). */
     private val confirmed = mutableSetOf<String>()
     private val timers = mutableListOf<() -> Unit>()
@@ -338,6 +341,13 @@ class ActionRunCore(
             mapOf("rung" to cmd.rung, "steps" to cmd.steps.size, "server_ms" to scheduler.nowMs() - sentAtMs),
         )
         val planned = sentView
+        cmd.steps.firstOrNull()?.let { first ->
+            log(
+                "action_target",
+                mapOf("mode" to if (guided) "guide" else "action", "step" to ++stepsLogged, "does" to first.action.wire) +
+                    StepLog.target(planned?.element(first.elementId)),
+            )
+        }
         if (planned == null || cmd.snapshotId != planned.snapshotId) {
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
             return
