@@ -64,9 +64,9 @@ void main() {
       if (request.url.path.endsWith('/v1/sessions')) {
         return http.Response(jsonEncode({'session_id': 'sess'}), 201);
       }
-      if (request.url.path.endsWith('/v1/events')) {
+      if (request.url.path.endsWith('/events')) {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        backendUtterances.add((body['utterance'] ?? '').toString());
+        backendUtterances.add((body['utterance'] as Map<String, dynamic>)['text'].toString());
         return http.Response(
           jsonEncode({
             'directive': {'caption_text': 'Ok', 'speech_text': 'Ok'},
@@ -135,6 +135,45 @@ void main() {
     });
   });
 
+  group('"settings" means the phone unless Saarthi is clearly meant', () {
+    const own = {
+      'en': [
+        'settings', 'Open settings', 'Show me the settings, please.', 'Saarthi settings', 'Open Saarthi settings',
+        "Open Saarthi's notification settings", 'Saarthi app settings', 'Open the settings of Saarthi',
+        'Saarthi, open settings', "Change Saarthi's language", 'Speak slower', 'Change language to Hindi',
+      ],
+      'ta': ['அமைப்புகள்', 'அமைப்புகளைத் திற', 'செட்டிங்ஸ் காட்டு', 'சாரதியின் அமைப்புகளைத் திற', 'சாரதி அமைப்புகள்', 'மொழியை மாற்று'],
+      'hi': ['सेटिंग्स', 'सेटिंग्स खोलो', 'सेटिंग दिखाओ', 'सारथी की सेटिंग्स खोलो', 'सारथी, सेटिंग्स खोलो', 'भाषा बदलो'],
+      'kn': ['ಸೆಟ್ಟಿಂಗ್ಸ್', 'ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ', 'ಸೆಟ್ಟಿಂಗ್ಸ್ ತೋರಿಸಿ', 'ಸಾರಥಿಯ ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ', 'ಭಾಷೆ ಬದಲಿಸಿ'],
+      'te': ['సెట్టింగ్స్', 'సెట్టింగ్స్ తెరవండి', 'సెట్టింగ్స్ చూపించు', 'సారథి సెట్టింగ్స్ తెరవండి', 'భాష మార్చండి'],
+      'ml': ['സെറ്റിംഗ്സ്', 'സെറ്റിംഗ്സ് തുറക്കൂ', 'സെറ്റിംഗ്സ് കാണിക്കൂ', 'സാരഥിയുടെ സെറ്റിംഗ്സ് തുറക്കൂ', 'ഭാഷ മാറ്റുക'],
+    };
+    const phone = {
+      'en': [
+        'Open Digital Wellbeing in Settings', 'Saarthi, open Digital Wellbeing in Settings',
+        'Hey Saarthi open battery settings', 'Open Digital Wellbeing in settings, Saarthi', 'Open display settings',
+        'Show storage in settings', 'Open phone settings', 'Open settings and turn on dark mode', 'Camera settings',
+      ],
+      'ta': ['அமைப்புகளில் பேட்டரியைத் திற', 'டிஸ்ப்ளே செட்டிங்ஸ் திற', 'சாரதி, அமைப்புகளில் சேமிப்பகத்தைக் காட்டு'],
+      'hi': ['सेटिंग्स में डिजिटल वेलबीइंग खोलो', 'बैटरी सेटिंग खोलो', 'सारथी, सेटिंग्स में स्टोरेज दिखाओ'],
+      'kn': ['ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಬ್ಯಾಟರಿ ತೆರೆಯಿರಿ', 'ಡಿಸ್‌ಪ್ಲೇ ಸೆಟ್ಟಿಂಗ್ಸ್ ತೋರಿಸಿ', 'ಸಾರಥಿ, ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಸ್ಟೋರೇಜ್ ತೋರಿಸಿ'],
+      'te': ['సెట్టింగ్స్‌లో బ్యాటరీ తెరవండి', 'డిస్‌ప్లే సెట్టింగ్స్ చూపించు', 'సారథి, సెట్టింగ్స్‌లో స్టోరేజ్ చూపించు'],
+      'ml': ['സെറ്റിംഗ്സിൽ ബാറ്ററി തുറക്കൂ', 'ഡിസ്പ്ലേ സെറ്റിംഗ്സ് കാണിക്കൂ', 'സാരഥി, സെറ്റിംഗ്സിൽ സ്റ്റോറേജ് കാണിക്കൂ'],
+    };
+    for (final lang in own.keys) {
+      test('$lang: stays inside Saarthi', () {
+        for (final phrase in own[lang]!) {
+          expect(matchVoiceScreenTarget(phrase), VoiceScreenTarget.settings, reason: phrase);
+        }
+      });
+      test('$lang: goes to the server', () {
+        for (final phrase in phone[lang]!) {
+          expect(matchVoiceScreenTarget(phrase), isNull, reason: phrase);
+        }
+      });
+    }
+  });
+
   group('MainScreen local voice routing (en, ta, hi)', () {
     Future<void> submit(WidgetTester tester, String phrase) async {
       await tester.pumpWidget(
@@ -178,6 +217,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PreferencesScreen), findsOneWidget);
       expect(backendUtterances, isEmpty);
+    });
+
+    testWidgets('A page of the phone settings is asked from the server', (tester) async {
+      await submit(tester, 'Open Digital Wellbeing in Settings');
+      expect(find.byType(PreferencesScreen), findsNothing);
+      expect(backendUtterances, ['Open Digital Wellbeing in Settings']);
     });
 
     testWidgets('Tamil intents open Medicines, Family, and Settings', (tester) async {
