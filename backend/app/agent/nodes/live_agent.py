@@ -599,6 +599,10 @@ async def live_agent_node(state: SessionState) -> dict[str, Any]:
         return {}
 
     snap = ScreenSnapshot.model_validate(state.snapshot)
+    if snap.sensitive:
+        # The phone marked this page as private: nothing of it goes to a model. The safety check,
+        # which always comes next, tells the user to do this step alone.
+        return {}
     goal = (state.goal or state.transcript or "").strip()
     if not goal:
         return {

@@ -70,6 +70,10 @@ async def resolve_node(state: SessionState) -> dict[str, Any]:
 
     step = plan.steps[state.current_step]
     snap = ScreenSnapshot.model_validate(state.snapshot)
+    if snap.sensitive:
+        # The phone marked this page as private: nothing of it goes to a model. The safety check,
+        # which always comes next, tells the user to do this step alone.
+        return {}
     settings = get_settings()
 
     prompt = (

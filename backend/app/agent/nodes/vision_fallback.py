@@ -90,6 +90,10 @@ async def vision_fallback_node(
         return {"visual_image_bytes": None}
 
     snap = ScreenSnapshot.model_validate(state.snapshot)
+    if snap.sensitive:
+        # The phone marked this page as private: nothing of it goes to a model. The safety check,
+        # which always comes next, tells the user to do this step alone.
+        return {"visual_image_bytes": None}
     goal = (state.goal or state.transcript or "").strip()
     marks = mark_to_element_id or {
         idx: el.id for idx, el in enumerate(snap.elements, start=1) if el.clickable
