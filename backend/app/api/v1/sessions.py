@@ -1540,6 +1540,16 @@ async def circle_ask(
     if sess_res.scalar_one_or_none() is None:
         raise session_not_found()
 
+    if body.screen.sensitive:
+        # The phone marked this page as private: neither a model nor the spoken reply gets its text.
+        private = get_message("private_page", body.language)
+        return CircleAskResponse(
+            explanation=private["speech"],
+            caption_text=private["caption"],
+            perception_mode=body.perception_mode,
+            target_element_id=body.target_element_id,
+        )
+
     settings = get_settings()
     selected = body.selected_text.strip()
     context = body.surrounding_context.strip()
