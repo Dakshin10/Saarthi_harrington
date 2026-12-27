@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -23,12 +24,19 @@ CHECK_FIELDS = ["id", "mode", "result", "expected", "happened", "run_id"]
 TASK_FIELDS = ["id", "mode", "done", "rule_steps", "qwen_steps", "wrong_picks", "seconds", "reason",
                "run_id"]
 _POLL_SECONDS = 0.3
+_MESSAGE = re.compile(r"_(?:ws_from_phone|ws_to_phone|request|reply)\.json$")
 
 
 def read_rows(path: Path) -> list[Row]:
     if not path.exists():
         return []
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def unpacked(body: Any) -> list[Row]:
+    if not isinstance(body, dict):
+        return []
+    return body["messages"] if isinstance(body.get("messages"), list) else [body]
 
 
 class Collector:
@@ -44,17 +52,18 @@ class Collector:
         self.used_picks: set[tuple[str, str, int]] = set()
 
     def look(self) -> None:
-        files = sorted((self.run / "trace").glob("*/*_ws_*.json"), key=lambda p: p.name)
-        for path in files:
-            if str(path) in self.seen:
+        for path in sorted((self.run / "trace").glob("*/*.json"), key=lambda p: p.name):
+            if str(path) in self.seen or not _MESSAGE.search(path.name):
                 continue
             try:
                 message = json.loads(path.read_text(encoding="utf-8"))
             except ValueError:  # still being written: next time
                 return
             self.seen.add(str(path))
-            if isinstance(message.get("body"), dict):
-                self.take(message["at_ms"], message["body"])
+            # The phone uses plain requests to .../action, or the stream with the same messages.
+            if str(message.get("path", "")).endswith(("/action", "/stream")):
+                for body in unpacked(message.get("body")):
+                    self.take(message["at_ms"], body)
 
     def take(self, at_ms: int, body: Row) -> None:
         kind = body.get("type")

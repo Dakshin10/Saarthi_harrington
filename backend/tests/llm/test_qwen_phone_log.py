@@ -17,7 +17,8 @@ def message(run: Path, number: int, way: str, **body: Any) -> None:
     folder = run / "trace" / "sess"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{number:04d}_ws_{way}.json").write_text(
-        json.dumps({"at_ms": 1000 * number, "body": body}), encoding="utf-8")
+        json.dumps({"at_ms": 1000 * number, "path": "/v1/sessions/s/stream", "body": body}),
+        encoding="utf-8")
 
 
 def screen(name: str) -> dict[str, Any]:
@@ -48,7 +49,8 @@ def test_every_step_becomes_one_row_with_who_decided_it(tmp_path: Path) -> None:
     collector.look()  # nothing twice
     rows = log.read_rows(tmp_path / "steps.jsonl")
     assert [(r["step"], r["by"], r["did"], r["result"]) for r in rows] == [
-        (1, "rule", "open_app", "DONE"), (2, "qwen", "tap", "INVALID"), (3, "rule", "end", "failed")]
+        (1, "rule", "open_app", "DONE"), (2, "qwen", "tap", "INVALID"),
+        (3, "rule", "end", "failed")]
     assert rows[0]["page_changed"] is True and rows[1]["page_changed"] is False
     assert rows[1]["place"] == [0, 0.2, 1, 0.3] and rows[1]["tokens_in"] == 90
     assert rows[1]["reason"] == "user_tapped_other" and rows[1]["id"] == "R01"
@@ -57,3 +59,16 @@ def test_every_step_becomes_one_row_with_who_decided_it(tmp_path: Path) -> None:
     row = log.task_row(log.last_run(tmp_path, "R01"), "R01", "guide", "no", "wrong item")
     assert (row["rule_steps"], row["qwen_steps"], row["wrong_picks"]) == (1, 1, 1)
     assert row["seconds"] == 5.0
+
+
+def test_plain_requests_are_read_like_the_stream(tmp_path: Path) -> None:
+    folder = tmp_path / "trace" / "sess"
+    folder.mkdir(parents=True)
+    path = "/v1/sessions/s/action"
+    start = {"type": "action_start", "mode": "action", "screen": screen("one")}
+    end = {"type": "action_done", "run_id": "r", "outcome": "done", "reason_code": "x"}
+    for name, body in (("0001_request", start), ("0002_reply", {"messages": [end]})):
+        (folder / f"{name}.json").write_text(
+            json.dumps({"at_ms": 1, "path": path, "body": body}), encoding="utf-8")
+    log.Collector(tmp_path).look()
+    assert [r["did"] for r in log.read_rows(tmp_path / "steps.jsonl")] == ["end"]

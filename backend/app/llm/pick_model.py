@@ -54,6 +54,8 @@ _KINDS = {"button": "button", "image_button": "button", "edit_text": "text field
           "checkbox": "checkbox", "switch": "switch", "radio": "option", "link_or_row": "row",
           "list_item": "row", "image": "picture", "text": "text"}
 
+_SWITCHABLE = frozenset({"checkbox", "switch", "radio"})
+
 
 @dataclass(frozen=True)
 class Item:
@@ -89,7 +91,8 @@ def _kind(el: Element) -> str:
     kind = _KINDS.get(el.role.value, "text")
     if kind == "text" and (el.clickable or el.clickable_ancestor_id):
         kind = "button"
-    if el.checked is not None:
+    # The phone sends checked=false for every item, also for those that cannot be on or off.
+    if el.checked or (el.checked is not None and el.role.value in _SWITCHABLE):
         kind = f"{kind}, {'on' if el.checked else 'off'}"
     return f"{kind}, greyed out" if el.disabled else kind
 

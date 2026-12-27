@@ -253,3 +253,13 @@ async def test_the_guide_gets_the_same_pick() -> None:
     Fake("A")
     directive = await decide(run_for("Show me yoga", mode="guide"), page(el(0, "Yoga")))
     assert directive["speech_text"] == "Tap Yoga."
+
+
+async def test_on_and_off_are_said_only_of_things_that_have_them() -> None:
+    fake = Fake("A")
+    await decide(run_for("Open yoga"), page(
+        el(0, "Yoga", checked=False), el(1, "Sound", ElementRole.switch, checked=False),
+        el(2, "Lessons", checked=True)))
+    text = fake.sent[0]["messages"][1]["content"]
+    assert "A. Yoga (button)" in text and "B. Sound (switch, off)" in text
+    assert "C. Lessons (button, on)" in text
