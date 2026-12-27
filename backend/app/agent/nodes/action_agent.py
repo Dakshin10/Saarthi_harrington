@@ -896,6 +896,10 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     doubted = False
     if settings.ai_milestones_enabled and (step := next_from_plan(run, snap)) is not None:
         return _command(run, snap, "recipe", [step])
+    if snap.sensitive:
+        # The phone marked this page as private (a PIN, a code, a bank). Every step on it is refused
+        # anyway, so its text is not sent to a model first.
+        return _done(run, "refused", "veto:sensitive_screen", run.language, chip_list=[])
     told = False  # a search that looks unfinished is questioned once, with one more try
     raw: dict[str, Any] | None = None
     for attempt in range(_MODEL_TRIES + 1):
