@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sico screenshot test</title>
+<style>
+body{font:16px/1.45 system-ui,sans-serif;margin:0;background:#fbf6f1;color:#33201a}
+main{max-width:1080px;margin:auto;padding:24px;display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:28px}
+h1{font-size:24px;margin:0 0 4px}p{margin:6px 0}
+#drop{border:2px dashed #b9826b;border-radius:10px;min-height:420px;display:grid;place-items:center;text-align:center;background:#fff;cursor:pointer;overflow:hidden}
+#drop.over{background:#ffe9dc}canvas{max-width:100%;max-height:82vh;display:none}
+textarea,input[type=text]{width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #b9826b;border-radius:8px;background:#fff}
+label{display:block;margin:14px 0 4px;font-weight:600}label.tick{font-weight:400}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid #9c4423;background:#fff;color:#9c4423;cursor:pointer;margin:10px 8px 0 0}
+button.main{background:#9c4423;color:#fff}button:disabled{opacity:.5;cursor:default}
+#say{font-size:20px;font-weight:600;margin-top:18px}#why{white-space:pre-wrap}#score{margin-top:16px;font-weight:600}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style><main><div><div id="drop" tabindex="0"><span id="hint">Drop a screenshot here,<br>paste it, or click to choose</span><canvas id="c"></canvas></div>
+<input id="file" type="file" accept="image/*" hidden></div><div>
+<h1>Where would Sico tap?</h1><p>Use screens with nothing private on them.</p>
+<button id="phone">Take it from the phone</button>
+<label for="task">What does the user want?</label><textarea id="task" rows="3" placeholder="Which app is using my battery the most?"></textarea>
+<label for="hist">Already done (optional)</label><input id="hist" type="text" placeholder="Opened Settings.">
+<label class="tick"><input id="free" type="checkbox"> Free question, such as "What is on this screen?"</label>
+<button class="main" id="ask">Ask</button>
+<div id="say" role="status"></div><p id="why"></p>
+<div id="judge" hidden><button id="yes">Right</button><button id="no">Wrong</button></div><div id="score"></div></div></main>
+<script>
+const $=i=>document.getElementById(i),c=$("c"),x=c.getContext("2d");let img=null,last=null,busy=false;
+function draw(){c.width=img.width;c.height=img.height;x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0)}
+function load(blob){const i=new Image;i.onload=()=>{img=i;draw();c.style.display="block";$("hint").style.display="none";$("say").textContent="";$("why").textContent="";$("judge").hidden=true};i.onerror=()=>$("say").textContent="This is not a picture.";i.src=URL.createObjectURL(blob)}
+$("drop").onclick=()=>$("file").click();$("drop").onkeydown=e=>{if(e.key=="Enter")$("file").click()};
+$("file").onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+$("drop").ondragover=e=>{e.preventDefault();$("drop").classList.add("over")};$("drop").ondragleave=()=>$("drop").classList.remove("over");
+$("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");e.dataTransfer.files[0]&&load(e.dataTransfer.files[0])};
+document.onpaste=e=>{for(const i of e.clipboardData.items)if(i.type.startsWith("image/")){e.preventDefault();load(i.getAsFile())}};
+$("phone").onclick=async()=>{const r=await fetch("/phone",{method:"POST"});r.ok?load(await r.blob()):$("say").textContent=await r.text()};
+function mark(p){const X=p[0]/1000*c.width,Y=p[1]/1000*c.height,r=c.width/14;x.lineWidth=c.width/90;x.strokeStyle="#fff";x.beginPath();x.arc(X,Y,r,0,7);x.stroke();x.lineWidth=c.width/150;x.strokeStyle="#d81b1b";x.beginPath();x.arc(X,Y,r,0,7);x.stroke();x.fillStyle="#d81b1b";x.beginPath();x.arc(X,Y,c.width/110,0,7);x.fill()}
+$("ask").onclick=async()=>{if(busy)return;if(!img||!$("task").value.trim()){$("say").textContent="Add a screenshot and a request first.";return}
+busy=true;$("ask").disabled=true;$("judge").hidden=true;$("why").textContent="";draw();const image=c.toDataURL("image/jpeg",.85),t=Date.now(),tick=setInterval(()=>$("say").textContent="Thinking... "+Math.round((Date.now()-t)/1000)+" s",300);
+try{const r=await fetch("/ask",{method:"POST",body:JSON.stringify({image,task:$("task").value.trim(),history:$("hist").value.trim(),free:$("free").checked})});const a=await r.json();clearInterval(tick);
+if(a.error){$("say").textContent=a.error}else{last=a;$("say").textContent=a.say+" ("+a.seconds+" s)";$("why").textContent=a.why;(a.points||[]).forEach(mark);$("judge").hidden=$("free").checked}}
+catch(e){clearInterval(tick);$("say").textContent="The test page has stopped. Start sico_test.py again."}busy=false;$("ask").disabled=false};
+async function judge(right){const r=await fetch("/judge",{method:"POST",body:JSON.stringify({right,task:$("task").value.trim(),say:last.say,seconds:last.seconds})});$("judge").hidden=true;$("score").textContent=await r.text()}
+$("yes").onclick=()=>judge(true);$("no").onclick=()=>judge(false);
+</script></html>
