@@ -640,4 +640,29 @@ class GuideExecutorTest {
         assertEquals("ring:Bluetooth", pointed.last())
         assertTrue(results().isEmpty())
     }
+
+    private fun marked(x: Double, y: Double) = JSONObject().put("action", "vision_tap").put("label", "the marked place")
+        .put("risk", "medium").put("point_norm", JSONArray(listOf(x, y)))
+
+    @Test
+    fun aBarePlaceGetsARingWithAWarningAndIsNeverTapped() {
+        command(begin(), marked(0.5, 0.95))
+        sched.advance(5_000)
+        assertEquals(listOf("ring::warning"), pointed)
+        assertTrue(results().isEmpty())
+        screenNow = next
+        sched.advance(5_000)
+        assertEquals("DONE", results().last().getString("outcome"))
+        assertTrue(hands.calls.isEmpty())
+    }
+
+    @Test
+    fun aBarePlaceOnAPageThatChangedMeanwhileIsNotShown() {
+        val snap = begin()
+        screenNow = next.copy(signature = "other")
+        command(snap, marked(0.5, 0.95))
+        sched.advance(3_000)
+        assertTrue(pointed.none { it.startsWith("ring") })
+        assertEquals("INVALID", results().last().getString("outcome"))
+    }
 }

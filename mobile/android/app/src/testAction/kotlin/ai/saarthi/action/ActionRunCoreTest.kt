@@ -857,4 +857,15 @@ class ActionRunCoreTest {
         assertFalse(ai.saarthi.action.core.ConnectionWords.isConnection("no_screen"))
         assertEquals(7, ai.saarthi.action.core.ConnectionWords.LOST.size)
     }
+
+    @Test
+    fun aBarePlaceIsNeverPressedInActionMode() {
+        val snap = startRun(vision = true)
+        val step = JSONObject().put("action", "vision_tap").put("label", "the marked place")
+            .put("point_norm", org.json.JSONArray(listOf(0.5, 0.24)))
+        core.onServerMessage(command(snap, step))
+        sched.drain()
+        assertEquals("point_only_in_guide", result().getString("reason_code"))
+        assertTrue(exec.calls.isEmpty())
+    }
 }

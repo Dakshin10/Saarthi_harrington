@@ -940,6 +940,23 @@ async def _planned_step(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] 
     return _command(run, snap, "intent", [_open_app(run, package)])
 
 
+_MARKED = "the marked place"
+
+
+def _marked_place(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
+    """Guide mode: a ring where Sico would press, when the page has no name for that place.
+
+    Nothing is pressed. The name cannot be checked, so the user is told to check first.
+    """
+    point, run.point = run.point, None
+    if run.mode != "guide" or point is None or snap.sensitive:
+        return None
+    step = WireStep(action="vision_tap", point_norm=point, risk="medium", label=_MARKED)
+    if tried_in_vain(run, step, snap):
+        return None
+    return _command(run, snap, "vision", [step])
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
         speech = msg("ride_options", run.language)
@@ -999,6 +1016,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                                                         guided=run.mode == "guide")
         cost_ledger.note_decision("invalid" if decision is None else "valid", asked=asked,
                                   action=decision.action if decision else None)
+        if not steps and err is not None and (marked := _marked_place(run, snap)) is not None:
+            return marked
         if err == _NOT_LISTED or (decision is not None and _reports_missing(decision)):
             if not whole and not all_listed(snap, choose_elements(run, snap, whole=False)):
                 whole, err = True, _LOOK_AGAIN

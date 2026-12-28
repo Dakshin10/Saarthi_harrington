@@ -210,6 +210,10 @@ class GuideExecutor(
         // A slider and the torch are read directly.
         if (w.kind != Kind.TAP && w.kind != Kind.SCROLL) return
         val el = w.aim.element
+        if (el != null && el.id == ActionCommandMapper.SPOT_ID && centerInside(el.boundsNorm, source.boundsNorm.orEmpty())) {
+            end(w, Outcome.DONE) // the control under the bare place, whatever its size
+            return
+        }
         if (el != null && centerInside(source.boundsNorm, el.boundsNorm)) {
             end(w, Outcome.DONE)
             return
@@ -345,6 +349,10 @@ class GuideExecutor(
     private fun targetReacted(aim: Aim, now: SnapshotView): Boolean {
         val el = aim.element ?: return false
         if (now.packageName != aim.view.packageName) return true
+        if (el.id == ActionCommandMapper.SPOT_ID) {
+            // Nothing on the page stands for a bare place: only another page shows that it was pressed.
+            return if (labels(aim.view).isEmpty()) now.signature != aim.view.signature else kept(aim.view, now) < MOSTLY_NEW
+        }
         val same = SnapshotFreshness.reidentify(el, now, aim.view)
         if (same != null && same.checked != el.checked) return true
         val inPlace = now.elements.any { it.visible && it.role == el.role && SnapshotFreshness.samePlace(it.boundsNorm, el.boundsNorm) }

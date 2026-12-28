@@ -226,3 +226,22 @@ def test_the_guard_opens_for_the_way_only(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(get_settings(), "sico_planner", "off")
     with pytest.raises(CloudModelForbiddenError):
         GeminiLLMClient(purpose="route")
+
+
+# --- A place without a name ---------------------------------------------------------------------
+
+PICTURES = screen("pics", "com.example.photobox", at(el("e0", "Album"), 0.05, 0.1))
+
+
+async def test_guide_puts_a_ring_where_the_page_has_no_name() -> None:
+    answers(tap(600, 300), "Change PhotoBox to light mode")
+    done = await go("change photobox to light mode", PICTURES, "guide")
+    step = the_step(done)
+    assert (step["action"], step["point_norm"]) == ("vision_tap", [0.6, 0.3])
+    assert "check" in done["speech_text"].lower()
+
+
+async def test_action_never_presses_a_place_without_a_name() -> None:
+    answers(tap(600, 300), "Change PhotoBox to light mode")
+    done = await go("change photobox to light mode", PICTURES, "action")
+    assert all(not s.get("point_norm") for s in done.get("steps", []))

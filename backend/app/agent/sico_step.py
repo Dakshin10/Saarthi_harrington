@@ -221,6 +221,15 @@ def _read(text: str) -> dict[str, Any] | None:
     return action if isinstance(action, dict) and action.get("action_type") else None
 
 
+def _place(point: Any) -> list[float] | None:
+    """Sico's place as shares of the screen."""
+    try:
+        x, y = (float(p) / _SCALE for p in point)
+    except (TypeError, ValueError):
+        return None
+    return [x, y] if 0 <= x <= 1 and 0 <= y <= 1 else None
+
+
 def element_at(point: Any, snap: ScreenSnapshot) -> Element | None:
     """The smallest thing that can be pressed at this place, else the smallest named one."""
     try:
@@ -291,10 +300,13 @@ def _switch_in(el: Element, snap: ScreenSnapshot) -> Element | None:
 def _press(
     run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
 ) -> tuple[dict[str, Any], str]:
+    place = _place(action.get("coordinate"))
     el = element_at(action.get("coordinate"), snap)
+    label = _names_of(el, snap) if el is not None else ""
+    if run.mode == "guide" and not label:
+        run.point = place
     if el is None:
         return dict(NOT_THERE), "nothing_at_this_place"
-    label = _names_of(el, snap)
     switch, want = _switch_in(el, snap), _put(run.goal)
     if (
         switch is not None
@@ -373,6 +385,7 @@ async def decide(
     picture, _ = await asyncio.gather(asyncio.to_thread(take_picture), route_hint.way_for(run))
     if picture is None:
         return None
+    run.point = None
     asked = question(run, snap)
     client: Any = get_llm_client()
     seconds = max(1.0, (limit if left is None else min(limit, left)) - (time.monotonic() - began))

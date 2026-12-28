@@ -278,6 +278,8 @@ def guide_sentence(step: dict[str, Any], snap: ScreenSnapshot | None, language: 
         if app is not None:
             return open_sentence(app, language)
         return step_sentence(step, language) or say("wait", language)
+    if step.get("point_norm"):
+        return say("warn_marked", language)
     name = shown_name(step, snap)
     if _is_nameless_icon(step, snap):
         return say("tap_marked", language)  # there is no word to read on it

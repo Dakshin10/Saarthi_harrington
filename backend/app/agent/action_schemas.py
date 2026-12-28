@@ -147,6 +147,8 @@ class WireStep(BaseModel):
     intent: dict[str, Any] | None = None
     # Vision rung only: what the phone should ground with /vision/ground.
     target_description: str | None = None
+    # Guide mode only: where the ring goes when the page does not name the target. Never pressed.
+    point_norm: list[float] | None = Field(default=None, min_length=2, max_length=2)
     risk: RiskLevel = "none"
     label: str | None = None
 
@@ -326,6 +328,8 @@ class ActionRun(BaseModel):
     # The usual way through the app for this task (route_hint.py), and how often it was asked for.
     route: dict[str, Any] | None = None
     route_calls: int = 0
+    # Where Sico would press, when Android has no name for that place (guide mode only).
+    point: list[float] | None = None
     # The request is still being worked out while the app opens.
     understanding: bool = False
     # Switches the model pressed, by name, so that none is pressed twice.

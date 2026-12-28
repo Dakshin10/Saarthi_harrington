@@ -21,6 +21,11 @@ object ActionCommandMapper {
     const val EDGE_SIDE = 0.03f
     private const val MIN_SIDE_PX = 4f
 
+    /** A bare place: half the side of its ring, and how tall a control under it may be. */
+    const val SPOT_ID = "spot"
+    private const val SPOT = 0.08f
+    private const val LARGEST_SPOT = 0.25f
+
     /** Shares of the screen width: 48 dp, and 12 dp down to none, on a phone that is 384 dp wide. */
     private const val MIN_TOUCH = 0.125f
     private val TOUCH_MARGINS = listOf(0.03f, 0.02f, 0.01f, 0f)
@@ -120,6 +125,17 @@ object ActionCommandMapper {
         val x = xNorm * view.screenWidth
         val y = yNorm * view.screenHeight
         return if (longPress) Target.LongPress(x, y, null) else Target.Tap(x, y, null)
+    }
+
+    /** What the ring goes around at a bare place: the smallest control there, else a spot of a finger's size. */
+    fun spotAt(xNorm: Float, yNorm: Float, view: SnapshotView): ViewElement {
+        val control = view.elements.filter { it.visible && it.clickable && contains(it.boundsNorm, xNorm, yNorm) }
+            .minByOrNull { (it.boundsNorm[2] - it.boundsNorm[0]) * (it.boundsNorm[3] - it.boundsNorm[1]) }
+            ?.takeIf { it.boundsNorm[3] - it.boundsNorm[1] <= LARGEST_SPOT }
+        if (control != null) return control
+        val tall = SPOT * view.screenWidth / view.screenHeight
+        val around = listOf(xNorm - SPOT, yNorm - tall, xNorm + SPOT, yNorm + tall).map { it.coerceIn(0f, 1f) }
+        return ViewElement(SPOT_ID, "button", null, null, clickable = true, visible = true, boundsNorm = around)
     }
 
     /**

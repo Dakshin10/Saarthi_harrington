@@ -507,7 +507,23 @@ class ActionRunCore(
             }
             LocalActionSafety.Verdict.Allow -> Unit
         }
-        val target = ActionCommandMapper.resolve(freshStep, fresh)
+        val place = freshStep.pointNorm
+        if (place != null) {
+            // Nobody can check the name of a bare place: it is only ever shown, never pressed.
+            if (!guided) {
+                finish(cmd, Outcome.REFUSED, i, "point_only_in_guide")
+                return
+            }
+            if (fresh.packageName != planned.packageName || fresh.signature != planned.signature) {
+                finish(cmd, Outcome.INVALID, i, "vision_screen_changed")
+                return
+            }
+        }
+        val target = if (place == null) {
+            ActionCommandMapper.resolve(freshStep, fresh)
+        } else {
+            ActionCommandMapper.resolveVisionPoint(place.first, place.second, fresh)
+        }
         if (!guided && covered(target)) {
             val now = scheduler.nowMs()
             val since = coveredSinceMs ?: now.also { coveredSinceMs = it }
@@ -530,7 +546,8 @@ class ActionRunCore(
         }
         timers += cancelTimeout
         val warning = cmd.warning || cmd.requiresConfirm || LocalActionSafety.check(freshStep, fresh) is LocalActionSafety.Verdict.Confirm
-        executor.aim(Aim(freshStep.action, aimedAt(target, freshStep, fresh), fresh, warning))
+        val aimed = if (place == null) aimedAt(target, freshStep, fresh) else ActionCommandMapper.spotAt(place.first, place.second, fresh)
+        executor.aim(Aim(freshStep.action, aimed, fresh, warning))
         perform(target, freshStep, fresh) { outcome, reason ->
             if (answered || myEpoch != epoch) return@perform
             answered = true
