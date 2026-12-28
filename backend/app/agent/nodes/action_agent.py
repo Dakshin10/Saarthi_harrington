@@ -219,6 +219,14 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
     }
 
 
+def _state_speech(run: ActionRun, name: str | None, direction: str | None) -> str | None:
+    """"Bluetooth is already on." or "Bluetooth is on now.", for a state that the screen has shown."""
+    if not name or direction not in ("on", "off") or name.casefold() in ("on", "off"):
+        return None
+    pressed = any(s["action"] in ("tap", "long_press", "vision_tap") for s in run.executed)
+    return msg(f"{'now' if pressed else 'already'}_{direction}", run.language).format(x=name)
+
+
 def _stuck(run: ActionRun, snap: ScreenSnapshot | None, reason: str,
            speech: str | None = None) -> dict[str, Any]:
     """There is no way on. When most of the page cannot be read, the user should hear that."""
@@ -914,7 +922,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             speech = f"{speech} {msg('check_place', run.language).format(place=place)}"
         return _done(run, "done", "ride_options", run.language, speech=speech, chip_list=[])
     if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
-        return _done(run, "done", "switch_set", run.language)
+        return _done(run, "done", "switch_set", run.language, speech=_state_speech(
+            run, run.pressed_switches[-1], asked_state(run.goal, snap.package)))
     if choice_as_asked(run.goal, snap):
         return _done(run, "done", "setting_done", run.language)
     if run.mode == "guide" and (found := _guide_finds(run, snap)) is not None:
@@ -1012,7 +1021,10 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                     and settings.ai_verify_cheap_done and not _page_proves_it(run, snap)):
                 doubted = True  # the main model is asked the same: a wrong "done" is the worst end
                 continue
-            return _done(run, "done", "model_done", run.language)
+            shown = next((e for e in snap.elements if e.id == decision.element_id), None)
+            name = switch_name(decision.element_id, snap) or _label(shown)
+            return _done(run, "done", "model_done", run.language, speech=_state_speech(
+                run, name, asked_state(run.goal, snap.package)))
         if decision.action == "ask_user":
             if attempt == 0 and _asks_before_starting(run, snap):
                 err = _NEEDLESS_QUESTION
@@ -1208,7 +1220,11 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
         log.info("action_setting_miss", step=run.step_count)
         return None
     if move.kind == "done":
-        return _done(run, "done", "setting_done", run.language)
+        speech = None
+        if goal is not None:
+            speech = (_state_speech(run, goal.topic.name, goal.direction) if goal.direction
+                      else msg("page_open", run.language).format(x=goal.topic.name))
+        return _done(run, "done", "setting_done", run.language, speech=speech)
     if move.kind == "locked" and goal is not None:
         return _done(run, "failed", "setting_locked", run.language,
                      speech=msg("setting_locked", run.language).format(x=goal.topic.name))

@@ -21,6 +21,7 @@ from app.agent.action_lookups import (
     match_dial,
     match_search,
 )
+from app.agent.action_messages import msg
 from app.agent.action_settings import match_setting
 from app.agent.action_text_size import match_text_size
 from app.agent.action_wording import setting_sentence, step_sentence
@@ -132,7 +133,8 @@ async def test_switch_is_pressed_once_and_waited_for(no_model: list[str]) -> Non
     d = st.directive or {}
     assert (d["outcome"], d["reason_code"]) == ("done", "setting_done")
     # No "shall I show you how?" afterwards: the user asked for it to be done.
-    assert (d["speech_text"], d["chips"], d["teach_back_available"]) == ("Done.", [], False)
+    assert (d["speech_text"], d["chips"], d["teach_back_available"]) == (
+        "Bluetooth is on now.", [], False)
     assert no_model == []
 
 
@@ -151,7 +153,7 @@ async def test_setting_already_as_asked_is_not_touched(no_model: list[str]) -> N
     st = await result(st, bar_page("Location", True))
     d = st.directive or {}
     assert d["outcome"] == "done" and not d["teach_back_available"]
-    assert d["speech_text"] == "Done." and d["chips"] == []
+    assert d["speech_text"] == "Location is already on." and d["chips"] == []
 
 
 async def test_light_and_dark_are_two_choices_on_samsung(no_model: list[str]) -> None:
@@ -270,6 +272,23 @@ async def test_a_row_that_says_off_is_opened_and_its_switch_pressed_once(
     assert step(st)["action"] == "wait"  # not pressed a second time
     st = await result(st, bar_page("Do not disturb", True))
     assert (st.directive or {})["reason_code"] == "setting_done"
+
+
+@pytest.mark.parametrize("state", ["on", "off"])
+@pytest.mark.parametrize("language", ["en", "ta", "ta_mixed", "hi", "kn", "te", "ml"])
+async def test_the_end_names_the_setting_and_says_if_it_was_already_so(
+    no_model: list[str], language: str, state: str
+) -> None:
+    on, said = state == "on", []
+    for before in (on, not on):
+        st = await start(new_state(), f"Turn {state} Bluetooth", HOME, language=language)
+        st = await result(st, bar_page("Bluetooth", before))
+        if before != on:
+            st = await result(st, bar_page("Bluetooth", on))
+        said.append((st.directive or {})["speech_text"])
+    assert said == [msg(f"{word}_{state}", language).format(x="Bluetooth")
+                    for word in ("already", "now")]
+    assert said[0] != said[1]
 
 
 FRONT_PAGE = snap("front", SETTINGS,
