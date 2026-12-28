@@ -1,7 +1,7 @@
 """One step decided by Sico-GUI (`LLM_PROVIDER=sico`).
 
-Sico sees well and knows when a page is the right one, but it does not know that "Kumaran" is
-"Kumaran College CSE F", and once it turned off a switch that was already as wanted. Android
+Sico sees well and knows when a page is the right one, but it does not know that "Kavitha" is
+"Kavitha Garden Club", and once it turned off a switch that was already as wanted. Android
 knows both. So the names and switches that fit the request are told to it, and its answer is
 turned into the decision that Gemini returns. All checks after that are the usual ones: valid
 target, proof of "done", dead ends, safety, and the phone's own checks.

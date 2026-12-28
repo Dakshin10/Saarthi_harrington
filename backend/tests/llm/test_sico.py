@@ -67,8 +67,8 @@ async def go(goal: str, page: dict[str, Any], mode: str = "action") -> dict[str,
 CHATS = (
     "com.example.chat",
     at(el("e0", "Archived"), 0.05, 0.1),
-    at(el("e1", "Sundar CSE F"), 0.65, 0.72),
-    at(el("e2", "Kumaran College CSE F"), 0.74, 0.8),
+    at(el("e1", "Mohan Garden Club"), 0.65, 0.72),
+    at(el("e2", "Kavitha Garden Club"), 0.74, 0.8),
 )
 
 
@@ -79,11 +79,11 @@ def the_step(directive: dict[str, Any]) -> dict[str, Any]:
 @pytest.mark.parametrize("mode", ["action", "guide"])
 async def test_sico_is_told_the_full_name_and_its_tap_becomes_a_saarthi_step(mode: str) -> None:
     sent: Sent = []
-    answers(tap(400, 770), "Open the chat with Kumaran", sent)
-    done = await go("kumaran oda chat open pannu", screen("chats", *CHATS), mode)
+    answers(tap(400, 770), "Open the chat with Kavitha", sent)
+    done = await go("kavitha oda chat open pannu", screen("chats", *CHATS), mode)
     looked = next(b for b in sent if isinstance(b["messages"][-1]["content"], list))
     told = looked["messages"][-1]["content"][0]["text"]
-    assert '"Kumaran College CSE F"' in told and "Sundar" not in told
+    assert '"Kavitha Garden Club"' in told and "Mohan" not in told
     assert told.startswith("Task:\n") and "\n\nHistory:" in told
     assert done["type"] == "ACT_STEP" and the_step(done)["element_id"] == "e2"
 
@@ -149,8 +149,8 @@ async def test_a_private_page_gets_no_picture(monkeypatch: pytest.MonkeyPatch) -
 
 async def test_without_a_phone_on_the_cable_it_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sico_step, "take_picture", lambda: None)
-    answers(tap(400, 770), "Open the chat with Kumaran")
-    done = await go("Open the chat with Kumaran", screen("chats", *CHATS))
+    answers(tap(400, 770), "Open the chat with Kavitha")
+    done = await go("Open the chat with Kavitha", screen("chats", *CHATS))
     assert done["type"] == "ACTION_DONE" and done["reason_code"] == "model_unavailable"
 
 
