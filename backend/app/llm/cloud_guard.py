@@ -1,4 +1,4 @@
-"""With `LLM_PROVIDER=ollama` nothing may leave this computer for a cloud model.
+"""With `LLM_PROVIDER=ollama` or `sico` nothing may leave this computer for a cloud model.
 
 Every place that builds a Gemini or Groq client asks here first. It raises, so a forgotten path is
 seen at once instead of quietly answering with another model.
@@ -13,9 +13,10 @@ class CloudModelForbiddenError(RuntimeError):
 
 
 def local_only() -> bool:
-    return get_settings().llm_provider.strip().lower() == "ollama"
+    return get_settings().llm_provider.strip().lower() in ("ollama", "sico")
 
 
 def forbid_cloud_model(name: str) -> None:
     if local_only():
-        raise CloudModelForbiddenError(f"{name} is switched off: LLM_PROVIDER is ollama")
+        provider = get_settings().llm_provider
+        raise CloudModelForbiddenError(f"{name} is switched off: LLM_PROVIDER is {provider}")

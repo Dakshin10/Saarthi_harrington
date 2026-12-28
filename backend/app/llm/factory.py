@@ -13,6 +13,7 @@ from app.llm.client import LLMClient
 from app.llm.gemini import GeminiLLMClient
 from app.llm.groq import GroqLLMClient, has_usable_groq_key
 from app.llm.ollama import OllamaLLMClient
+from app.llm.sico import SicoLLMClient
 from app.llm.stub import StubGroqClient
 
 _override_client: LLMClient | None = None
@@ -27,12 +28,12 @@ def set_llm_client(client: LLMClient | None) -> None:
 
 
 def llm_provider(settings: Settings | None = None) -> str:
-    """"gemini", "ollama" or "groq" (anything else counts as groq). "stub" under SAARTHI_MOCK."""
+    """"gemini", "ollama", "sico" or "groq" (anything else counts as groq). "stub" under SAARTHI_MOCK."""
     s = settings or get_settings()
     if s.saarthi_mock:
         return "stub"
     name = s.llm_provider.strip().lower()
-    return name if name in ("gemini", "ollama") else "groq"
+    return name if name in ("gemini", "ollama", "sico") else "groq"
 
 
 def llm_configured(settings: Settings | None = None) -> bool:
@@ -43,6 +44,8 @@ def llm_configured(settings: Settings | None = None) -> bool:
         return True
     if provider == "ollama":  # no key: an address and a model are all it needs
         return bool(s.ollama_base_url.strip() and s.ollama_model.strip())
+    if provider == "sico":
+        return bool(s.sico_base_url.strip())
     if provider == "gemini":
         if s.gemini_use_enterprise:
             return bool(s.gemini_api_key or s.gemini_project)
@@ -72,6 +75,7 @@ def get_llm_client() -> LLMClient:
         settings.gemini_model,
         settings.ollama_base_url,
         settings.ollama_model,
+        settings.sico_base_url,
     )
     if _cached_client is None or _cached_key != key:
         if provider == "stub":
@@ -80,6 +84,8 @@ def get_llm_client() -> LLMClient:
             _cached_client = GeminiLLMClient()
         elif provider == "ollama":
             _cached_client = OllamaLLMClient()
+        elif provider == "sico":
+            _cached_client = SicoLLMClient()
         else:
             _cached_client = GroqLLMClient()
         _cached_key = key

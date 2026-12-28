@@ -110,6 +110,13 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3-vl:2b-instruct"
     ollama_num_ctx: int = 4096
     ollama_keep_alive: str = "60m"
+    # Experiment `LLM_PROVIDER=sico`: Microsoft's Sico-GUI, run by llama-server on this computer, looks
+    # at the phone's screen and says what to do next (app/llm/sico.py). The picture is taken over the
+    # USB cable with adb, goes to this computer only and is never stored.
+    sico_base_url: str = "http://127.0.0.1:8080"
+    sico_model: str = "Sico-GUI-4B"
+    sico_adb_path: str = ""  # empty = adb from PATH or from the Android SDK
+    sico_image_width: int = 720  # a smaller picture is read faster
     # 0 = the items in screen order. Any other number mixes them, to test the effect of the order.
     pick_item_order_seed: int = 0
     # One JSON line per pick and per skipped model call. Holds screen words: local, never in git.
