@@ -155,6 +155,12 @@ async def test_a_longer_name_that_means_something_else_is_not_the_step(name: str
     assert route_hint.next_by_name(run, named(name)) is None
 
 
+async def test_a_tap_on_the_keyboard_puts_it_away() -> None:
+    answers(tap(490, 680), "Make the pictures light")
+    page = {**PICTURES, "keyboard_visible": True}
+    assert the_step(await go("make the pictures light", page, "guide"))["action"] == "back"
+
+
 async def test_the_way_is_not_followed_in_another_app() -> None:
     run = a_run()
     await route_hint.way_for(run)

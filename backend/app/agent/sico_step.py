@@ -50,6 +50,7 @@ _JPEG_QUALITY = 85
 _SCALE = 1000  # Sico writes places as 0 to 1000 of the picture
 _MIN_WORD = 3
 _FULL_PAGE = 4
+_KEYBOARD_TOP = 0.6
 _ROW = 0.02  # a switch and its name are on one line
 _TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*\})\s*</tool_call>", re.DOTALL)
 _SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.DOTALL)
@@ -348,6 +349,9 @@ def _press(
         # The app would move its card away and press what lies behind it: nobody asked for that.
         return dict(NOT_THERE), "own_card"
     el = element_at(action.get("coordinate"), snap)
+    if el is None and snap.keyboard_visible and place is not None and place[1] > _KEYBOARD_TOP:
+        # The page goes on behind the keyboard, which is no part of the app: it is put away first.
+        return {"action": "back"}, "on_the_keyboard"
     label = _names_of(el, snap) if el is not None else ""
     if run.mode == "guide" and not label:
         run.point = place

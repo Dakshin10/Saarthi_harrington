@@ -73,6 +73,7 @@ SYSTEM = (
 _KIND = re.compile(r"\s+(?:icon|button|tab|option|menu|page|section)$", re.IGNORECASE)
 _SCROLL = re.compile(r"^(?:scroll|swipe)\b", re.IGNORECASE)
 _PRESSES = frozenset({"tap", "long_press", "vision_tap"})
+_ABOVE_KEYBOARD = 0.5
 _AHEAD = 2  # a phone may lack one page of the way
 _AGAIN = "This way did not work: {}. Give another way."
 
@@ -314,7 +315,7 @@ def next_by_name(run: ActionRun, snap: ScreenSnapshot) -> WireStep | None:
     asked for is left alone.
     """
     way = Way.model_validate(run.route) if run.route else None
-    if way is None or run.steering or run.invalid_streak or snap.keyboard_visible:
+    if way is None or run.steering or run.invalid_streak:
         return None
     if snap.package not in (way.package, run.app_package):
         return None
@@ -322,7 +323,7 @@ def next_by_name(run: ActionRun, snap: ScreenSnapshot) -> WireStep | None:
         if _SCROLL.search(step):
             continue
         el = _find(step, snap)
-        if el is None:
+        if el is None or (snap.keyboard_visible and el.bounds_norm[3] > _ABOVE_KEYBOARD):
             continue
         target = el.id if el.clickable else el.clickable_ancestor_id
         label = " ".join((el.text or el.desc or "").split())[:_STEP_LENGTH]
