@@ -38,7 +38,23 @@ def _pressable(el: Element, by_id: dict[str, Element]) -> Element | None:
     return box if box is not None and box.clickable else None
 
 
-def resolve(name: str, snap: ScreenSnapshot) -> Element | None:
+# Words around a name that change nothing: "Open navigation menu", "Your profile".
+_FILLER = frozenset({"open", "show", "view", "go", "to", "the", "your", "my", "more", "and"})
+_UNDOES = frozenset({"close", "hide", "search", "clear", "back", "exit", "leave", "reset", "log",
+                     "sign", "disable", "stop"})
+
+
+def is_called(name: str, shown: str, *, loosely: bool = False) -> bool:
+    """[shown] is [name], or [loosely] has one more word: "Account settings" for "Settings"."""
+    wanted, there = plain_name(name).split(), plain_name(shown).split()
+    if not wanted or wanted == there:
+        return bool(wanted)
+    more = set(there) - set(wanted)
+    return (loosely and set(wanted) <= set(there) and not more & _UNDOES
+            and len(more - _FILLER) <= 1)
+
+
+def resolve(name: str, snap: ScreenSnapshot, *, loosely: bool = False) -> Element | None:
     """The named element whose press means [name], when there is exactly one."""
     wanted = plain_name(name)
     if not wanted or snap.sensitive or _RISKY.search(wanted) or FINAL_BUTTON.search(name):
@@ -48,7 +64,9 @@ def resolve(name: str, snap: ScreenSnapshot) -> Element | None:
     for el in snap.elements:
         if not el.visible or el.disabled or el.role.value == "edit_text":
             continue
-        if wanted not in _names_of(el):
+        names = _names_of(el)
+        if wanted not in names and not (loosely and any(
+                is_called(wanted, n, loosely=True) and not _RISKY.search(n) for n in names)):
             continue
         target = _pressable(el, by_id)
         if target is None:

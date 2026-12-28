@@ -117,6 +117,43 @@ async def test_an_unclear_step_is_left_to_sico(items: tuple[Element, ...]) -> No
     assert route_hint.next_by_name(run, page) is None
 
 
+def named(*names: str) -> ScreenSnapshot:
+    """Rows as Compose apps send them: a box with checked=False around the name."""
+    items = []
+    for n, name in enumerate(names):
+        items.append(at(el(f"e{2 * n}", None, checked=False), 0.1 * n, 0.1 * n + 0.08))
+        items.append(
+            at(
+                el(f"e{2 * n + 1}", name, checked=False, clickable=False, ancestor=f"e{2 * n}"),
+                0.1 * n,
+                0.1 * n + 0.08,
+            )
+        )
+    return ScreenSnapshot.model_validate(screen("p", "com.example.photobox", *items))
+
+
+async def test_a_name_with_one_more_word_and_unset_marks_is_still_the_step() -> None:
+    """ "Settings" was called "Account settings", and every row said checked=False."""
+    run = a_run()
+    run.route = {**WAY, "steps": ["Profile picture|Navigation menu", "Settings", "Theme|Colors"]}
+    for page, pressed in (
+        (named("Navigation menu", "Attachment"), "Navigation menu"),
+        (named("Close navigation menu", "Library", "Account settings"), "Account settings"),
+        (named("Search settings", "General", "Colors"), "Colors"),
+    ):
+        step = route_hint.next_by_name(run, page)
+        assert step is not None and step.label == pressed
+        run.executed.append({"action": "tap", "label": pressed, "rung": "recipe"})
+    assert route_hint.steps_left(run) == []
+
+
+@pytest.mark.parametrize("name", ["Close settings", "Delete settings", "Search in all settings"])
+async def test_a_longer_name_that_means_something_else_is_not_the_step(name: str) -> None:
+    run = a_run()
+    run.route = {**WAY, "steps": ["Settings"]}
+    assert route_hint.next_by_name(run, named(name)) is None
+
+
 async def test_the_way_is_not_followed_in_another_app() -> None:
     run = a_run()
     await route_hint.way_for(run)
