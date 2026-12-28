@@ -228,6 +228,50 @@ async def test_unknown_page_goes_to_the_model(monkeypatch: pytest.MonkeyPatch) -
     assert (st.directive or {})["rung"] == "tree" and (st.action_run or {})["setting_off"]
 
 
+def sound_page(state: str | None) -> dict[str, Any]:
+    """MIUI opens its long sound page: Do not disturb is a row further down that says On or Off."""
+    box = (0.0, 0.34, 1.0, 0.45)
+    if state is None:
+        row = [at("e1", "Ringtone", ElementRole.text, box)]
+    else:
+        row = [at("e1", None, ElementRole.other, box, clickable=True, checked=False),
+               at("e2", "Do not disturb", ElementRole.text, box, ancestor="e1", checked=False),
+               at("e3", state, ElementRole.text, box, ancestor="e1", checked=False)]
+    page = snap(f"sound_{state}", SETTINGS,
+                at("e0", "Sound & vibration", ElementRole.text, (0.1, 0.1, 0.8, 0.16)), *row)
+    return {**page, "can_scroll_down": True}
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+@pytest.mark.parametrize("asked", ["on", "off"])
+async def test_a_setting_further_down_a_long_page_is_scrolled_to_and_read(
+    no_model: list[str], mode: str, asked: str
+) -> None:
+    st = await start(new_state(), f"Turn {asked} do not disturb", HOME, mode=mode)
+    st = await result(st, sound_page(None))
+    assert step(st)["action"] == "wait"  # the page may still be loading
+    st = await result(st, sound_page(None))
+    assert step(st)["action"] == "scroll_down"
+    st = await result(st, sound_page(asked.title()))
+    assert (st.directive or {})["reason_code"] == "setting_done"
+    assert "tap" not in [s["action"] for s in (st.action_run or {})["executed"]]
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+async def test_a_row_that_says_off_is_opened_and_its_switch_pressed_once(
+    no_model: list[str], mode: str
+) -> None:
+    st = await start(new_state(), "Turn on do not disturb", HOME, mode=mode)
+    st = await result(st, sound_page("Off"))
+    assert (step(st)["action"], step(st)["element_id"]) == ("tap", "e1")
+    st = await result(st, bar_page("Do not disturb", False))
+    assert (step(st)["action"], step(st)["element_id"]) == ("tap", "e1")
+    st = await result(st, bar_page("Do not disturb", False))
+    assert step(st)["action"] == "wait"  # not pressed a second time
+    st = await result(st, bar_page("Do not disturb", True))
+    assert (st.directive or {})["reason_code"] == "setting_done"
+
+
 FRONT_PAGE = snap("front", SETTINGS,
                   at("e0", "Display", ElementRole.link_or_row, (0.1, 0.5, 0.9, 0.6),
                      clickable=True))

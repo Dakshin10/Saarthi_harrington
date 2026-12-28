@@ -21,6 +21,7 @@ SETTINGS_PACKAGE = "com.android.settings"
 _NUKTA = "\u093c"
 _SWITCH_WAITS = 2
 _ROW_SCROLLS = 2
+_STATE_TEXTS = frozenset({"on", "off"})
 
 
 @dataclass(frozen=True)
@@ -374,6 +375,45 @@ def _row_next(
     return None
 
 
+def _row_in_words(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[WireStep, bool] | None:
+    """The setting as a row that says "On" or "Off" (MIUI), and whether that is already as asked.
+
+    The state is part of the label, so this press is never taken for the press on the switch.
+    """
+    for name in snap.elements:
+        if not name.visible or not set(_texts(name)) & set(goal.topic.page_labels):
+            continue
+        row = _pressable(name, snap)
+        states = [text for e in snap.elements if e.visible and e.clickable_ancestor_id == row.id
+                  for text in _texts(e) if text in _STATE_TEXTS]
+        if row.clickable and len(states) == 1:
+            label = f"{(name.text or name.desc or '').strip()}: {states[0]}"
+            step = WireStep(action="tap", element_id=row.id, label=label)
+            return step, states[0] == goal.direction
+    return None
+
+
+def _on_a_longer_page(
+    goal: SettingGoal, snap: ScreenSnapshot, executed: list[dict[str, Any]], waits: int
+) -> SettingMove | None:
+    """The phone opened a page on which this setting is one row, perhaps further down."""
+    if snap.package != SETTINGS_PACKAGE:
+        return None
+    row = _row_in_words(goal, snap)
+    if row is not None:
+        step, as_asked = row
+        if as_asked:
+            return SettingMove("done")
+        if not any(past.get("label") == step.label for past in executed):
+            return SettingMove("step", step)
+        return None
+    scrolls = sum(past.get("action") == "scroll_down" for past in executed)
+    named = any(set(_texts(e)) & set(goal.topic.page_labels) for e in snap.elements if e.visible)
+    if waits and not named and snap.can_scroll_down and scrolls < _ROW_SCROLLS:
+        return SettingMove("step", WireStep(action="scroll_down"))
+    return None
+
+
 def setting_next(
     goal: SettingGoal, snap: ScreenSnapshot, executed: list[dict[str, Any]]
 ) -> SettingMove | None:
@@ -406,7 +446,12 @@ def setting_next(
         return SettingMove("done")
     if found is not None and _is_locked(found[0], snap):
         return SettingMove("locked")
-    pressed = any(past.get("action") == "tap" for past in executed)
+    pressed = any(past.get("action") == "tap" and past.get("label") == goal.topic.name
+                  for past in executed)
+    if found is None and not pressed:
+        move = _on_a_longer_page(goal, snap, executed, waits)
+        if move is not None:
+            return move
     if pressed or found is None:
         if waits < _SWITCH_WAITS:
             return wait
@@ -418,7 +463,6 @@ def setting_next(
 # --- Switches pressed by the model ------------------------------------------------------------
 
 _SWITCH_ROLES = frozenset({"switch", "checkbox"})
-_STATE_TEXTS = frozenset({"on", "off"})
 _TWO_TASKS = re.compile(r"\b(?:and|then)\b|,|और|फिर|மற்றும்|பிறகு")
 _MIN_WORD = 3
 
