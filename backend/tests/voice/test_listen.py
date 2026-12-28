@@ -96,6 +96,16 @@ async def test_partial_failures_are_quiet_but_final_failure_raises() -> None:
         await session.finish()
 
 
+async def test_a_failed_partial_is_not_tried_again_for_every_small_chunk() -> None:
+    stt, sent = FakeStt(fail=True), []
+    session = _session(stt, sent)
+    for _ in range(100):  # two seconds of sound in chunks of 20 ms, as the phone sends them
+        await session.feed(ONE_SECOND[: BYTES_PER_SECOND // 50])
+        await session.settle()
+    assert len(stt.calls) == 2
+    assert session.billed_stt_seconds == 3.0
+
+
 async def test_too_little_audio_is_no_speech() -> None:
     stt, sent = FakeStt(), []
     session = _session(stt, sent)

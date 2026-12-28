@@ -97,7 +97,8 @@ class ListenSession:
     def _maybe_start_partial(self) -> None:
         if self._partial_task is not None and not self._partial_task.done():
             return
-        if len(self._pcm) - self._partial_covered < self._partial_every:
+        # From the last try, not the last success: a failed one waits for new audio as well.
+        if len(self._pcm) - self._partial_upto < self._partial_every:
             return
         self._partial_upto = len(self._pcm)
         self._partial_task = asyncio.create_task(self._partial(self._partial_upto))
