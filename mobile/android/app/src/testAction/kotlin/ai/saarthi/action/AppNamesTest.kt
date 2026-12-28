@@ -64,4 +64,15 @@ class AppNamesTest {
         val twice = apps + FoundApp("com.other.gallery", "Gallery")
         assertNull(AppNames.find("open Gallery", twice))
     }
+
+    @Test
+    fun aNameThatIsNoEverydayWordCountsAnywhere() {
+        val more = apps + FoundApp("com.openai.chatgpt", "ChatGPT") + FoundApp("com.miui.weather2", "Weather")
+        assertEquals("ChatGPT", AppNames.find("how to change chatgpt to light mode", more)?.name)
+        assertEquals("ChatGPT", AppNames.find("Turn on ChatGPT's light mode", more)?.name)
+        assertEquals("YouTube Music", AppNames.find("make YouTube Music dark", more)?.name)
+        assertNull(AppNames.find("how is the weather today", more))
+        assertNull(AppNames.find("show Swiggy or Rapido", more)) // two apps: not clear which
+        assertNull(AppNames.find("change PhonePe to dark mode", more))
+    }
 }
