@@ -161,3 +161,37 @@ def test_no_cloud_model_and_only_this_computer(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(get_settings(), "sico_base_url", "http://example.com:8080")
     with pytest.raises(ValueError, match="this computer"):
         SicoLLMClient()
+
+
+def word_row(state: str) -> dict[str, Any]:
+    """MIUI: the row says "On" or "Off" in words, and every text comes with checked=False."""
+    row = [
+        at(el("e0", None, role=ElementRole.other, clickable=True), 0.34, 0.45),
+        at(el("e1", "Raise to wake", role=ElementRole.text, clickable=False), 0.34, 0.45),
+        at(el("e2", state, role=ElementRole.text, clickable=False), 0.34, 0.45),
+        at(el("e3", "Haptic feedback", role=ElementRole.text, clickable=False), 0.6, 0.7),
+    ]
+    inside = {"e1": "e0", "e2": "e0"}
+    parts = [
+        e.model_copy(update={"checked": False, "clickable_ancestor_id": inside.get(e.id)})
+        for e in row
+    ]
+    return screen("words", "com.android.settings", *parts)
+
+
+@pytest.mark.parametrize("mode", ["action", "guide"])
+@pytest.mark.parametrize(
+    ("goal", "state", "proven"),
+    [
+        ("Put on raise to wake", "On", True),
+        ("Put on raise to wake", "Off", False),
+        ("Put off raise to wake", "Off", True),
+        ("Put off raise to wake", "On", False),
+    ],
+)
+async def test_a_state_written_in_words_is_read_from_its_own_row(
+    goal: str, state: str, proven: bool, mode: str
+) -> None:
+    answers({"action_type": "status", "goal_status": "complete"}, goal.replace("Put", "Turn"))
+    done = await go(goal, word_row(state), mode)
+    assert (done.get("reason_code") == "model_done") is proven

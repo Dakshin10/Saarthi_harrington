@@ -64,18 +64,40 @@ def asked_state(goal: str, package: str) -> str | None:
     return direction if direction in ("on", "off") else None
 
 
+_SWITCH_ROLES = frozenset({"switch", "checkbox", "radio"})
+_MIN_WORD = 3
+
+
+def _is_switch(el: Element) -> bool:
+    """The phone sends checked=False for plain texts too: only a real switch can show "off"."""
+    return el.checked is not None and (el.checked or el.role.value in _SWITCH_ROLES)
+
+
 def _switch_beside(el: Element, snap: ScreenSnapshot) -> Element | None:
     """The switch on the same line as this label."""
     middle = (el.bounds_norm[1] + el.bounds_norm[3]) / 2
-    return next((e for e in snap.elements if e.visible and e.checked is not None
+    return next((e for e in snap.elements if e.visible and _is_switch(e)
                  and e.bounds_norm[1] <= middle <= e.bounds_norm[3]), None)
 
 
-def _switch_is_wrong(proof: Element, direction: str, snap: ScreenSnapshot) -> str | None:
-    switch = proof if proof.checked is not None else _switch_beside(proof, snap)
-    if switch is None:
+def _state_in_words(proof: Element, goal: str, snap: ScreenSnapshot) -> bool | None:
+    """The one "On" or "Off" written in the row of [proof], when the goal names that row."""
+    row_id = proof.clickable_ancestor_id or proof.id
+    row = [_label(e).casefold() for e in snap.elements
+           if e.visible and row_id in (e.id, e.clickable_ancestor_id) and _label(e)]
+    states = [text for text in row if text in ("on", "off")]
+    said = set(re.findall(r"\w+", goal.casefold()))
+    named = any(len(word) >= _MIN_WORD and word in said
+                for text in row if text not in ("on", "off") for word in re.findall(r"\w+", text))
+    return states[0] == "on" if named and len(states) == 1 else None
+
+
+def _switch_is_wrong(proof: Element, direction: str, goal: str, snap: ScreenSnapshot) -> str | None:
+    switch = proof if _is_switch(proof) else _switch_beside(proof, snap)
+    state = switch.checked if switch is not None else _state_in_words(proof, goal, snap)
+    if state is None:
         return "for an on/off goal, done needs the element_id of the switch itself"
-    if switch.checked != (direction == "on"):
+    if state != (direction == "on"):
         return f"the switch '{_label(proof)}' does not show what the goal asks yet"
     return None
 
@@ -87,7 +109,7 @@ def not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -
         return "done needs the element_id of the element on this screen that proves it"
     direction = asked_state(run.goal, snap.package)
     if direction is not None:
-        return _switch_is_wrong(proof, direction, snap)
+        return _switch_is_wrong(proof, direction, run.goal, snap)
     label = _label(proof)
     if not label and proof.checked is None:
         return f"element '{proof.id}' has no text, so it proves nothing"
