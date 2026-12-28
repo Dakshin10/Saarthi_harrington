@@ -111,6 +111,45 @@ def _screen_picture() -> bytes | None:
 
 take_picture: Callable[[], bytes | None] = _screen_picture  # replaced in tests
 
+_WINDOW = re.compile(r"^  Window #\d+ ", re.MULTILINE)
+_FRAME = re.compile(r"\bmFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
+_SCREEN = re.compile(r"\bdisplay=\[0,0\]\[(\d+),(\d+)\]")
+_WHOLE_SCREEN = 0.9
+
+
+def cards_in(windows: str) -> list[list[float]]:
+    """Where Saarthi's own card and buttons lie, as shares of the screen, from Android's list."""
+    found = []
+    for window in _WINDOW.split(windows)[1:]:
+        ours = "package=ai.saarthi" in window and "ty=ACCESSIBILITY_OVERLAY" in window
+        if not ours or "NOT_TOUCHABLE" in window or "isOnScreen=false" in window:
+            continue
+        frame, screen = _FRAME.search(window), _SCREEN.search(window)
+        if frame is None or screen is None:
+            continue
+        wide, high = (max(1, int(n)) for n in screen.groups())
+        left, top, right, bottom = (int(n) for n in frame.groups())
+        if (bottom - top) / high < _WHOLE_SCREEN:
+            found.append([left / wide, top / high, right / wide, bottom / high])
+    return found
+
+
+def _phone_cards() -> list[list[float]]:
+    try:
+        listed = subprocess.run(
+            [_adb(), "shell", "dumpsys", "window", "windows"],
+            capture_output=True,  # noqa: S603
+            timeout=_SHOT_SECONDS,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log.warning("sico_no_windows", error=type(exc).__name__)
+        return []
+    return cards_in(listed.decode("utf-8", "replace"))
+
+
+own_cards: Callable[[], list[list[float]]] = _phone_cards  # replaced in tests
+
 
 # --- What Android knows --------------------------------------------------------------------------
 
@@ -230,6 +269,10 @@ def _place(point: Any) -> list[float] | None:
     return [x, y] if 0 <= x <= 1 and 0 <= y <= 1 else None
 
 
+def _holds(box: list[float], place: list[float]) -> bool:
+    return box[0] <= place[0] <= box[2] and box[1] <= place[1] <= box[3]
+
+
 def element_at(point: Any, snap: ScreenSnapshot) -> Element | None:
     """The smallest thing that can be pressed at this place, else the smallest named one."""
     try:
@@ -298,9 +341,12 @@ def _switch_in(el: Element, snap: ScreenSnapshot) -> Element | None:
 
 
 def _press(
-    run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
+    run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any], cards: list[list[float]]
 ) -> tuple[dict[str, Any], str]:
     place = _place(action.get("coordinate"))
+    if place is not None and any(_holds(card, place) for card in cards):
+        # The app would move its card away and press what lies behind it: nobody asked for that.
+        return dict(NOT_THERE), "own_card"
     el = element_at(action.get("coordinate"), snap)
     label = _names_of(el, snap) if el is not None else ""
     if run.mode == "guide" and not label:
@@ -343,12 +389,15 @@ def _is_settled(run: ActionRun, snap: ScreenSnapshot) -> bool:
 
 
 def to_decision(
-    run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
+    run: ActionRun,
+    snap: ScreenSnapshot,
+    action: dict[str, Any],
+    cards: list[list[float]] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """The decision in Saarthi's words, and why it differs from Sico's answer (else "ok")."""
     kind = action["action_type"]
     if kind in ("click", "double_tap", "long_press"):
-        return _press(run, snap, action)
+        return _press(run, snap, action, cards or [])
     if kind == "input_text":
         return _type(run, snap, action)
     if kind == "scroll" and action.get("direction") in ("up", "down"):
@@ -382,7 +431,10 @@ async def decide(
     began = time.monotonic()
     left = budget.remaining()
     limit = get_settings().action_step_timeout_seconds
-    picture, _ = await asyncio.gather(asyncio.to_thread(take_picture), route_hint.way_for(run))
+    # The cards are looked up with the picture: they may lie elsewhere when the answer comes.
+    picture, cards, _ = await asyncio.gather(
+        asyncio.to_thread(take_picture), asyncio.to_thread(own_cards), route_hint.way_for(run)
+    )
     if picture is None:
         return None
     run.point = None
@@ -393,7 +445,7 @@ async def decide(
     run.llm_calls += 1
     action = _read(text) if text else None
     decision, why = (
-        to_decision(run, snap, action)
+        to_decision(run, snap, action, cards)
         if action
         else (None, reason if text is None else "unreadable")
     )

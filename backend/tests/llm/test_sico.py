@@ -30,6 +30,7 @@ def sico(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     monkeypatch.setattr(s, "llm_provider", "sico")
     monkeypatch.setattr(s, "local_model_log_path", str(tmp_path / "steps.jsonl"))
     monkeypatch.setattr(sico_step, "take_picture", lambda: b"jpeg")
+    monkeypatch.setattr(sico_step, "own_cards", list)
     monkeypatch.setattr(s, "sico_planner", "off")
     factory.set_llm_client(None)
     yield

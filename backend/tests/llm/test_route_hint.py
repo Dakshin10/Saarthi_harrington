@@ -38,6 +38,7 @@ def planner(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[list[st
     }.items():
         monkeypatch.setattr(s, name, value)
     monkeypatch.setattr(sico_step, "take_picture", lambda: b"jpeg")
+    monkeypatch.setattr(sico_step, "own_cards", list)
     asked: list[str] = []
 
     async def plan(prompt: str) -> dict[str, Any]:
@@ -245,3 +246,35 @@ async def test_action_never_presses_a_place_without_a_name() -> None:
     answers(tap(600, 300), "Change PhotoBox to light mode")
     done = await go("change photobox to light mode", PICTURES, "action")
     assert all(not s.get("point_norm") for s in done.get("steps", []))
+
+
+@pytest.mark.parametrize("mode", ["guide", "action"])
+async def test_what_lies_behind_saarthis_card_is_never_the_target(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sico_step, "own_cards", lambda: [[0.0, 0.8, 1.0, 0.95]])
+    answers(tap(500, 900), "Change PhotoBox to light mode")
+    page = screen("p", "com.example.photobox", at(el("e0", "Theme"), 0.85, 0.95))
+    done = await go("change photobox to light mode", page, mode)
+    assert all(s.get("element_id") != "e0" for s in done.get("steps", []))
+
+
+def test_saarthis_windows_are_read_from_androids_list() -> None:
+    def window(n: int, package: str, kind: str, frame: str, more: str = "") -> str:
+        return (
+            f"  Window #{n} Window{{1 u0 x}}:\n    package={package} appop=NONE\n"
+            f"    mAttrs={{ty={kind} fmt=TRANSLUCENT\n      fl=NOT_FOCUSABLE {more}}}\n"
+            f"    Frames: containing=[0,0][1000,2000] display=[0,0][1000,2000]\n"
+            f"    mFrame={frame} last={frame}\n    isOnScreen=true\n"
+        )
+
+    ours, kind = "ai.saarthi.action.dev", "ACCESSIBILITY_OVERLAY"
+    listed = "WINDOW MANAGER WINDOWS\n" + "".join(
+        [
+            window(0, ours, kind, "[0,1600][1000,1900]"),
+            window(1, ours, kind, "[0,0][1000,2000]", "NOT_TOUCHABLE"),  # the ring
+            window(2, ours, "BASE_APPLICATION", "[0,0][1000,500]"),
+            window(3, "com.other", kind, "[0,0][1000,500]"),
+        ]
+    )
+    assert sico_step.cards_in(listed) == [[0.0, 0.8, 1.0, 0.95]]
