@@ -47,6 +47,7 @@ _STEPS_TOLD = 5
 _JPEG_QUALITY = 85
 _SCALE = 1000  # Sico writes places as 0 to 1000 of the picture
 _MIN_WORD = 3
+_FULL_PAGE = 4
 _ROW = 0.02  # a switch and its name are on one line
 _TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*\})\s*</tool_call>", re.DOTALL)
 _SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.DOTALL)
@@ -347,6 +348,13 @@ def _type(
     return {"action": "type_text", "element_id": field.id, "text": text}, "ok"
 
 
+def _is_settled(run: ActionRun, snap: ScreenSnapshot) -> bool:
+    """A page with several names on it that was not opened by the last step."""
+    names = {_label(e) for e in snap.elements if e.visible and _label(e)}
+    last = run.executed[-1]["action"] if run.executed else ""
+    return len(names) >= _FULL_PAGE and last in ("", "wait", "scroll_down", "scroll_up")
+
+
 def to_decision(
     run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
 ) -> tuple[dict[str, Any], str]:
@@ -358,6 +366,9 @@ def to_decision(
         return _type(run, snap, action)
     if kind == "scroll" and action.get("direction") in ("up", "down"):
         return {"action": f"scroll_{action['direction']}"}, "ok"
+    if kind == "wait" and _is_settled(run, snap):
+        # The same picture would only get the same answer: the usual rules scroll on, or stop.
+        return dict(NOT_THERE), "nothing_to_wait_for"
     if kind == "answer" or (kind == "status" and action.get("goal_status") == "complete"):
         proof = _proof(run, snap)
         return {"action": "done", "element_id": proof.id if proof else None}, "ok"

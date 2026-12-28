@@ -210,3 +210,13 @@ async def test_a_state_written_in_words_is_read_from_its_own_row(
     answers({"action_type": "status", "goal_status": "complete"}, goal.replace("Put", "Turn"))
     done = await go(goal, word_row(state), mode)
     assert (done.get("reason_code") == "model_done") is proven
+
+
+@pytest.mark.parametrize(("more", "then"), [(True, "scroll_down"), (False, None)])
+async def test_a_wait_on_a_finished_page_is_not_waited_for(more: bool, then: str | None) -> None:
+    """The next picture would be the same one: Saarthi scrolls on when there is more to see."""
+    answers({"action_type": "wait"}, "Open the notes about trees")
+    page = screen("p", "com.example.box", *(el(f"e{n}", f"Item {n}") for n in range(5)))
+    page["can_scroll_down"] = more
+    done = await go("open the notes about trees", page)
+    assert (the_step(done)["action"] if done.get("steps") else None) == then
