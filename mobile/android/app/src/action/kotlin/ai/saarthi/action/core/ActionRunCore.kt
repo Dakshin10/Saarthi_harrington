@@ -473,7 +473,12 @@ class ActionRunCore(
             return
         }
         if (!executor.canControl()) {
-            finish(cmd, Outcome.REFUSED, i, "cannot_control")
+            if (guided) {
+                // The notifications were pulled down just now, or the phone was locked: waited for, as above.
+                timers += scheduler.post(GUIDE_POLL_MS) { runStep(cmd, steps, planned, i, myEpoch) }
+            } else {
+                finish(cmd, Outcome.REFUSED, i, "cannot_control")
+            }
             return
         }
         val fresh = screen.capture()

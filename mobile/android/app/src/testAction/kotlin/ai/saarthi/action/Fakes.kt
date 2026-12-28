@@ -49,7 +49,13 @@ class FakeActionExecutor(
         if (hold) pending += done else done(outcomes.removeFirstOrNull() ?: Outcome.DONE)
     }
 
-    override fun canControl() = controllable && !androidAsks
+    /** Lets a test change the phone between two looks. */
+    var onControlAsked: () -> Unit = {}
+
+    override fun canControl(): Boolean {
+        onControlAsked()
+        return controllable && !androidAsks
+    }
 
     /** A permission window of Android is in front. */
     var androidAsks = false

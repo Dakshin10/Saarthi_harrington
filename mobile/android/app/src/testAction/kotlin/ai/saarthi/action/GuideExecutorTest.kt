@@ -665,4 +665,20 @@ class GuideExecutorTest {
         assertTrue(pointed.none { it.startsWith("ring") })
         assertEquals("INVALID", results().last().getString("outcome"))
     }
+
+    @Test
+    fun theNotificationsPulledDownForAMomentDoNotEndTheRun() {
+        val snap = begin()
+        var looks = 0
+        // Free at the first look of the step, covered at the second one.
+        hands.onControlAsked = { if (++looks == 2) hands.controllable = false }
+        command(snap, step("tap", "e0"))
+        sched.advance(1_000)
+        assertTrue(results().isEmpty())
+        hands.onControlAsked = {}
+        hands.controllable = true
+        sched.advance(3_000)
+        assertTrue(pointed.any { it.startsWith("ring:Bluetooth") })
+        assertTrue(results().isEmpty())
+    }
 }
