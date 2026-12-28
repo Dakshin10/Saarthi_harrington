@@ -196,3 +196,28 @@ async def test_a_missing_app_ends_quietly(language: str, no_model: list[str]) ->
         assert "YouTube" in directive(state)["speech_text"]
         lines.add(directive(state)["speech_text"])
     assert len(lines) == 2
+
+
+def placed(item: Any, top: float, bottom: float) -> Any:
+    return item.model_copy(update={"bounds_norm": [0.0, top, 1.0, bottom]})
+
+
+def open_video(title: str, player: str = "Video player") -> dict[str, Any]:
+    return tube(f"yt_{title}_{player}", placed(el("e0", player), 0.04, 0.29),
+                placed(el("e1", title), 0.3, 0.33), placed(el("e2", "Like"), 0.75, 0.78))
+
+
+SEASON = "Open YouTube and watch Stranger Things season 5 trailer"
+
+
+@pytest.mark.parametrize(("page", "ends"), [
+    (open_video("Stranger Things 5 | Volume 2 Trailer"), True),  # the user found it by herself
+    (open_video("Learn finance in 10 minutes"), False),
+    (open_video("Sponsored: Stranger Things season 5 trailer shirts"), False),
+    (open_video("Stranger Things 5 | Official Trailer", player="0:02 of 2:54"), False),
+])
+async def test_only_the_open_page_of_the_asked_video_ends_the_task(
+    no_model: list[str], page: dict[str, Any], ends: bool
+) -> None:
+    state = await result(await guide(SEASON), page)
+    assert (directive(state).get("reason_code") == "video_opened") is ends

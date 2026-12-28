@@ -140,6 +140,15 @@ _MSG: dict[str, dict[str, str]] = {
         "te": "{x} పేజీ తెరిచి ఉంది.",
         "ml": "{x} പേജ് തുറന്നു.",
     },
+    "video_open": {
+        "en": "Your video is open.",
+        "ta": "உங்கள் வீடியோ திறந்துள்ளது.",
+        "ta_mixed": "Unga video open aagiduchu.",
+        "hi": "आपका वीडियो खुल गया है।",
+        "kn": "ನಿಮ್ಮ ವೀಡಿಯೊ ತೆರೆದಿದೆ.",
+        "te": "మీ వీడియో తెరుచుకుంది.",
+        "ml": "നിങ്ങളുടെ വീഡിയോ തുറന്നു.",
+    },
     "setting_locked": {
         "en": "The phone does not let {x} be changed now. Power saving may be on. "
               "Please check that first.",

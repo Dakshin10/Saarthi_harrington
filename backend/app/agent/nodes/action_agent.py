@@ -1293,7 +1293,8 @@ def _youtube_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None
     if move is None:
         return None
     if move.kind == "playing":
-        return _done(run, "done", "video_opened", run.language)
+        return _done(run, "done", "video_opened", run.language,
+                     speech=msg("video_open", run.language))
     if move.step is None:
         return _done(run, "done", "videos_shown", run.language,
                      speech=guide_say("choose_video", run.language))

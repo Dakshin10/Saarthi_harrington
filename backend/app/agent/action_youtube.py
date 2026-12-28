@@ -6,6 +6,7 @@ YouTube does not always tell the phone what its result rows are: the user then p
 """
 from __future__ import annotations
 
+import re
 from typing import Literal, NamedTuple
 
 from app.agent.action_lookups import YOUTUBE, match_search
@@ -15,8 +16,11 @@ from app.agent.schemas import Element, ScreenSnapshot
 
 VIDEO_RUNG = "youtube_video"
 _WAITS = 2
+_ALIKE = 0.6  # this part of the asked words has to be there
 # The buttons of an open video (English; on a phone in another language the title is tapped).
 _WATCHING = ("pause video", "play video", "like this video", "minimize", "minimise")
+_PLAYER = "video player"
+_TITLE_GAP = 0.1
 _AD = ("sponsored", "advertisement", "ad ·", "visit site")
 _NOT_A_VIDEO = ("subscribe", "go to channel", "edit suggestion")
 
@@ -50,6 +54,22 @@ def _is_title(text: str, words: list[str]) -> bool:
             and not text.startswith(_NOT_A_VIDEO) and not any(x in text for x in _AD))
 
 
+def _alike(text: str, query: str) -> bool:
+    """Most of the asked words are in [text]: users search and choose in their own words."""
+    asked = set(re.findall(r"\w+", query))
+    return bool(asked) and len(asked & set(re.findall(r"\w+", text))) >= _ALIKE * len(asked)
+
+
+def _asked_video_is_open(shown: list[Element], query: str) -> bool:
+    """The page of one video (not a preview in a list), with a title like the asked one below it."""
+    player = next((e for e in shown if _PLAYER in (_plain(e.text), _plain(e.desc))), None)
+    if player is None:
+        return False
+    below = [_text(e) for e in shown if e is not player
+             and 0 <= e.bounds_norm[1] - player.bounds_norm[3] <= _TITLE_GAP]
+    return any(_alike(text, query) and not any(x in text for x in _AD) for text in below)
+
+
 def _wait_or(run: ActionRun, waits: int, then: TubeMove | None) -> TubeMove | None:
     waited = sum(1 for s in run.executed[-waits:] if s["action"] == "wait")
     return then if waited >= waits else TubeMove("step", WireStep(action="wait"))
@@ -75,6 +95,8 @@ def youtube_next(run: ActionRun, snap: ScreenSnapshot) -> TubeMove | None:
         taps = (_tap(e, snap) for e in shown if e is not field and _text(e) == query)
         step = next((s for s in taps if s is not None), None)
         return TubeMove("step", step) if step is not None else None
+    if asked.get("play") and _asked_video_is_open(shown, query):
+        return TubeMove("playing")
     # Searched: the words were typed, or a suggestion with these words was tapped.
     searched = run.intent_used or any(
         s["action"] == "type_text" or _plain(s.get("label")) == query for s in run.executed)
