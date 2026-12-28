@@ -878,6 +878,10 @@ async def _ask_model(run: ActionRun, snap: ScreenSnapshot, prompt: str, route: R
     from app.llm.factory import llm_provider
 
     settings = get_settings()
+    if llm_provider(settings) == "sico":
+        from app.agent import sico_step
+
+        return await sico_step.decide(run, snap, [] if earlier is None else earlier)
     if llm_provider(settings) == "ollama":
         return await _ask_local_model(run, snap, prompt, [] if earlier is None else earlier)
     system = system_for(run, snap) if settings.ai_compact_prompt else None

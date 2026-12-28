@@ -1,0 +1,408 @@
+"""One step decided by Sico-GUI (`LLM_PROVIDER=sico`).
+
+Sico sees well and knows when a page is the right one, but it does not know that "Kumaran" is
+"Kumaran College CSE F", and once it turned off a switch that was already as wanted. Android
+knows both. So the names and switches that fit the request are told to it, and its answer is
+turned into the decision that Gemini returns. All checks after that are the usual ones: valid
+target, proof of "done", dead ends, safety, and the phone's own checks.
+
+The picture comes over the USB cable (adb), because the server and the model run on the same
+computer. It is asked for only here, never for a private page, and it is not stored.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from app.agent.action_schemas import ActionRun
+from app.agent.guide_wording import guide_app_name
+from app.agent.intent_fidelity import extract_direction
+from app.agent.prompts.sanitization import sanitize_untrusted_text
+from app.agent.schemas import Element, ScreenSnapshot
+from app.core import debug_trace
+from app.core.config import get_settings
+from app.core.logging import get_logger
+from app.llm import budget
+from app.llm.ollama import write_row
+from app.llm.pick_model import said_by_user
+
+log = get_logger(__name__)
+
+NOT_THERE: dict[str, Any] = {"action": "tap", "element_id": None}
+_NOT_SURE = "I am not sure which button to press here. Can you tell me in other words?"
+_SHOT_SECONDS = 5
+_NAMES_TOLD = 6
+_NAME_LENGTH = 80
+_STEPS_TOLD = 5
+_JPEG_QUALITY = 85
+_SCALE = 1000  # Sico writes places as 0 to 1000 of the picture
+_MIN_WORD = 3
+_ROW = 0.02  # a switch and its name are on one line
+_TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*\})\s*</tool_call>", re.DOTALL)
+_SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.DOTALL)
+_COMMON = frozenset(
+    "the and for with open turn off show find please phone app settings setting page this that you "
+    "your chat message msg send use using which what most from into then start new all are how can "
+    "want need tell see give".split()
+)
+# A press on one of these changes something at once. It needs a word for it in the request.
+_STARTS = {
+    "start": "start begin run",
+    "stop": "stop end",
+    "record": "record",
+    "create": "create make new",
+    "add": "add",
+    "save": "save",
+    "reset": "reset",
+    "delete": "delete remove clear",
+    "remove": "remove delete",
+    "clear": "clear delete remove",
+    "subscribe": "subscribe",
+    "follow": "follow",
+    "install": "install",
+    "uninstall": "uninstall remove",
+    "like": "like",
+}
+
+
+def _words(text: str | None) -> set[str]:
+    return {
+        w
+        for w in re.findall(r"\w+", (text or "").casefold())
+        if len(w) >= _MIN_WORD and w not in _COMMON
+    }
+
+
+def _label(el: Element) -> str:
+    return (el.text or el.desc or "").strip()
+
+
+def _asked(run: ActionRun) -> set[str]:
+    return _words(" ".join((run.goal, run.spoken or "", *run.steering)))
+
+
+# --- The picture ---------------------------------------------------------------------------------
+
+
+def _adb() -> str:
+    own = get_settings().sico_adb_path.strip()
+    sdk = (
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Android" / "Sdk" / "platform-tools" / "adb.exe"
+    )
+    return own or shutil.which("adb") or str(sdk)
+
+
+def _screen_picture() -> bytes | None:
+    """The phone's screen as a small JPEG, or None (no cable, locked, not allowed)."""
+    from PIL import Image
+
+    try:
+        shot = subprocess.run(
+            [_adb(), "exec-out", "screencap", "-p"],
+            capture_output=True,  # noqa: S603
+            timeout=_SHOT_SECONDS,
+            check=False,
+        ).stdout
+        picture = Image.open(io.BytesIO(shot)).convert("RGB")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        log.warning("sico_no_picture", error=type(exc).__name__)
+        return None
+    width = min(picture.width, get_settings().sico_image_width)
+    picture = picture.resize((width, round(picture.height * width / picture.width)))
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=_JPEG_QUALITY)
+    return out.getvalue()
+
+
+take_picture: Callable[[], bytes | None] = _screen_picture  # replaced in tests
+
+
+# --- What Android knows --------------------------------------------------------------------------
+
+
+def switch_name(switch: Element, snap: ScreenSnapshot) -> str:
+    """Its own name, or the nearest words on its line."""
+    if _label(switch):
+        return _label(switch)
+    middle = (switch.bounds_norm[1] + switch.bounds_norm[3]) / 2
+    row = [
+        e
+        for e in snap.elements
+        if _label(e)
+        and e.id != switch.id
+        and e.bounds_norm[1] - _ROW <= middle <= e.bounds_norm[3] + _ROW
+    ]
+    return _label(
+        min(
+            row,
+            key=lambda e: abs((e.bounds_norm[1] + e.bounds_norm[3]) / 2 - middle),
+            default=switch,
+        )
+    )
+
+
+def _is_switch(el: Element) -> bool:
+    return el.checked is not None and el.role.value in ("switch", "checkbox")
+
+
+def facts(run: ActionRun, snap: ScreenSnapshot) -> str:
+    asked, told = _asked(run), []
+    named: list[str] = []
+    for el in snap.elements:
+        if not el.visible:
+            continue
+        if _is_switch(el):
+            name = switch_name(el, snap)
+            if _words(name) & asked:
+                told.append(
+                    f'The switch "{_clean(name)}" is already {"ON" if el.checked else "OFF"}.'
+                )
+                named.append(name)
+    fits = [
+        n
+        for n in dict.fromkeys(_label(e) for e in snap.elements if e.visible)
+        if n and n not in named and _words(n) & asked
+    ]
+    if fits:
+        told.append(
+            "These names on the screen fit the task: "
+            + "; ".join(f'"{_clean(n)}"' for n in fits[:_NAMES_TOLD])
+            + "."
+        )
+    app = guide_app_name(snap.package) or snap.package
+    return (
+        f"Facts from Android about this screen: The open app is {_clean(app)}. "
+        + " ".join(told)
+        + " A ring or a card of the helper app Saarthi may cover a part of the screen: "
+        "never press it."
+    )
+
+
+def _clean(text: str) -> str:
+    return sanitize_untrusted_text(text, max_len=_NAME_LENGTH)
+
+
+def question(run: ActionRun, snap: ScreenSnapshot) -> str:
+    """The task and the history in the form Sico was trained with, plus the facts."""
+    task = sanitize_untrusted_text(run.goal, max_len=300)
+    if run.steering:
+        task += " (correction: " + "; ".join(_clean(s) for s in run.steering[-3:]) + ")"
+    steps = [
+        f"{s.get('action', '')} {_clean(s.get('label', ''))}".strip()
+        for s in run.executed[-_STEPS_TOLD:]
+    ]
+    history = "\n".join(f"{n}. {s}" for n, s in enumerate(steps, 1))
+    return f"Task:\n{task}\n\n{facts(run, snap)}\n\nHistory:\n{history}".strip()
+
+
+# --- From Sico's answer to a Saarthi decision ----------------------------------------------------
+
+
+def _read(text: str) -> dict[str, Any] | None:
+    call = _TOOL_CALL.search(text)
+    try:
+        action = json.loads(call.group(1)) if call else None
+    except ValueError:
+        return None
+    return action if isinstance(action, dict) and action.get("action_type") else None
+
+
+def element_at(point: Any, snap: ScreenSnapshot) -> Element | None:
+    """The smallest thing that can be pressed at this place, else the smallest named one."""
+    try:
+        x, y = (float(p) / _SCALE for p in point)
+    except (TypeError, ValueError):
+        return None
+    under = [
+        e
+        for e in snap.elements
+        if e.visible
+        and e.bounds_norm[0] <= x <= e.bounds_norm[2]
+        and e.bounds_norm[1] <= y <= e.bounds_norm[3]
+    ]
+
+    def size(e: Element) -> float:
+        return (e.bounds_norm[2] - e.bounds_norm[0]) * (e.bounds_norm[3] - e.bounds_norm[1])
+
+    press = [
+        e for e in under if e.clickable or e.checked is not None or e.role.value == "edit_text"
+    ]
+    named = [e for e in under if _label(e)]
+    return min(press or named, key=size, default=None)
+
+
+def _names_of(el: Element, snap: ScreenSnapshot) -> str:
+    inside = [_label(e) for e in snap.elements if e.clickable_ancestor_id == el.id and _label(e)]
+    return _label(el) or (switch_name(el, snap) if _is_switch(el) else "") or " ".join(inside)
+
+
+def _proof(run: ActionRun, snap: ScreenSnapshot) -> Element | None:
+    """The thing on the page that shows the goal best. The usual rules judge if it is enough."""
+    asked = _asked(run)
+    if extract_direction(run.goal) in ("on", "off") or _put(run.goal) is not None:
+        for el in snap.elements:
+            if el.visible and _is_switch(el) and _words(switch_name(el, snap)) & asked:
+                return el
+    named = [e for e in snap.elements if e.visible and _label(e)]
+    best = max(named, key=lambda e: len(_words(_label(e)) & asked), default=None)
+    return best
+
+
+def _put(goal: str) -> bool | None:
+    """ "Put on Do Not Disturb" is a wish for a switch as well."""
+    found = re.search(r"\b(?:put|turn|switch)\b.*?\b(on|off)\b", goal, re.IGNORECASE)
+    return None if found is None else found.group(1).lower() == "on"
+
+
+def _switch_in(el: Element, snap: ScreenSnapshot) -> Element | None:
+    """The switch that a press on [el] would move: itself, or the one inside its row."""
+    if _is_switch(el):
+        return el
+    b = el.bounds_norm
+    return next(
+        (
+            e
+            for e in snap.elements
+            if e.visible
+            and _is_switch(e)
+            and b[0] <= e.bounds_norm[0]
+            and e.bounds_norm[2] <= b[2]
+            and b[1] <= e.bounds_norm[1]
+            and e.bounds_norm[3] <= b[3]
+        ),
+        None,
+    )
+
+
+def _nobody_asked(label: str, run: ActionRun) -> bool:
+    """A button like "Start" or "Add", with no word for it in the request."""
+    first = next(iter(re.findall(r"[a-z]+", label.casefold())), "")
+    if first not in _STARTS:
+        return False
+    said = set(re.findall(r"\w+", " ".join((run.goal, run.spoken or "")).casefold()))
+    return not said & set(_STARTS[first].split())
+
+
+def _press(
+    run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
+) -> tuple[dict[str, Any], str]:
+    el = element_at(action.get("coordinate"), snap)
+    if el is None:
+        return dict(NOT_THERE), "nothing_at_this_place"
+    label = _names_of(el, snap)
+    switch, want = _switch_in(el, snap), _put(run.goal)
+    if (
+        switch is not None
+        and want is not None
+        and switch.checked == want
+        and _words(switch_name(switch, snap)) & _asked(run)
+    ):
+        return {"action": "done", "element_id": switch.id}, "already_as_wanted"
+    if _nobody_asked(label, run):
+        return {"action": "ask_user", "say": _NOT_SURE}, "nobody_asked_for_this"
+    kind = "long_press" if action["action_type"] == "long_press" else "tap"
+    return {"action": kind, "element_id": el.id}, "ok"
+
+
+def _type(
+    run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
+) -> tuple[dict[str, Any], str]:
+    text = " ".join(str(action.get("text") or "").split())
+    if not said_by_user(text, run):
+        return {"action": "ask_user", "say": "What should I type here?"}, "words_not_from_request"
+    fields = [e for e in snap.elements if e.visible and e.role.value == "edit_text"]
+    last = run.executed[-1].get("label", "") if run.executed else ""
+    field = next((e for e in fields if last and _label(e) == last), fields[0] if fields else None)
+    if field is None:
+        return dict(NOT_THERE), "no_text_field"
+    return {"action": "type_text", "element_id": field.id, "text": text}, "ok"
+
+
+def to_decision(
+    run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
+) -> tuple[dict[str, Any], str]:
+    """The decision in Saarthi's words, and why it differs from Sico's answer (else "ok")."""
+    kind = action["action_type"]
+    if kind in ("click", "double_tap", "long_press"):
+        return _press(run, snap, action)
+    if kind == "input_text":
+        return _type(run, snap, action)
+    if kind == "scroll" and action.get("direction") in ("up", "down"):
+        return {"action": f"scroll_{action['direction']}"}, "ok"
+    if kind == "answer" or (kind == "status" and action.get("goal_status") == "complete"):
+        proof = _proof(run, snap)
+        return {"action": "done", "element_id": proof.id if proof else None}, "ok"
+    simple = {
+        "navigate_back": "back",
+        "navigate_home": "home",
+        "wait": "wait",
+        "keyboard_enter": "wait",
+    }
+    if kind in simple:
+        return {"action": simple[kind]}, "ok"
+    return dict(NOT_THERE), "cannot_do" if kind == "status" else "not_supported"
+
+
+async def decide(
+    run: ActionRun, snap: ScreenSnapshot, earlier: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The next step, or None when no answer came. One question per screen: a second one would only
+    force a worse answer, and the user has waited long enough."""
+    from app.llm.factory import get_llm_client
+
+    if earlier:
+        return dict(earlier[-1])
+    began = time.monotonic()
+    left = budget.remaining()
+    limit = get_settings().action_step_timeout_seconds
+    picture = await asyncio.to_thread(take_picture)
+    if picture is None:
+        return None
+    asked = question(run, snap)
+    client: Any = get_llm_client()
+    seconds = max(1.0, (limit if left is None else min(limit, left)) - (time.monotonic() - began))
+    text, reason, ms = await client.look(asked, picture, timeout_seconds=seconds)
+    run.llm_calls += 1
+    action = _read(text) if text else None
+    decision, why = (
+        to_decision(run, snap, action)
+        if action
+        else (None, reason if text is None else "unreadable")
+    )
+    summary = _SUMMARY.search(text or "")
+    row = {
+        "run_id": run.run_id,
+        "mode": run.mode,
+        "step": run.step_count + 1,
+        "app": snap.package,
+        "goal": run.goal,
+        "spoken": run.spoken,
+        "told": asked,
+        "sico": action,
+        "summary": summary.group(1).strip() if summary else "",
+        "decision": decision,
+        "why": why,
+        "ms": ms,
+    }
+    debug_trace.record("sico_step", **row)
+    write_row("sico_step", **row)
+    log.info(
+        "sico_step",
+        action=(action or {}).get("action_type"),
+        why=why,
+        ms=ms,
+        decided=(decision or {}).get("action"),
+    )
+    if decision is not None:
+        earlier.append(decision)
+    return decision
