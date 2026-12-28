@@ -70,6 +70,16 @@ def _asked_video_is_open(shown: list[Element], query: str) -> bool:
     return any(_alike(text, query) and not any(x in text for x in _AD) for text in below)
 
 
+def _own_search(shown: list[Element], query: str) -> str | None:
+    """The words in the search bar of a results page, when the user searched in her own words."""
+    clear = next((e for e in shown if _text(e) == "clear"), None)
+    if clear is None:
+        return None
+    middle = (clear.bounds_norm[1] + clear.bounds_norm[3]) / 2
+    return next((_text(e) for e in shown if e is not clear and _alike(_text(e), query)
+                 and e.bounds_norm[1] <= middle <= e.bounds_norm[3]), None)
+
+
 def _wait_or(run: ActionRun, waits: int, then: TubeMove | None) -> TubeMove | None:
     waited = sum(1 for s in run.executed[-waits:] if s["action"] == "wait")
     return then if waited >= waits else TubeMove("step", WireStep(action="wait"))
@@ -97,9 +107,12 @@ def youtube_next(run: ActionRun, snap: ScreenSnapshot) -> TubeMove | None:
         return TubeMove("step", step) if step is not None else None
     if asked.get("play") and _asked_video_is_open(shown, query):
         return TubeMove("playing")
+    own = _own_search(shown, query)
     # Searched: the words were typed, or a suggestion with these words was tapped.
     searched = run.intent_used or any(
         s["action"] == "type_text" or _plain(s.get("label")) == query for s in run.executed)
+    if own is not None:
+        searched, query = True, own
     if searched and any(_text(e).startswith(_WATCHING) for e in shown):
         return TubeMove("playing")
     if searched and any(_text(e) == query for e in shown):

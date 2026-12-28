@@ -210,6 +210,21 @@ def open_video(title: str, player: str = "Video player") -> dict[str, Any]:
 SEASON = "Open YouTube and watch Stranger Things season 5 trailer"
 
 
+async def test_guide_goes_on_from_a_search_in_the_users_own_words(no_model: list[str]) -> None:
+    state = await result(await guide(SEASON), TUBE_HOME)
+    state = await result(state, TUBE_FIELD)
+    own = tube("yt_own", placed(el("e0", "stranger things 5 trailer"), 0.05, 0.09),
+               placed(el("e1", "Clear"), 0.04, 0.1),
+               placed(el("e2", "Stranger Things 5 | Official Trailer | Netflix"), 0.4, 0.5))
+    state = await result(state, own, outcome="INVALID", executed=0,
+                         reason_code="user_tapped_other")
+    assert directive(state)["steps"][0]["element_id"] == "e2"
+    state = await result(state, open_video("Stranger Things 5 | Official Trailer | Netflix"))
+    assert (directive(state)["outcome"], directive(state)["reason_code"]) == (
+        "done", "video_opened")
+    assert directive(state)["speech_text"] == "Your video is open."
+
+
 @pytest.mark.parametrize(("page", "ends"), [
     (open_video("Stranger Things 5 | Volume 2 Trailer"), True),  # the user found it by herself
     (open_video("Learn finance in 10 minutes"), False),
