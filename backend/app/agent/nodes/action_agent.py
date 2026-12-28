@@ -899,6 +899,14 @@ async def _ask_model(run: ActionRun, snap: ScreenSnapshot, prompt: str, route: R
     return raw
 
 
+def _private_for_sico(snap: ScreenSnapshot) -> bool:
+    """Sico gets a picture, so a page that only the server knows as private is refused before it."""
+    from app.agent.nodes.safety import _is_payment_or_otp_screen
+    from app.llm.factory import llm_provider
+
+    return llm_provider() == "sico" and _is_payment_or_otp_screen(snap.model_dump())[0]
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
         speech = msg("ride_options", run.language)
@@ -927,7 +935,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     doubted = False
     if settings.ai_milestones_enabled and (step := next_from_plan(run, snap)) is not None:
         return _command(run, snap, "recipe", [step])
-    if snap.sensitive:
+    if snap.sensitive or _private_for_sico(snap):
         # The phone marked this page as private (a PIN, a code, a bank). Every step on it is refused
         # anyway, so its text is not sent to a model first.
         return _done(run, "refused", "veto:sensitive_screen", run.language, chip_list=[])
