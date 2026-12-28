@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.api.v1 import sessions
 from app.db.database import init_db
 from app.main import app
 
@@ -67,3 +70,39 @@ async def test_circle_ask_endpoint_explains_accessibility_selection(client: Asyn
     assert "Font size" in data["explanation"]
     assert data["perception_mode"] == "ACCESSIBILITY_ONLY"
     assert data["target_element_id"] == "e0"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("private", [True, False])
+async def test_circle_ask_never_sends_a_private_page_to_a_model(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, private: bool
+) -> None:
+    line = "Balance 4321 rupees"
+    model = AsyncMock(return_value={"explanation": "It is a line.", "caption_text": "A line."})
+    monkeypatch.setattr(sessions, "llm_configured", lambda _settings: True)
+    monkeypatch.setattr(sessions, "call_groq_structured", model)
+    reg = await client.post(
+        "/v1/devices/register",
+        json={"app_version": "0.1.0", "android_sdk": 34, "device_model": "Pixel 7"},
+    )
+    headers = {"Authorization": f"Bearer {reg.json()['device_token']}"}
+    sess = await client.post(
+        "/v1/sessions", headers=headers, json={"entry_point": "overlay_bubble"}
+    )
+
+    resp = await client.post(
+        f"/v1/sessions/{sess.json()['session_id']}/circle-ask",
+        headers=headers,
+        json={
+            "screen": {"snapshot_id": "c1", "package": "com.example.notes",
+                       "sensitive": private, "elements": []},
+            "selected_text": line,
+            "surrounding_context": "Report",
+        },
+    )
+
+    assert resp.status_code == 200
+    assert model.call_count == (0 if private else 1)
+    if private:
+        assert line not in resp.text  # the reply is spoken aloud
+        assert "private" in resp.json()["explanation"]

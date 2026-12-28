@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White text and icons on these are readable: at least 4.5:1 on accent, 3:1 on the light end. -->
+<resources>
+    <color name="widget_ink">#4A1B10</color>
+    <color name="widget_ink_muted">#6B473B</color>
+    <color name="widget_accent">#B84A22</color>
+    <color name="widget_accent_light">#CF6136</color>
+    <color name="widget_tile">#FFFFFF</color>
+    <color name="widget_edge">#EBC9B8</color>
+    <color name="widget_track">#F3D5C6</color>
+</resources>

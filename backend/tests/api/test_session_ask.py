@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.agent.session_store import get_session_store
+from app.agent.state import SessionState
 from app.api.v1 import session_ask
 from app.api.v1.session_ask import (
     ASKS_PER_WINDOW,
@@ -159,3 +161,34 @@ def test_rate_window_slides() -> None:
         assert _allow_ask("s", now=float(i))
     assert not _allow_ask("s", now=10.0)
     assert _allow_ask("s", now=10.0 + session_ask.ASK_WINDOW_SECONDS)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("private", [True, False])
+async def test_ask_never_sends_the_text_of_a_private_page(
+    client: AsyncClient, private: bool
+) -> None:
+    session_id, headers = await _session(client)
+    line = "Balance 4321 rupees"
+    page = {
+        "snapshot_id": "s1",
+        "package": "com.example.notes",
+        "sensitive": private,
+        "elements": [
+            {"id": "e0", "role": "text", "text": line, "region": "top_center",
+             "clickable": False, "visible": True, "bounds_norm": [0.1, 0.1, 0.9, 0.2]},
+        ],
+    }
+    # As after a new request: the page is private, but the session's own flag was cleared.
+    await get_session_store().save(
+        session_id, SessionState(session_id=session_id, goal="see the report", snapshot=page)
+    )
+    llm = AsyncMock(return_value={"answer_text": "It is your report."})
+    with patch(_GROQ, llm):
+        resp = await client.post(
+            f"/v1/sessions/{session_id}/ask",
+            headers=headers,
+            json={"question": "what is this button?", "language": "en"},
+        )
+    assert resp.status_code == 200
+    assert (line in _answer_prompts(llm)[-1]) is not private

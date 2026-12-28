@@ -17,6 +17,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.RemoteViews
 import java.util.Locale
 
@@ -50,18 +52,29 @@ abstract class SaarthiWidget : AppWidgetProvider() {
         return draw(context, words, compact = height in 1 until compactBelowDp)
     }
 
+    /** This widget as a picture, drawn by the same code as on the home screen. Main thread only. */
+    internal fun picture(context: Context, widthDp: Int, heightDp: Int): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val width = (widthDp * density).toInt()
+        val height = (heightDp * density).toInt()
+        val view = draw(context, WidgetWords.of(context), compact = heightDp < compactBelowDp).apply(context, FrameLayout(context))
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, width, height)
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+    }
+
     companion object {
         private const val MIN_WIDTH_DP = 100f
         private const val MIN_HEIGHT_DP = 40f
-
-        private val providers =
-            listOf(SmallWidget::class.java, TalkWidget::class.java, ModeWidget::class.java, ShortcutsWidget::class.java)
 
         /** Draws every widget on the home screen again, after the language or the mode changed. */
         fun redrawAll(context: Context) {
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app) ?: return
-            for (provider in providers) {
+            for (provider in WidgetKind.entries.map { it.provider }) {
                 val ids = manager.getAppWidgetIds(ComponentName(app, provider))
                 if (ids.isNotEmpty()) provider.getDeclaredConstructor().newInstance().onUpdate(app, manager, ids)
             }

@@ -635,6 +635,36 @@ MESSAGE_CATALOGUE: dict[str, dict[str, dict[str, str]]] = {
             "caption": "WhatsApp-ലോ, അതോ ഫോൺ മുഴുവനുമാണോ?",
         },
     },
+    "private_page": {
+        "ta_mixed": {
+            "speech": "Idhu private page. Naan idha padikka maatten.",
+            "caption": "Idhu private page. Naan idha padikka maatten.",
+        },
+        "ta": {
+            "speech": "இது தனிப்பட்ட பக்கம். நான் இதைப் படிக்க மாட்டேன்.",
+            "caption": "இது தனிப்பட்ட பக்கம். நான் இதைப் படிக்க மாட்டேன்.",
+        },
+        "en": {
+            "speech": "This page is private, so I do not read it.",
+            "caption": "This page is private, so I do not read it.",
+        },
+        "hi": {
+            "speech": "यह निजी पेज है, इसलिए मैं इसे नहीं पढ़ती।",
+            "caption": "यह निजी पेज है, इसलिए मैं इसे नहीं पढ़ती।",
+        },
+        "kn": {  # NEEDS NATIVE REVIEW
+            "speech": "ಇದು ಖಾಸಗಿ ಪುಟ. ನಾನು ಇದನ್ನು ಓದುವುದಿಲ್ಲ.",
+            "caption": "ಇದು ಖಾಸಗಿ ಪುಟ. ನಾನು ಇದನ್ನು ಓದುವುದಿಲ್ಲ.",
+        },
+        "te": {  # NEEDS NATIVE REVIEW
+            "speech": "ఇది ప్రైవేట్ పేజీ. నేను దీన్ని చదవను.",
+            "caption": "ఇది ప్రైవేట్ పేజీ. నేను దీన్ని చదవను.",
+        },
+        "ml": {  # NEEDS NATIVE REVIEW
+            "speech": "ഇത് സ്വകാര്യ പേജാണ്. ഞാൻ ഇത് വായിക്കില്ല.",
+            "caption": "ഇത് സ്വകാര്യ പേജാണ്. ഞാൻ ഇത് വായിക്കില്ല.",
+        },
+    },
     "refuse_sensitive": {
         "ta_mixed": {
             "speech": "Mannikkavum, panam alladhu OTP udhavi naan seiya maatten.",

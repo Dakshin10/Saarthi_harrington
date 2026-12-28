@@ -159,6 +159,8 @@ def _screen_block(state: SessionState | None, goal: str) -> str:
         snap = ScreenSnapshot.model_validate(state.snapshot)
     except ValidationError:
         return ""
+    if snap.sensitive:  # the session's own flag is cleared by every new request
+        return ""
     return format_compact_snapshot(snap, goal=goal, max_items=20)
 
 

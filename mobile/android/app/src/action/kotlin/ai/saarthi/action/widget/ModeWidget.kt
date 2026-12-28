@@ -9,7 +9,7 @@ import android.widget.RemoteViews
 /** C: the Guide and Action switch, and a microphone that starts in the chosen mode. */
 class ModeWidget : SaarthiWidget() {
     /** Below this there is no room for "Saarthi" above the switch. */
-    override val compactBelowDp = 84
+    override val compactBelowDp = 108
 
     override fun draw(context: Context, words: Context, compact: Boolean): RemoteViews {
         val action = AssistModeStore.isAction(context)
@@ -44,6 +44,6 @@ class ModeWidget : SaarthiWidget() {
     private companion object {
         const val WHITE = 0xFFFFFFFF.toInt()
         const val DARK = 0xFF4A1B10.toInt()
-        const val BROWN = 0xFF8A5A3C.toInt()
+        const val BROWN = 0xFF7A4A2E.toInt()
     }
 }

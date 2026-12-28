@@ -451,6 +451,26 @@ class SaarthiBridge {
     } catch (_) {}
   }
 
+  /// Asks the phone to put a widget on the home screen; the phone then shows its own "Add" page.
+  /// False when the home screen app cannot do that.
+  static Future<bool> pinWidget(String kind) async {
+    try {
+      return await _channel.invokeMethod<bool>('actionPinWidget', {'kind': kind}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// A picture (PNG) of each widget as it looks now, by kind. Empty when they cannot be drawn.
+  static Future<Map<String, Uint8List>> widgetPreviews() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>('actionWidgetPreviews');
+      return {for (final e in (raw ?? const {}).entries) e.key as String: e.value as Uint8List};
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// The last tap on a home screen widget, read once; null when none.
   static Future<Map<String, String?>?> takeWidgetTap() async {
     try {

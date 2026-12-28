@@ -4,6 +4,7 @@ import ai.saarthi.action.control.ShizukuControlHost
 import ai.saarthi.action.exec.AccessibilityActionExecutor
 import ai.saarthi.action.exec.ActionTypist
 import ai.saarthi.action.widget.SaarthiWidget
+import ai.saarthi.action.widget.WidgetKind
 import ai.saarthi.mode.ModeHooks
 import ai.saarthi.mode.ModeHost
 import ai.saarthi.voice.WidgetTap
@@ -21,6 +22,8 @@ import android.content.Context
  * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent, mode?} → Boolean; mode "guide" needs no consent
  * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
  * - `actionRedrawWidgets`: the app's language changed
+ * - `actionPinWidget` {kind} → Boolean: asks the home screen to add that widget
+ * - `actionWidgetPreviews` → {kind: PNG bytes}
  */
 class ActionModeHooks : ModeHooks {
     override val actionModeAvailable: Boolean get() = true
@@ -99,6 +102,11 @@ class ActionModeHooks : ModeHooks {
                 SaarthiWidget.redrawAll(c)
                 true
             }
+            "actionPinWidget" -> {
+                val c = ctx ?: return false
+                WidgetKind.of(args["kind"] as? String)?.pin(c) ?: false
+            }
+            "actionWidgetPreviews" -> ctx?.let { WidgetKind.pictures(it) }.orEmpty()
             "actionTeachBack" -> {
                 controller?.teachBack()
                 true
