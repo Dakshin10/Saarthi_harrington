@@ -11,7 +11,8 @@ import httpx
 import pytest
 
 from app.agent import sico_step
-from app.agent.schemas import Element, ElementRole
+from app.agent.action_schemas import ActionRun
+from app.agent.schemas import Element, ElementRole, ScreenSnapshot
 from app.agent.state import SessionState
 from app.core.config import get_settings
 from app.llm import factory
@@ -86,6 +87,20 @@ async def test_sico_is_told_the_full_name_and_its_tap_becomes_a_saarthi_step(mod
     assert '"Kavitha Garden Club"' in told and "Mohan" not in told
     assert told.startswith("Task:\n") and "\n\nHistory:" in told
     assert done["type"] == "ACT_STEP" and the_step(done)["element_id"] == "e2"
+
+
+async def test_the_question_has_plain_history_and_nothing_about_saarthi_itself() -> None:
+    """With raw steps, waits and a note about Saarthi's card, Sico tried to close the card."""
+    run = ActionRun(run_id="r", goal="Open the chat with Kavitha", mode="guide")
+    run.executed = [
+        {"action": "open_app", "label": "Chats", "rung": "intent"},
+        {"action": "wait", "label": "", "rung": "recipe"},
+        {"action": "tap", "label": "Search", "rung": "tree"},
+        {"action": "scroll_down", "label": "", "rung": "tree"},
+    ]
+    told = sico_step.question(run, ScreenSnapshot.model_validate(screen("chats", *CHATS)))
+    assert told.endswith('History:\n1. Opened Chats.\n2. Tapped "Search".\n3. Scrolled down.')
+    assert "Saarthi" not in told and "wait" not in told
 
 
 def wake(on: bool) -> dict[str, Any]:

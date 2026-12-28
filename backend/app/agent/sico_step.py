@@ -183,13 +183,34 @@ def facts(run: ActionRun, snap: ScreenSnapshot) -> str:
     return (
         f"Facts from Android about this screen: The open app is {_clean(app)}. "
         + " ".join(told)
-        + " A ring or a card of the helper app Saarthi may cover a part of the screen: "
-        "never press it."
-    )
+    ).strip()
 
 
 def _clean(text: str) -> str:
     return sanitize_untrusted_text(text, max_len=_NAME_LENGTH)
+
+
+def _in_words(step: dict[str, Any]) -> str | None:
+    """A step of the history in plain English, as Sico was trained. Waiting tells it nothing."""
+    label = _clean(str(step.get("label") or ""))
+    named = {
+        "open_app": "Opened {}.",
+        "open_intent": "Opened the {} page.",
+        "tap": 'Tapped "{}".',
+        "long_press": 'Pressed "{}" long.',
+        "vision_tap": 'Tapped "{}".',
+        "type_text": 'Typed in "{}".',
+    }
+    plain = {
+        "scroll_down": "Scrolled down.",
+        "scroll_up": "Scrolled up.",
+        "back": "Went back.",
+        "home": "Went to the home screen.",
+    }
+    action = str(step.get("action") or "")
+    if action in named and label:
+        return named[action].format(label)
+    return plain.get(action)
 
 
 def question(run: ActionRun, snap: ScreenSnapshot) -> str:
@@ -197,12 +218,10 @@ def question(run: ActionRun, snap: ScreenSnapshot) -> str:
     task = sanitize_untrusted_text(run.goal, max_len=300)
     if run.steering:
         task += " (correction: " + "; ".join(_clean(s) for s in run.steering[-3:]) + ")"
-    steps = [
-        f"{s.get('action', '')} {_clean(s.get('label', ''))}".strip()
-        for s in run.executed[-_STEPS_TOLD:]
-    ]
+    steps = [words for s in run.executed if (words := _in_words(s))][-_STEPS_TOLD:]
     history = "\n".join(f"{n}. {s}" for n, s in enumerate(steps, 1))
-    return f"Task:\n{task}\n\n{facts(run, snap)}\n\nHistory:\n{history}".strip()
+    known = facts(run, snap)
+    return f"Task:\n{task}\n\n{known}\n\nHistory:\n{history}".strip()
 
 
 # --- From Sico's answer to a Saarthi decision ----------------------------------------------------
