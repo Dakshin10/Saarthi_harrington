@@ -31,7 +31,8 @@ $settings = @{
     AI_MILESTONES_ENABLED = "false"; AI_HEDGING_ENABLED = "false"
     REDIS_ENABLED = "false"; APP_ENV = "development"
     JWT_SECRET = "local-development-only-placeholder"
-    DATABASE_URL = "sqlite+aiosqlite:///" + ($run -replace "\\", "/") + "/sico.db"
+    # One database for all starts: a new one would not know the phone, and refuse it.
+    DATABASE_URL = "sqlite+aiosqlite:///" + ($root -replace "\\", "/") + "/debug_runs/sico_phone.db"
     DEBUG_TRACE_DIR = "$run\trace"; LOCAL_MODEL_LOG_PATH = "$run\steps.jsonl"
     # Longer only for this test on a laptop. The app gives up after 25 s.
     ACTION_STEP_TIMEOUT_SECONDS = "23"; ACTION_UNDERSTAND_TIMEOUT_SECONDS = "7"
