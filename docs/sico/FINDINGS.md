@@ -43,6 +43,33 @@ not an accuracy.
 4. **Word matching alone is not enough.** Half of the clear matches were wrong.
 5. **It is slow on this laptop:** about 15 seconds per step with the full screenshot.
 
+6. **It does not know apps.** It sees a menu but does not know where an app keeps a setting. A text model
+   does, so Gemini now names the way, from the words of the request only.
+7. **Telling Sico the way makes it worse.** With the whole way it was right on 3 of 6 screens, without it on
+   4 of 6. So the way steers our code and not the question to Sico.
+8. **Clean sentences help most.** Raw step names gave 1 of 6 right answers, plain sentences 4 of 6.
+
 ## Saarthi with Sico on the phone
 
-Not tested yet. Results will be added here.
+Redmi Note 9 Pro Max, Guide Mode, model on a laptop, 28 December.
+
+| Task | Runs | Result |
+|---|---|---|
+| Open the battery settings | 1 | Done in 4.0 s, without Sico |
+| Put on Do Not Disturb (already on) | 4 | Failed three times, then done in 10.2 s without Sico |
+| Open YouTube | 1 | Done in 8.6 s, without Sico |
+| Search in Chrome | 1 | Done in 67.1 s, Sico 3 of 3 right |
+| Watch a trailer on YouTube | 2 | First stopped by the user. Then Saarthi called it done at the list of videos, which is too early |
+| Change ChatGPT to light mode | 2 | Failed both times, the second time with the Gemini planner |
+
+- Sico answered 19 times: 9 right, 8 wrong, 2 "back" steps after a wrong one.
+- One answer took 9 to 16 seconds.
+- Our own code had a part in every failed Guide task. Most faults are fixed, but the last three fixes have only
+  passed automated tests, and ending at the list of videos is still open.
+- Action Mode had one run: send a message to a contact. It stopped at Android's "Select app" window because
+  Sico did not answer in time. Nothing was sent.
+- The Stop button, the planned Action tasks and five Guide tasks have not been tested.
+
+**So far this does not show that Sico is ready for users.** The tasks that ended well were mostly solved by
+Saarthi's own rules. Every run, number and change is in
+[TEST_LOG_2026-12-28.md](TEST_LOG_2026-12-28.md).

@@ -17,6 +17,10 @@ P Dakshin Raj · SH Nihil Mukkesh · Shreraam P J
 
 ---
 
+> **You are on the branch `feat/sico`.** It is an experiment in which
+> [Sico-GUI-4B](https://huggingface.co/microsoft/Sico-GUI-4B), a small open model by Microsoft, looks at the
+> phone's screen in place of a cloud model. See [Sico on this branch](#sico-on-this-branch).
+
 ## Watch and read
 
 | Demo video | Team video |
@@ -32,6 +36,7 @@ P Dakshin Raj · SH Nihil Mukkesh · Shreraam P J
 [Problem](#the-problem) ·
 [Features](#what-saarthi-does) ·
 [Architecture](#architecture) ·
+[Sico on this branch](#sico-on-this-branch) ·
 [Safety](#safety-and-privacy) ·
 [Run it](#run-it) ·
 [Try asking](#try-asking) ·
@@ -287,6 +292,54 @@ Tables, the entity diagram and all 18 migrations are in the [technical reference
 
 ---
 
+## Sico on this branch
+
+The aim is a Saarthi that needs the cloud as little as possible. A model small enough to run near the user
+looks at the screen, and Gemini only says which way an app usually goes. For now Sico runs on a laptop and the
+phone is on the USB cable.
+
+```mermaid
+flowchart LR
+    U(["Request"]) --> R{"Known<br/>task?"}
+    R -->|yes| O["Saarthi's own rule<br/>no model"]
+    R -->|no| G["Gemini names the way<br/>words only, once per task"]
+    G --> N{"Next step named<br/>on the screen?"}
+    N -->|yes| T["Take it by name<br/>no model"]
+    N -->|no| S["Sico looks<br/>at the screen"]
+    O --> C["Saarthi's<br/>checks"]
+    T --> C
+    S --> C
+    C --> Guide["Guide Mode:<br/>ring, you tap"]
+    C --> Act["Action Mode:<br/>Saarthi taps"]
+```
+
+| Part | Gets | Runs on |
+|---|---|---|
+| Gemini 3.1 Flash-Lite | The words of the request. Never a picture. Not asked for messages, calls or payments | Cloud |
+| Sico-GUI-4B, 4-bit | Screenshot, request and facts from Android | Laptop |
+| Saarthi's rules and checks | Redacted screen data | Server and phone |
+
+**Tested on 28 December 2026** with a Redmi Note 9 Pro Max (Android 12) in Guide Mode:
+
+| Task | Result |
+|---|---|
+| Open the battery settings | Done, 4 s, no model needed |
+| Do Not Disturb, already on | Done at the 4th try, 10 s, no model needed |
+| Open YouTube | Done, 9 s, no model needed |
+| Search in Chrome | Done, Sico right 3 of 3 times |
+| Watch a trailer on YouTube | Not finished: guiding ended at the list of videos |
+| Change ChatGPT to light mode | Failed twice |
+
+- **Worked:** Saarthi's own rules, opening apps by name, Sico on clear pages, one small planner call per new task.
+- **Did not work well:** Sico was right in 9 of 19 answers, rarely scrolls, and needs 9 to 16 s per step.
+- **Not tested yet:** the Stop button and the last three fixes on the phone. Action Mode had one short run, which
+  failed before anything was typed.
+
+[How to run it](docs/sico/README.md) · [What we learned](docs/sico/FINDINGS.md) ·
+[Full test log and next steps](docs/sico/TEST_LOG_2026-12-28.md)
+
+---
+
 ## Safety and privacy
 
 - **Off by default.** Action Mode needs consent, and the app starts in Guide Mode every time.
@@ -379,6 +432,7 @@ npm run dev                  # http://localhost:3000
 | Backend | Python 3.12, FastAPI, LangGraph, SQLAlchemy, Alembic, optional Redis |
 | Data | PostgreSQL 16 + pgvector, EmbeddingGemma 300M with a hash fallback |
 | Language models | Groq (`gpt-oss-20b`, `gpt-oss-120b`) by default, or Gemini |
+| Language models with `LLM_PROVIDER=sico` | Sico-GUI-4B (`Q4_K_M` GGUF) on llama.cpp; Gemini 3.1 Flash-Lite only names the way |
 | Vision | Gemini for finding a control, Groq (`qwen3.8-27b`) as fallback |
 | Speech | Sarvam (Saaras, Bulbul), with ElevenLabs as fallback |
 | Family portal | Next.js 16, React 19, Tailwind CSS 4 |
@@ -439,6 +493,8 @@ For a larger setup on Google Cloud Run and Cloud SQL, see [docs/DEPLOY.md](docs/
 
 ## Known limitations
 
+- Sico is an experiment on this branch. It needs a laptop and a USB cable, and it is slow. See the
+  [test log](docs/sico/TEST_LOG_2026-12-28.md#8-limits-today).
 - WhatsApp is the only app with a crawled map. Other apps use recipes, the knowledge base or the live screen agent.
 - Apps protected by App Lock must be unlocked before Saarthi can read them.
 - Some phone makers stop background services. Turn off battery optimisation for Saarthi if it stops.
@@ -453,6 +509,9 @@ For a larger setup on Google Cloud Run and Cloud SQL, see [docs/DEPLOY.md](docs/
 | [Technical reference](docs/REFERENCE.md) | Settings, API routes, database, scripts, troubleshooting |
 | [Architecture notes](docs/ARCHITECTURE.md) | Guide Mode turn sequence, planning and reliability |
 | [Action Mode progress](docs/ACTION_MODE_PROGRESS.md) | What was built and how it was checked |
+| [Sico: overview](docs/sico/README.md) | How Saarthi works with Sico, how to run it, settings |
+| [Sico: findings](docs/sico/FINDINGS.md) | Models compared and what we learned |
+| [Sico: full test log](docs/sico/TEST_LOG_2026-12-28.md) | Devices, model, every run, every fix, next steps |
 | [Decisions](docs/decisions.md) | Why key choices were made |
 | [Design system](docs/DESIGN_SYSTEM.md) | Colours, type and components |
 
