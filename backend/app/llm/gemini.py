@@ -64,8 +64,9 @@ def _usage(resp: Any) -> tuple[int, int]:
 class GeminiLLMClient:
     """`LLMClient` over google-genai GenerateContent. One SDK client per instance."""
 
-    def __init__(self, settings: Settings | None = None, client: Any | None = None) -> None:
-        forbid_cloud_model("Gemini")
+    def __init__(self, settings: Settings | None = None, client: Any | None = None,
+                 *, purpose: str = "") -> None:
+        forbid_cloud_model("Gemini", purpose)
         self._settings_override = settings
         self._client = client
         self._health: LlmHealthState | None = None

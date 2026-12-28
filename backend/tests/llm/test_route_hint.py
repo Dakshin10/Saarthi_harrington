@@ -1,0 +1,191 @@
+"""`SICO_PLANNER=gemini`: Gemini names the way once, from words only. Sico looks and decides."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.agent import route_hint, sico_step
+from app.agent.action_schemas import ActionRun
+from app.agent.schemas import Element, ElementRole, ScreenSnapshot
+from app.core.config import get_settings
+from app.llm import factory
+from app.llm.cloud_guard import CloudModelForbiddenError
+from app.llm.gemini import GeminiLLMClient
+from tests.agent.test_action_mode import el, screen
+from tests.llm.test_sico import answers, at, go, tap, the_step
+
+WAY = {
+    "app": "PhotoBox",
+    "package": "com.example.photobox",
+    "steps": ["menu icon", "Settings", "Theme", "Light"],
+}
+HOME = screen("home", "com.example.home")
+
+
+@pytest.fixture(autouse=True)
+def planner(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[list[str]]:
+    s = get_settings()
+    for name, value in {
+        "llm_provider": "sico",
+        "sico_planner": "gemini",
+        "gemini_api_key": "test",
+        "sico_routes_path": str(tmp_path / "routes.json"),
+        "local_model_log_path": str(tmp_path / "steps.jsonl"),
+    }.items():
+        monkeypatch.setattr(s, name, value)
+    monkeypatch.setattr(sico_step, "take_picture", lambda: b"jpeg")
+    asked: list[str] = []
+
+    async def plan(prompt: str) -> dict[str, Any]:
+        asked.append(prompt)
+        return dict(WAY)
+
+    monkeypatch.setattr(route_hint, "call_planner", plan)
+    route_hint.reset()
+    yield asked
+    route_hint.reset()
+    factory.set_llm_client(None)
+
+
+def a_run(goal: str = "Change PhotoBox to light mode") -> ActionRun:
+    return ActionRun(run_id="r", goal=goal, mode="guide")
+
+
+@pytest.mark.parametrize("mode", ["guide", "action"])
+async def test_the_named_app_is_opened_and_nobody_looks_for_its_icon(
+    mode: str, planner: list[str]
+) -> None:
+    sent: list[dict[str, Any]] = []
+    answers(tap(600, 300), "Change PhotoBox to light mode", sent)
+    step = the_step(await go("how to change photobox to light mode", HOME, mode))
+    assert (step["action"], step["package"]) == ("open_app", "com.example.photobox")
+    assert not [b for b in sent if isinstance(b["messages"][-1]["content"], list)]
+    assert len(planner) == 1
+
+
+async def test_an_app_that_nobody_named_is_not_opened() -> None:
+    run = a_run("Make the pictures light")
+    way = await route_hint.way_for(run)
+    assert way is not None and route_hint.app_to_open(run, way) is None
+
+
+async def test_the_way_is_asked_for_once_and_sico_is_not_told(planner: list[str]) -> None:
+    """Told the way, Sico chose worse on the same screens."""
+    run = a_run()
+    await route_hint.way_for(run)
+    await route_hint.way_for(run)
+    assert route_hint.steps_left(run) == WAY["steps"]
+    run.executed = [{"action": "tap", "label": "Settings", "rung": "tree"}]
+    assert route_hint.steps_left(run) == ["Theme", "Light"]
+    page = ScreenSnapshot.model_validate(screen("p", "com.example.photobox", el("e0", "Album")))
+    assert "Theme" not in sico_step.question(run, page)
+    route_hint.reset()  # a new start of the server: read from the file
+    await route_hint.way_for(a_run("change photobox to light mode!"))
+    assert len(planner) == 1
+
+
+async def test_a_step_that_android_names_needs_no_look_by_sico() -> None:
+    sent: list[dict[str, Any]] = []
+    answers(tap(500, 300), "Change PhotoBox to light mode", sent)
+    page = screen(
+        "p",
+        "com.example.photobox",
+        at(el("e0", "Album"), 0.2, 0.4),
+        at(el("e1", "Menu"), 0.05, 0.1),
+    )
+    assert the_step(await go("change photobox to light mode", page))["element_id"] == "e1"
+    assert not [b for b in sent if isinstance(b["messages"][-1]["content"], list)]
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        (el("e0", "Theme"), el("e1", "Theme")),  # two with the name
+        (el("e0", "Theme", checked=False, role=ElementRole.switch),),  # its state must be read
+        (el("e0", "Themes and wallpapers"),),  # not the same name
+    ],
+)
+async def test_an_unclear_step_is_left_to_sico(items: tuple[Element, ...]) -> None:
+    run = a_run()
+    await route_hint.way_for(run)
+    run.executed = [{"action": "tap", "label": "Settings", "rung": "tree"}]
+    page = ScreenSnapshot.model_validate(screen("p", "com.example.photobox", *items))
+    assert route_hint.next_by_name(run, page) is None
+
+
+async def test_the_way_is_not_followed_in_another_app() -> None:
+    run = a_run()
+    await route_hint.way_for(run)
+    page = ScreenSnapshot.model_validate(screen("p", "com.other.app", el("e0", "Menu")))
+    assert route_hint.next_by_name(run, page) is None
+
+
+async def test_a_way_that_leads_nowhere_is_asked_for_once_more_and_never_again(
+    planner: list[str],
+) -> None:
+    run = a_run()
+    await route_hint.way_for(run)
+    run.no_effect = ["a", "b"]
+    for _ in range(4):
+        await route_hint.way_for(run)
+    assert len(planner) == route_hint.MAX_CALLS
+    assert "did not work" in planner[1]
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        "Send hi to Ravi on WhatsApp",
+        "Call Ravi",
+        "Open the chat with Ravi",
+        "Write a note that says 'x'",
+        "Pay the electricity bill",
+        "Search for 98765 43210",
+        "Search for \"my secret\"",
+        "ரவிக்கு போன் பண்ணு",
+    ],
+)
+async def test_private_requests_never_leave_the_computer(goal: str, planner: list[str]) -> None:
+    assert await route_hint.way_for(a_run(goal)) is None
+    assert planner == []
+
+
+async def test_only_words_of_the_request_are_sent(planner: list[str]) -> None:
+    run = a_run()
+    run.executed = [{"action": "tap", "label": "Name on the screen", "rung": "tree"}]
+    await route_hint.way_for(run)
+    assert planner == ["Task: Change PhotoBox to light mode"]
+
+
+async def test_the_way_ends_before_a_button_that_books_or_pays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def plan(_: str) -> dict[str, Any]:
+        return {**WAY, "steps": ["Where to?", "Airport", "Confirm UberX", "Pay"]}
+
+    monkeypatch.setattr(route_hint, "call_planner", plan)
+    way = await route_hint.way_for(a_run())
+    assert way is not None and way.steps == ["Where to?", "Airport"]
+
+
+async def test_without_an_answer_sico_goes_on_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def broken(_: str) -> dict[str, Any]:
+        raise RuntimeError
+
+    monkeypatch.setattr(route_hint, "call_planner", broken)
+    answers(tap(500, 300), "Change PhotoBox to light mode")
+    page = screen("p", "com.example.photobox", at(el("e0", "Settings"), 0.2, 0.4))
+    assert the_step(await go("change photobox to light mode", page))["element_id"] == "e0"
+
+
+def test_the_guard_opens_for_the_way_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    GeminiLLMClient(purpose="route")
+    with pytest.raises(CloudModelForbiddenError):
+        GeminiLLMClient()
+    monkeypatch.setattr(get_settings(), "sico_planner", "off")
+    with pytest.raises(CloudModelForbiddenError):
+        GeminiLLMClient(purpose="route")

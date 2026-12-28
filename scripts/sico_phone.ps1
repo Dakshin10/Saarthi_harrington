@@ -1,7 +1,9 @@
-# Saarthi on the phone with Sico on this computer. No Gemini, no cloud model.
+# Saarthi on the phone with Sico on this computer. Sico looks at every screen; Gemini only names the
+# usual way through an app, once per task, from the words of the request (never a picture, and never
+# a request to write, call or pay). It needs GEMINI_API_KEY in backend\.env. -NoGemini: Sico alone.
 #   powershell -ExecutionPolicy Bypass -File scripts\sico_phone.ps1
 # Leave this window open while testing. Ctrl+C stops the server.
-param([int]$Port = 8041)
+param([int]$Port = 8041, [switch]$NoGemini)
 
 $root = Split-Path $PSScriptRoot -Parent
 $backend = Join-Path $root "backend"
@@ -26,6 +28,8 @@ if (-not (Test-Sico)) {
 New-Item -ItemType Directory -Force $run | Out-Null
 $settings = @{
     LLM_PROVIDER = "sico"; SICO_ADB_PATH = $adb
+    SICO_PLANNER = $(if ($NoGemini) { "off" } else { "gemini" })
+    SICO_ROUTES_PATH = "$root\debug_runs\sico_routes.json"
     SAARTHI_MOCK = "false"; VISION_CLOUD_ENABLED = "false"
     AI_ROUTING_POLICY = "off"; AI_COMPACT_PROMPT = "false"
     AI_MILESTONES_ENABLED = "false"; AI_HEDGING_ENABLED = "false"

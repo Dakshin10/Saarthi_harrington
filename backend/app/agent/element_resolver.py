@@ -19,7 +19,7 @@ _RISKY = re.compile(
     r"subscribe|confirm|submit|allow|accept|agree)\b", re.IGNORECASE)
 
 
-def _plain(text: str) -> str:
+def plain_name(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
 
 
@@ -27,7 +27,7 @@ def _names_of(el: Element) -> set[str]:
     names = set()
     for text in (el.text, el.desc):
         if text and text.strip():
-            names |= {_plain(text), _plain(_COUNTER.sub("", text))}
+            names |= {plain_name(text), plain_name(_COUNTER.sub("", text))}
     return names - {""}
 
 
@@ -40,7 +40,7 @@ def _pressable(el: Element, by_id: dict[str, Element]) -> Element | None:
 
 def resolve(name: str, snap: ScreenSnapshot) -> Element | None:
     """The named element whose press means [name], when there is exactly one."""
-    wanted = _plain(name)
+    wanted = plain_name(name)
     if not wanted or snap.sensitive or _RISKY.search(wanted) or FINAL_BUTTON.search(name):
         return None
     by_id = {e.id: e for e in snap.elements}
@@ -70,7 +70,7 @@ def resolve_field(topic: str, snap: ScreenSnapshot) -> Element | None:
         return None
     fields = [e for e in snap.elements
               if e.visible and not e.disabled and e.role.value == "edit_text"]
-    stem = _plain(topic).removesuffix("s")
+    stem = plain_name(topic).removesuffix("s")
     fits = [e for e in fields if stem and any(stem in n.split() or stem + "s" in n.split()
                                               for n in _names_of(e))]
     return fits[0] if len(fits) == 1 else None

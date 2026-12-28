@@ -22,7 +22,7 @@ import uuid
 from dataclasses import replace
 from typing import Any
 
-from app.agent import decision_cache
+from app.agent import decision_cache, route_hint
 from app.agent.action_apps import (
     about_the_app,
     app_said,
@@ -186,6 +186,8 @@ def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
     )
     run.outcome = outcome
     run.reason_code = reason
+    if outcome == "failed" and run.route is not None:
+        route_hint.forget(run.goal)
     run.pending_command_id = None
     run.pending_steps = []
     code = outcome if outcome in ("done", "stopped", "refused") else "failed"
@@ -915,6 +917,29 @@ def _private_for_sico(snap: ScreenSnapshot) -> bool:
     return llm_provider() == "sico" and _is_payment_or_otp_screen(snap.model_dump())[0]
 
 
+async def _planned_step(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
+    """What the usual way through the app settles without a look at the screen by Sico.
+
+    First the app itself: the phone keeps its home page and its list of apps to itself, so nobody
+    could look for the icon there. Then every step that Android names exactly once.
+    """
+    if not route_hint.enabled() or (way := await route_hint.way_for(run)) is None:
+        return None
+    step = route_hint.next_by_name(run, snap)
+    if step is not None and not _under_floating_bar(step.element_id, snap):
+        return _command(run, snap, "recipe", [step])
+    if run.executed or _named_app(run) is not None:
+        return None
+    package = route_hint.app_to_open(run, way)
+    if package is None or package == snap.package:
+        return None
+    if (compute_risk_tier(None, None, package, "none") == "high"
+            or package in REMOTE_ACCESS_PACKAGES):
+        return None
+    run.app_package, run.app_name = package, way.app or None
+    return _command(run, snap, "intent", [_open_app(run, package)])
+
+
 async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
     if run.mode == "action" and ride_options_shown(run.goal, snap):
         speech = msg("ride_options", run.language)
@@ -948,6 +973,8 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         # The phone marked this page as private (a PIN, a code, a bank). Every step on it is refused
         # anyway, so its text is not sent to a model first.
         return _done(run, "refused", "veto:sensitive_screen", run.language, chip_list=[])
+    if (planned := await _planned_step(run, snap)) is not None:
+        return planned
     told = False  # a search that looks unfinished is questioned once, with one more try
     raw: dict[str, Any] | None = None
     earlier: list[dict[str, Any]] = []

@@ -24,11 +24,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from app.agent import route_hint
 from app.agent.action_schemas import ActionRun
 from app.agent.guide_wording import guide_app_name
 from app.agent.intent_fidelity import extract_direction
 from app.agent.prompts.sanitization import sanitize_untrusted_text
 from app.agent.schemas import Element, ScreenSnapshot
+from app.agent.unasked import nobody_asked
 from app.core import debug_trace
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -56,24 +58,6 @@ _COMMON = frozenset(
     "your chat message msg send use using which what most from into then start new all are how can "
     "want need tell see give".split()
 )
-# A press on one of these changes something at once. It needs a word for it in the request.
-_STARTS = {
-    "start": "start begin run",
-    "stop": "stop end",
-    "record": "record",
-    "create": "create make new",
-    "add": "add",
-    "save": "save",
-    "reset": "reset",
-    "delete": "delete remove clear",
-    "remove": "remove delete",
-    "clear": "clear delete remove",
-    "subscribe": "subscribe",
-    "follow": "follow",
-    "install": "install",
-    "uninstall": "uninstall remove",
-    "like": "like",
-}
 
 
 def _words(text: str | None) -> set[str]:
@@ -304,15 +288,6 @@ def _switch_in(el: Element, snap: ScreenSnapshot) -> Element | None:
     )
 
 
-def _nobody_asked(label: str, run: ActionRun) -> bool:
-    """A button like "Start" or "Add", with no word for it in the request."""
-    first = next(iter(re.findall(r"[a-z]+", label.casefold())), "")
-    if first not in _STARTS:
-        return False
-    said = set(re.findall(r"\w+", " ".join((run.goal, run.spoken or "")).casefold()))
-    return not said & set(_STARTS[first].split())
-
-
 def _press(
     run: ActionRun, snap: ScreenSnapshot, action: dict[str, Any]
 ) -> tuple[dict[str, Any], str]:
@@ -328,7 +303,7 @@ def _press(
         and _words(switch_name(switch, snap)) & _asked(run)
     ):
         return {"action": "done", "element_id": switch.id}, "already_as_wanted"
-    if _nobody_asked(label, run):
+    if nobody_asked(label, run):
         return {"action": "ask_user", "say": _NOT_SURE}, "nobody_asked_for_this"
     kind = "long_press" if action["action_type"] == "long_press" else "tap"
     return {"action": kind, "element_id": el.id}, "ok"
@@ -395,7 +370,7 @@ async def decide(
     began = time.monotonic()
     left = budget.remaining()
     limit = get_settings().action_step_timeout_seconds
-    picture = await asyncio.to_thread(take_picture)
+    picture, _ = await asyncio.gather(asyncio.to_thread(take_picture), route_hint.way_for(run))
     if picture is None:
         return None
     asked = question(run, snap)

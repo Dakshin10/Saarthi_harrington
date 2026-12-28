@@ -323,6 +323,9 @@ class ActionRun(BaseModel):
     # The installed app that the request names, as the phone found it.
     app_package: str | None = None
     app_name: str | None = None
+    # The usual way through the app for this task (route_hint.py), and how often it was asked for.
+    route: dict[str, Any] | None = None
+    route_calls: int = 0
     # The request is still being worked out while the app opens.
     understanding: bool = False
     # Switches the model pressed, by name, so that none is pressed twice.

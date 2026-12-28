@@ -117,6 +117,11 @@ class Settings(BaseSettings):
     sico_model: str = "Sico-GUI-4B"
     sico_adb_path: str = ""  # empty = adb from PATH or from the Android SDK
     sico_image_width: int = 720  # a smaller picture is read faster
+    # "gemini": a text model names the usual way through an app, and Sico follows it by sight
+    # (app/agent/route_hint.py). It gets the words of the request only. "off": Sico alone.
+    sico_planner: Literal["off", "gemini"] = "off"
+    sico_planner_model: str = "gemini-3.1-flash-lite"
+    sico_routes_path: str = ""  # a file that keeps the ways between starts; empty = memory only
     # 0 = the items in screen order. Any other number mixes them, to test the effect of the order.
     pick_item_order_seed: int = 0
     # One JSON line per pick and per skipped model call. Holds screen words: local, never in git.
