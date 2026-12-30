@@ -3809,16 +3809,23 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val desc = node.contentDescription?.toString()
         val viewId = node.viewIdResourceName
         val isOverflowHint = viewId?.contains("overflow", ignoreCase = true) == true
-        val meaningful = !text.isNullOrBlank() || !desc.isNullOrBlank() || selfClickable || isOverflowHint
+        val settingsRange = node.packageName == "com.android.settings" && node.rangeInfo != null &&
+            node.className?.toString()?.contains("SeekBar", ignoreCase = true) == true
+        val meaningful = !text.isNullOrBlank() || !desc.isNullOrBlank() || selfClickable ||
+            isOverflowHint || settingsRange || node.isCheckable
 
         var nextClickableAncestorId = clickableAncestorId
         if (meaningful && !rect.isEmpty) {
-            val drawRect = if (!selfClickable && clickableAncestorRect != null) clickableAncestorRect else rect
+            val drawRect = if (!selfClickable && !settingsRange && clickableAncestorRect != null) clickableAncestorRect else rect
             val raw = ScreenNormalizer.RawNode(
                 text = text,
                 desc = desc,
                 viewId = viewId,
-                role = if (node.isEditable) "edit_text" else mapRole(node.className?.toString()),
+                role = when {
+                    node.isEditable -> "edit_text"
+                    settingsRange -> "slider"
+                    else -> mapRole(node.className?.toString())
+                },
                 boundsNorm = listOf(
                     (drawRect.left / screenW).toDouble().coerceIn(0.0, 1.0),
                     (drawRect.top / screenH).toDouble().coerceIn(0.0, 1.0),
