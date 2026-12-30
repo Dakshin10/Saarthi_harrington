@@ -57,3 +57,16 @@ The size button first changed only the preview. Android reported 1.0 until leavi
 
 Current laptop checks passed 301 Android action tests and 525 Python tests. The new Dev APK was installed. These phone runs still use the laptop decision loop. The local fallback speech endpoint returned 503 on the disabled test server. Audible speech is unverified.
 
+## 30 December 2026 · Handoff, around 00:31 IST
+
+Status supersedes earlier pending notes. Phase 1 has patches. Phase 2 is incomplete. At the user's request we paused repeated trials and built a slice of phase 3 and an opt-in laptop Sico experiment. No Action phone runs. No finale gate passed.
+
+- Laptop verification passed 307 Android action tests and 570 selected backend tests. The ARM64 Dev debug APK was installed on Redmi Note 9 Pro Max Android 12. No iQOO or Galaxy measurements.
+- The missing-model branch had blamed an online helper for any missing proposal. Eight earlier local server runs ended with that reason while models were off. Replaced it with a truthful next instruction in six languages and a separate failure after a step. This cannot repair genuine transport problems. A later test server swap caused HTTP 401 and link_no_session. A Dev restart re-established the test session. The full revised failure sentence still needs a phone check.
+- Redmi Guide DND off to on changed the setting but left the ring. Stopped and restored off. Added child state observation, pending retest. Ringtone explicitly deferred. No user data removed.
+- English page routes and torch now have a local ActionLink. Direct page requests bypass the backend. They still use the executor and guards. The route lists are partial. Android TTS was selected for this path, offline voices unverified.
+- Redmi Guide, USB to isolated laptop Sico text server. A free-space request produced a Storage question in 1342 ms server time. It waited for confirmation. The first opening and a Date & time trial reached the right screens but failed proof. MIUI wraps the heading in a clickable parent. Added toolbar and separate Back evidence, plus the exact system Storage space page. With the backend USB link removed, Show me storage then passed in 9.57 s, no server action. Accessibility opened but lacked its heading and failed verification. The server link removal is not a flight-mode test.
+- Cached Sico GUI 4B Q4_K_M text only on laptop. On 20 harder examples, 14 right including abstentions, five wrong suggestions and one miss. After tightening cues the same 20 scored 20, including with cues alone. On the final 20 both got 17, with three wrong suggestions. Some inputs overlap. No incremental benefit established. Keep sico_page_help off. No on-device AI tested.
+- Latest Redmi sample while charging was 328347 KiB app PSS, 37.8 degrees C battery, 73% charge. Storage nearly full. No energy estimate.
+- The test servers were closed and test USB forwarding removed. Last Dev launch showed Enable Accessibility and the Dev service was absent from the enabled list. Ask the user to re-enable only Saarthi Dev. Never clear data. Recheck Stop before any Action trials. Local handoff, scorecard, log index and test details are under debug_runs.
+
