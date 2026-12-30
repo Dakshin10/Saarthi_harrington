@@ -95,6 +95,9 @@ class ScreenSnapshot(BaseModel):
     sensitive: bool = False
     truncated: bool = False
     can_scroll_down: bool = False
+    font_scale: float | None = Field(default=None, gt=0, le=10)
+    bluetooth_on: bool | None = None
+    dnd_on: bool | None = None
     elements: list[Element] = Field(default_factory=list, max_length=160)
 
 
