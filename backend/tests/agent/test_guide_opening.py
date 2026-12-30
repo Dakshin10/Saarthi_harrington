@@ -152,7 +152,7 @@ def test_a_shown_title_is_also_cut_between_words() -> None:
     assert shown_name({"element_id": "e2", "label": "x"}, snap) == "Other Worlds: A Stranger Things"
 
 
-async def test_the_request_is_worked_out_while_the_user_opens_the_app(
+async def test_interpretation_waits_for_the_app_receipt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     release = asyncio.Event()
@@ -165,9 +165,9 @@ async def test_the_request_is_worked_out_while_the_user_opens_the_app(
 
     monkeypatch.setattr(aa, "understand", slow)
     state = await guide("I feel like hearing some bhajans in youtube today")
-    assert directive(state)["steps"][0]["package"] == YOUTUBE  # at once, while the model thinks
+    assert directive(state)["steps"][0]["package"] == YOUTUBE  # no detached model task
     await asyncio.sleep(0)
-    assert asked
+    assert not asked
     release.set()
     state = await result(state, TUBE_HOME)
     assert directive(state)["steps"][0]["element_id"] == "e2"
@@ -237,6 +237,7 @@ async def test_only_the_open_page_of_the_asked_video_ends_the_task(
 ) -> None:
     state = await result(await guide(SEASON), page)
     assert (directive(state).get("reason_code") == "video_opened") is ends
+
 @pytest.mark.parametrize("page", [
     TUBE_RESULTS, TUBE_TITLES, tube("preview", el("e0", "Pause video")),
     open_video("Stranger Things 6 | Official Trailer"),

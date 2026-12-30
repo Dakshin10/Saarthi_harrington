@@ -96,11 +96,8 @@ from app.agent.action_settings import (
 )
 from app.agent.action_text_size import match_text_size, open_text_size_step, size_changed, text_size_next
 from app.agent.action_understanding import (
-    forget,
     says_it_plainly,
     understand,
-    understand_meanwhile,
-    understood,
 )
 from app.agent.action_wording import (
     app_name,
@@ -1784,9 +1781,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         if (not known
                 and not (settings.ai_skip_clear_requests and says_it_plainly(run.goal, app))):
             if app is not None and app != snap.package:
-                # The app opens meanwhile, so nobody waits for the model.
+                # Defer interpretation until a fresh non-private receipt. No detached work.
                 run.understanding = True
-                understand_meanwhile(run.run_id, understand(run.goal, run.language))
                 return _command(run, snap, "intent", [_open_app(run, app)])
             run = _restated(run, await _understand_request(run.goal, run.language))
             if _refused(run.goal):
@@ -1803,7 +1799,6 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
             return {}
         command = event.get("command")
         if command == "STOP":
-            forget(run.run_id)
             return _done(run, "stopped", "user_stop", lang)
         if command == "STEER":
             text = str(event.get("text") or "").strip()
@@ -1838,11 +1833,12 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     # The rungs without a model could not be tried before the request was understood.
     just_understood = run.understanding
     if run.understanding:
+        if snap is None:
+            return _done(run, "failed", "no_screen", lang)
         run.understanding = False
         if event.get("outcome") == "REFUSED":
-            forget(run.run_id)  # the app did not open: nothing is left to work out
             return _phone_refused(run, str(event.get("reason_code") or "unknown"))
-        goal = await understood(run.run_id) or await understand(run.goal, lang)
+        goal = await _understand_request(run.goal, lang)
         run = _restated(run, goal)
         if _refused(run.goal):
             return _refuse(run)
