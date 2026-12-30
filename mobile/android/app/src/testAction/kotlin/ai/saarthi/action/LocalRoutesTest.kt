@@ -228,6 +228,22 @@ class LocalRoutesTest {
         assertEquals("local_at_end", run("make the screen brighter") { if (it.action == StepAction.SLIDER_UP) "slider_at_end" else null }.reasonCode)
     }
 
+    @Test fun alarmIsSetByTheWheelsAndProvenInTheList() {
+        val done = run("set an alarm for 6:30 am")
+        assertEquals("Your alarm for 6:30 am is on.", done.speechText)
+        assertEquals(listOf("6", "30"), steps.filter { it.action == StepAction.WHEEL }.map { it.text })
+        now = { home }; alarm = null
+        assertEquals("done", run("set an alarm for 6 am", guide = false).outcome)
+    }
+
+    /** The list shows 06:00 pm. That is no alarm for 6 am. */
+    @Test fun anotherHalfOfTheDayProvesNothing() {
+        val done = run("set an alarm for 6 am", guide = false) { if (it.action == StepAction.OPEN_INTENT) { now = ::clockPage; steps += it }; if (it.action == StepAction.OPEN_INTENT) "open_x" else null }
+        assertEquals("failed", done.outcome)
+        now = ::clockPage
+        assertEquals("done", run("set an alarm for 6 pm").outcome)
+    }
+
     private companion object {
         const val SETTINGS = "com.android.settings"
         const val CLOCK = "com.android.deskclock"
