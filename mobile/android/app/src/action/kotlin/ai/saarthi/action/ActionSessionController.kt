@@ -561,7 +561,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         override fun failed(reasonCode: String) {
             host.observeUser(null)
             val offline = ConnectionWords.isConnection(reasonCode)
-            val lines = if (offline) ConnectionWords.LOST else if (guided) GUIDE_FAILED else FAILED
+            val lines = if (offline) ConnectionWords.lines(reasonCode) else if (guided) GUIDE_FAILED else FAILED
             val line = lines[language] ?: lines.getValue("en")
             voice.say(line)
             // Guiding needs the same connection, so it is not offered then.

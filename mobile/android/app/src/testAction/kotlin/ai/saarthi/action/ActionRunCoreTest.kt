@@ -1014,7 +1014,13 @@ class ActionRunCoreTest {
     fun aLostConnectionHasItsOwnWords() {
         assertTrue(ai.saarthi.action.core.ConnectionWords.isConnection("link_network"))
         assertFalse(ai.saarthi.action.core.ConnectionWords.isConnection("no_screen"))
-        assertEquals(7, ai.saarthi.action.core.ConnectionWords.LOST.size)
+        val words = ai.saarthi.action.core.ConnectionWords
+        assertEquals(7, words.LOST.size)
+        assertEquals(words.LOST.keys, words.HELPER.keys)
+        assertEquals(words.LOST, words.lines("link_network"))
+        for (code in listOf("link_http_401", "link_http_503", "link_no_session", "link_bad_reply", "server_timeout")) {
+            assertEquals("the internet is not blamed for $code", words.HELPER, words.lines(code))
+        }
     }
 
     @Test
