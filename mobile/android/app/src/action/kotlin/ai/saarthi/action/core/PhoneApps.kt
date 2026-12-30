@@ -19,7 +19,7 @@ object PhoneApps {
         ),
         listOf(
             "com.google.android.calculator", "com.android.calculator2", "com.sec.android.app.popupcalculator",
-            "com.android.bbkcalculator", "com.coloros.calculator",
+            "com.android.bbkcalculator", "com.coloros.calculator", "com.miui.calculator",
         ),
         listOf(
             "com.android.camera2", "com.android.camera", "com.sec.android.app.camera",

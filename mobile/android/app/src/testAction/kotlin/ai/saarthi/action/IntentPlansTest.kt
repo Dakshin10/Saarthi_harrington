@@ -187,6 +187,7 @@ class IntentPlansTest {
 
     @Test
     fun `a missing everyday app is replaced by the phone maker's own`() {
+        org.junit.Assert.assertTrue("com.miui.calculator" in PhoneApps.candidates("com.google.android.calculator"))
         val clocks = PhoneApps.candidates("com.google.android.deskclock")
         assertEquals("com.google.android.deskclock", clocks.first())
         assertEquals(true, "com.sec.android.app.clockpackage" in clocks && "com.android.BBKClock" in clocks)
