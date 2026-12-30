@@ -453,7 +453,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
         override val language: String get() = this@SaarthiAccessibilityService.language
         override fun speak(text: String, language: String) {
             if (::ttsSpeaker.isInitialized && text.isNotBlank()) {
-                ttsSpeaker.speak(text, GuidedStrings.localeFor(language))
+                ttsSpeaker.speakOnDevice(text, GuidedStrings.localeFor(language))
             }
         }
         override fun isSpeaking() = ::ttsSpeaker.isInitialized && ttsSpeaker.isSpeaking()
