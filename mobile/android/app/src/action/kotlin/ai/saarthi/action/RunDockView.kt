@@ -104,7 +104,7 @@ internal class RunDockView(private val kit: OverlayKit, private val language: St
         private const val PILL_FLOWER_SHARE = 0.62f
         private const val PILL_HEIGHT_DP = 88
         private const val STOP_ROOM_DP = 78
-        private const val MAX_LINES = 2
+        private const val MAX_LINES = 4 // a step of the guide is read to its end; the bar grows with it
         private const val MAX_END_LINES = 4 // what is left for the user to do is never cut off
         private const val ENTER_MS = 320L
     }
