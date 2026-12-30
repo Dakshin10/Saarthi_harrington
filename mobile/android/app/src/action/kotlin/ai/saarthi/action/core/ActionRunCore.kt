@@ -207,6 +207,7 @@ class ActionRunCore(
     }
 
     private fun sendStart(view: SnapshotView, goal: String, localDate: String?, utcOffsetMinutes: Int?, app: FoundApp?) {
+        if (view.sensitive) return fail("sensitive_screen")
         state = State.AWAITING_SERVER
         sentView = view
         link.send(
