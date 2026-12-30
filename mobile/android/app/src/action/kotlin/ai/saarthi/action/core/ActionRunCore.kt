@@ -567,7 +567,11 @@ class ActionRunCore(
         val warning = cmd.warning || cmd.requiresConfirm || LocalActionSafety.check(freshStep, fresh) is LocalActionSafety.Verdict.Confirm
         val aimed = if (place == null) aimedAt(target, freshStep, fresh) else ActionCommandMapper.spotAt(place.first, place.second, fresh)
         executor.aim(Aim(freshStep.action, aimed, fresh, warning))
-        perform(target, freshStep, fresh) { outcome, reason ->
+        val pending = {
+            !answered && myEpoch == epoch && state == State.EXECUTING && currentCommandId == cmd.commandId
+        }
+        if (!pending()) return
+        perform(target, freshStep, fresh, pending) { outcome, reason ->
             if (answered || myEpoch != epoch) return@perform
             answered = true
             cancelTimeout()
@@ -600,7 +604,7 @@ class ActionRunCore(
         return view.element(id ?: step.elementId)
     }
 
-    private fun perform(target: ActionCommandMapper.Target, step: ActStep, fresh: SnapshotView, done: (Outcome, String?) -> Unit) {
+    private fun perform(target: ActionCommandMapper.Target, step: ActStep, fresh: SnapshotView, pending: () -> Boolean, done: (Outcome, String?) -> Unit) {
         val plain: (Outcome) -> Unit = { done(it, null) }
         when (target) {
             is ActionCommandMapper.Target.Tap -> {
@@ -614,6 +618,7 @@ class ActionRunCore(
             is ActionCommandMapper.Target.TypeInto -> {
                 ui.ripple(target.x, target.y)
                 executor.tap(target.x, target.y) { focused ->
+                    if (!pending()) return@tap
                     if (focused != Outcome.DONE) done(focused, "focus_failed") else executor.typeText(target.text, plain)
                 }
             }
@@ -639,7 +644,7 @@ class ActionRunCore(
                     return
                 }
                 grounder.ground(target.description, fresh) { point ->
-                    if (!state.isActive) return@ground
+                    if (!pending()) return@ground
                     if (point == null) {
                         // Nothing was touched: the server may try another way.
                         done(Outcome.INVALID, "vision_not_grounded")
@@ -647,7 +652,7 @@ class ActionRunCore(
                     }
                     // Looking took seconds: the point only counts on the screen it was found on.
                     val live = screen.capture()
-                    if (live == null || live.packageName != fresh.packageName || live.signature != fresh.signature) {
+                    if (live == null || !executor.canControl() || live.sensitive || live.packageName != fresh.packageName || live.signature != fresh.signature) {
                         done(Outcome.INVALID, "vision_screen_changed")
                         return@ground
                     }
