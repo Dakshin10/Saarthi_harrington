@@ -1713,6 +1713,8 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
 
     if state.event_type == "ACTION_START":
         run = _start_run(state, event)
+        if snap is not None and (snap.sensitive or _private_for_sico(snap)):
+            return _done(run, "refused", "veto:sensitive_screen", run.language, chip_list=[])
         _describe_work(run, snap)
         log.info("action_run_start", run_id=run.run_id, has_screen=snap is not None)
         if not run.goal:
@@ -1785,6 +1787,10 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     if event.get("run_id") != run.run_id or event.get("command_id") != run.pending_command_id:
         log.info("action_result_ignored", reason="stale_command_id")
         return {}
+    if event.get("confirm") in ("denied", "timeout"):
+        return _done(run, "stopped", f"user_{event['confirm']}", lang, speech=msg("denied", lang))
+    if snap is not None and (snap.sensitive or _private_for_sico(snap)):
+        return _done(run, "refused", "veto:sensitive_screen", lang, chip_list=[])
     # The rungs without a model could not be tried before the request was understood.
     just_understood = run.understanding
     if run.understanding:
@@ -1803,9 +1809,6 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
     if outcome == "UNKNOWN":
         return _done(run, "failed", "unknown_outcome", lang, speech=msg("unknown", lang))
     if outcome == "REFUSED":
-        confirm = event.get("confirm")
-        if confirm in ("denied", "timeout"):
-            return _done(run, "stopped", f"user_{confirm}", lang, speech=msg("denied", lang))
         why = str(event.get("reason_code") or "unknown")
         if why == "open_intent_failed" and snap is not None and _opened_settings_page(run):
             return _open_main_settings(run, snap)
