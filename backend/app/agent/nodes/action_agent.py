@@ -1511,6 +1511,14 @@ def _bounds_itself(run: ActionRun) -> bool:
 async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, Any],
                          first: bool) -> dict[str, Any]:
     settings = get_settings()
+    if (run.intent_spec or {}).get("kind") == "SET_ALARM":
+        if alarm_enabled(snap, run.intent_spec["hour"], run.intent_spec["minutes"]):
+            return _done(run, "done", "alarm_verified", run.language, proof=snap)
+    if stopwatch_open(run.goal, snap):
+        return _done(run, "done", "stopwatch_open", run.language, proof=snap)
+    if (query := match_search(run.goal)) and query.get("play") and video_playing(snap, query["query"]):
+        return _done(run, "done", "video_opened", run.language, proof=snap,
+                     speech=msg("video_open", run.language))
     remember_first_look(run, snap)
     # Rung 1: intent (only as the first move of a run).
     if first:
@@ -1530,6 +1538,8 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                 wait_for = {**(match.spec or {}), "kind": "WAIT_TORCH"}
                 return _command(run, snap, "intent",
                                 [WireStep(action="open_intent", intent=wait_for, label="Torch")])
+            if run.mode == "guide" and match.kind == "SET_ALARM":
+                run.intent_spec = _kept_spec(match)
             if run.mode == "guide" and (guide_open := _guide_opening(match)) is not None:
                 return _command(run, snap, "intent", [guide_open])
         if match is not None and run.mode == "action":

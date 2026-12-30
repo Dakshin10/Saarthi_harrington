@@ -141,6 +141,29 @@ def test_terminal_gate_rejects_search_field_without_results(mode: str) -> None:
 
 
 @BOTH
+def test_alarm_needs_time_and_enabled_state_in_one_row(mode: str) -> None:
+    run = ActionRun(run_id="r", goal="Set an alarm for 6 am", mode=mode,
+                    intent_spec={"kind": "SET_ALARM", "hour": 6, "minutes": 0})
+    for value, active, expected in [("6:00 AM", True, True), ("6:00 PM", True, False),
+                                    ("6:00 AM", False, False)]:
+        page = _page(_el(0, value, clickable_ancestor_id="e2"),
+                     _el(1, role="switch", checked=active, clickable_ancestor_id="e2"),
+                     _el(2, clickable=True), package="com.android.deskclock")
+        assert aa._proved(run, page, "intent_done") is expected
+
+
+@BOTH
+async def test_stopwatch_open_is_not_start(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = scripted(monkeypatch, {"action": "tap", "element_id": "e1"})
+    page = _page(_el(0, "Stopwatch"), _el(1, "Start", role="button", clickable=True),
+                 _el(2, "00:00.00"), package="com.android.deskclock")
+    run = ActionRun(run_id="r", goal="Open the stopwatch in the Clock app", mode=mode)
+    result = await aa._next_decision(run, page, {}, first=True)
+    assert result["directive"]["reason_code"] == "stopwatch_open"
+    assert not script
+
+
+@BOTH
 def test_dnd_state_belongs_to_its_row(mode: str) -> None:
     run = ActionRun(run_id="r", goal="Turn on Do Not Disturb", mode=mode)
     for state, proved in (("On", True), ("Off", False)):
