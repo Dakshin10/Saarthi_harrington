@@ -41,6 +41,13 @@ class RequestKind {
     return rest.isEmpty || _name.hasMatch(rest) ? text : rest;
   }
 
+  /// A new task, not the answer to the question Saarthi just asked with these [offered] choices.
+  static bool startsNew(String text, List<String> offered) {
+    final said = withoutGreeting(text).toLowerCase();
+    if (!_actionWord.hasMatch(said) || said.split(RegExp(r'\s+')).length < 2) return false;
+    return !offered.any((o) => o.trim().isNotEmpty && said.contains(o.trim().toLowerCase()));
+  }
+
   /// A general question ("what is the time in London") or small talk: not a task to show.
   static bool justAsks(String text) {
     final said = withoutGreeting(text);
