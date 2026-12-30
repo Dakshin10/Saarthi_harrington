@@ -260,6 +260,37 @@ class LocalRoutesTest {
         assertEquals("The answer is 100.", done.speechText)
     }
 
+    @Test fun aWrongTurnOpensTheRightPageAgain() {
+        var lost = false
+        val done = run("turn on bluetooth") {
+            if (it.action == StepAction.TAP && !lost) { lost = true; now = { Page("com.example.other").row(.2, "Bluetooth") }; "user_tapped_other" } else null
+        }
+        assertEquals("Bluetooth is on now.", done.speechText)
+        assertEquals("Let me open the right page again.", said[2])
+    }
+
+    @Test fun aStepThatNeverWorksEndsHonestly() {
+        val done = run("turn on bluetooth") { if (it.action == StepAction.TAP) "target_not_found" else null }
+        assertEquals("failed", done.outcome)
+        assertFalse(bluetooth)
+        now = { home }; steps.clear()
+        assertEquals("failed", run("turn on bluetooth") { if (it.action == StepAction.TAP) "user_stuck" else null }.outcome)
+        assertEquals(2, taps())
+    }
+
+    @Test fun aGreySwitchIsNotPressed() {
+        now = { Page(SETTINGS).title("Battery saver").row(.18, "Use Battery Saver", switch = false, list = false, disabled = true) }
+        assertEquals("local_locked", run("turn on battery saver", guide = false).reasonCode)
+        assertEquals(0, taps())
+    }
+
+    @Test fun aMissingDetailIsAskedFor() {
+        val done = run("set an alarm for 6", language = "ta")
+        assertEquals("ask_user", done.outcome)
+        assertEquals(listOf("காலை", "மாலை"), done.chips)
+        assertTrue(steps.isEmpty())
+    }
+
     private companion object {
         const val SETTINGS = "com.android.settings"
         const val CLOCK = "com.android.deskclock"
