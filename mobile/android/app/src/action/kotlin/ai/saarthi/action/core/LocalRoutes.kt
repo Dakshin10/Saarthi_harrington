@@ -286,3 +286,47 @@ internal class TextSizeRoute(private val bigger: Boolean, language: String, guid
     }
 }
 
+/** Moves one slider. The phone answers DONE only when the slider's own value changed the asked way. */
+internal class SliderRoute(private val what: What, private val up: Boolean, language: String, guide: Boolean) :
+    SettingsRoute(language, guide, listOf(what.page), what.pageName) {
+    enum class What(val page: String, val pageName: String, val names: Set<String>, val rows: Set<String>, val more: LocalWords, val less: LocalWords) {
+        BRIGHTNESS(
+            IntentPlans.DISPLAY_PAGE, "Display", setOf("brightness", "screen brightness", "brightness level", "display brightness"),
+            setOf("brightness level", "brightness"), LocalWords.BRIGHTER, LocalWords.DIMMER,
+        ),
+        RING(
+            "android.settings.SOUND_SETTINGS", "Sound", setOf("ringtone", "ring volume", "ring", "ringtone volume"),
+            setOf("volume", "volumes"), LocalWords.LOUDER, LocalWords.QUIETER,
+        ),
+    }
+
+    override fun onPage(page: LocalPage, past: LocalPast): LocalMove? {
+        if (past.count("slide") > 0) return done(say(if (up) what.more else what.less))
+        if (past.missed == "slider_at_end") return fail("local_at_end", say(LocalWords.AT_END))
+        slider(page)?.let { slider ->
+            if (!slider.enabled) return fail("local_locked", say(LocalWords.LOCKED, what.pageName))
+            val name = page.nameOf(slider, what.names).ifBlank { what.pageName }
+            return LocalMove.Go(
+                "slide", listOf(step(if (up) "slider_up" else "slider_down", slider, name)),
+                if (guide) say(if (up) LocalWords.ASK_SLIDER_UP else LocalWords.ASK_SLIDER_DOWN, name) else say(LocalWords.CHANGING),
+            )
+        }
+        if (past.count("open") == 0) return null
+        page.row(what.rows)?.takeIf { past.count("row") < LOOKS && !page.titled(what.rows) }?.let {
+            return press("row", it, page.nameOf(it, what.rows), say(LocalWords.OPEN, page.nameOf(it, what.rows)))
+        }
+        return if (past.waits == 0) look() else if (mayScroll(page, past)) scrollDown() else null
+    }
+
+    /** By its own name, or the only one inside the row with that name. Never by its place. */
+    private fun slider(page: LocalPage): ViewElement? {
+        val sliders = page.shown.filter { it.role == "slider" }
+        sliders.filter { s -> page.names(s).any { it in what.names } }.let { if (it.isNotEmpty()) return it.singleOrNull() }
+        val rows = page.named(what.names).filter { it.role != "slider" }.map(page::pressable)
+        return sliders.singleOrNull { s ->
+            val middle = (s.boundsNorm[1] + s.boundsNorm[3]) / 2
+            rows.any { it.id == s.clickableAncestorId || (it.clickable && middle in it.boundsNorm[1]..it.boundsNorm[3]) }
+        }
+    }
+}
+
