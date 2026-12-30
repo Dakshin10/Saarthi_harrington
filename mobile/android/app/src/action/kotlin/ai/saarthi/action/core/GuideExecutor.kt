@@ -355,8 +355,15 @@ class GuideExecutor(
 
     /** At the corner the panel comes from, and at the torch button once the panel is open. */
     private fun pointAtTorch(w: Wait) {
-        val place = torch.button() ?: TorchWatch.CORNER
-        if (w.aim.element?.boundsNorm == place) return
+        val button = torch.button()
+        if (button == null && hands.userIsInSaarthi()) {
+            // The user came back to ask something else: nothing may lie over Saarthi's own page.
+            hide(w)
+            return
+        }
+        val place = button ?: TorchWatch.CORNER
+        if (!w.covered && w.aim.element?.boundsNorm == place) return
+        w.covered = false
         val spot = ViewElement("torch", "button", null, null, clickable = true, visible = true, boundsNorm = place, clickableAncestorId = null)
         w.aim = w.aim.copy(element = spot)
         pointer.ring(w.aim)

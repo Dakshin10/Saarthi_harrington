@@ -205,6 +205,19 @@ class GuideExecutorTest {
     }
 
     @Test
+    fun theTorchRingLeavesWhileTheUserIsBackInSaarthi() {
+        command(begin(), torchStep(true))
+        assertEquals(TorchWatch.CORNER, place)
+        hands.inSaarthi = true
+        sched.advance(2_000)
+        assertFalse("nothing over Saarthi's own page", pointed.last().startsWith("ring"))
+        hands.inSaarthi = false
+        sched.advance(2_000)
+        assertEquals(TorchWatch.CORNER, place)
+        assertTrue(pointed.last().startsWith("ring"))
+    }
+
+    @Test
     fun stopEndsTheTorchWatch() {
         command(begin(), torchStep(false))
         torch.on = null
