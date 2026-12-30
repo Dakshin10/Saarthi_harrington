@@ -42,7 +42,7 @@ class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
         if (plan.packageName == null) {
             IntentHandlers.choose(resolved.packageName, handlersOf(intent))?.let { intent.setPackage(it) }
         }
-        return start(intent)
+        return start(intent, settingsPage = spec["kind"] == "OPEN_SETTINGS")
     }
 
     private fun handlersOf(intent: Intent): List<HandlerApp> =
@@ -51,11 +51,12 @@ class AndroidIntentLauncher(private val context: Context) : IntentLauncher {
             HandlerApp(app.packageName, preinstalled = app.flags and ApplicationInfo.FLAG_SYSTEM != 0)
         }
 
-    private fun start(intent: Intent): Boolean {
+    private fun start(intent: Intent, settingsPage: Boolean = false): Boolean {
         // Settings otherwise comes back on whatever page was open last. It keeps no drafts, so a
         // fresh start loses nothing. Other apps may hold unsent text and are left as they are.
+        // A phone maker may keep a settings page in an app of its own: MIUI showed Storage for Battery.
         val target = intent.component?.packageName ?: intent.resolveActivity(context.packageManager)?.packageName
-        if (target == SETTINGS_PACKAGE) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (settingsPage || target == SETTINGS_PACKAGE) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         return runCatching { context.startActivity(intent) }.isSuccess
     }
 
