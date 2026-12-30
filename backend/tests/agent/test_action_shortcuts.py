@@ -542,7 +542,10 @@ async def test_sum_is_pressed_key_by_key(no_model: list[str]) -> None:
     st = await start(new_state(), "Open the calculator and work out 25 times 4", HOME)
     assert step(st)["action"] == "open_app"
     pressed: list[str] = []
-    for _ in range(3):
+    for index in range(3):
+        if index == 2:
+            pad["elements"].append(at("e6", "100", ElementRole.edit_text,
+                                      (0.1, 0.1, 0.9, 0.2)).model_dump())
         st = await result(st, pad, executed=len((st.directive or {})["steps"]))
         pressed += [s["label"] for s in (st.directive or {}).get("steps", [])]
     assert pressed == ["C", "2", "5", "×", "4", "="]

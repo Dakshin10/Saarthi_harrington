@@ -1422,7 +1422,7 @@ def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str,
         return _command(run, snap, "recipe", [WireStep(action="open_app", package=CALCULATOR)])
     pressed = sum(1 for s in run.executed if s["action"] == "tap")
     right = answer_shown(keys, snap) if pressed >= len(keys) else None
-    if right is False or (pressed >= len(keys) and run.mode == "guide" and not right):
+    if pressed >= len(keys) and right is not True:
         # Another number is there, or the display is hidden and the user may have pressed a key twice.
         return _done(run, "failed", "sum_not_checked", run.language,
                      speech=guide_say("unproven", run.language))
