@@ -66,7 +66,8 @@ async def test_a_page_that_is_still_empty_is_looked_at_again_without_the_model(
 async def test_a_greyed_out_setting_is_named(goal: str, mode: str) -> None:
     page = ScreenSnapshot(snapshot_id="s", package="com.android.settings", elements=[
         _el(0, "Light", clickable=True, disabled=True), _el(1, "Dark", clickable=True, disabled=True),
-        _el(2, "Bluetooth"), _el(3, "Off", role="switch", clickable=True, checked=False,
+        _el(2, "Bluetooth", clickable_ancestor_id="e3"),
+        _el(3, "Off", role="switch", clickable=True, checked=False,
                                  disabled=True)])
     run = ActionRun(run_id="r", goal=goal, mode=mode,  # type: ignore[arg-type]
                     executed=[{"action": "open_intent", "label": ""}])
@@ -75,6 +76,17 @@ async def test_a_greyed_out_setting_is_named(goal: str, mode: str) -> None:
     d = found["directive"]
     assert (d["outcome"], d["reason_code"]) == ("failed", "setting_locked")
     assert "Power saving" in d["speech_text"]
+
+
+def test_disabled_switch_without_a_row_does_not_prove_bluetooth_is_locked() -> None:
+    page = ScreenSnapshot(snapshot_id="s", package="com.android.settings", elements=[
+        _el(0, "Light"), _el(1, "Bluetooth"),
+        _el(2, "Off", role="switch", clickable=True, checked=False, disabled=True)])
+    run = ActionRun(run_id="r", goal="turn on bluetooth", mode="guide",
+                    executed=[{"action": "open_intent", "label": ""}])
+    found = aa._setting_rung(run, page, first=False)
+    assert found is not None
+    assert [step["action"] for step in found["directive"]["steps"]] == ["wait"]
 
 
 def test_the_model_sees_what_is_greyed_out() -> None:

@@ -20,7 +20,7 @@ from app.agent.schemas import Element, ScreenSnapshot
 SETTINGS_PACKAGE = "com.android.settings"
 _NUKTA = "\u093c"
 _SWITCH_WAITS = 2
-_ROW_SCROLLS = 2
+_ROW_SCROLLS = 3
 _STATE_TEXTS = frozenset({"on", "off"})
 
 
@@ -275,16 +275,25 @@ def choice_as_asked(goal: str, snap: ScreenSnapshot) -> bool:
 
 
 def _main_switch(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[Element, bool] | None:
-    """The page's own switch (the topmost), and whether it is already as asked."""
-    labels = goal.topic.page_labels
-    if not any(set(_texts(e)) & set(labels) for e in snap.elements if e.visible):
+    """Bind the switch to a named row. Position alone never identifies the setting."""
+    labels = set(goal.topic.page_labels)
+    named = [el for el in snap.elements if el.visible and labels.intersection(_texts(el))]
+    rows = {_pressable(el, snap).id for el in named}
+    matches = [el for el in snap.elements if el.visible and el.role.value in {"switch", "checkbox"}
+               and el.checked is not None and (el.id in rows or el.clickable_ancestor_id in rows)]
+    # Some accessibility trees expose only a heading and a single state switch.
+    # Require the entire two-node page, including the explicit state and its value.
+    shown = [el for el in snap.elements if el.visible]
+    if not matches and len(shown) == 2 and named == shown[:1] and not named[0].clickable:
+        state = shown[1]
+        if (not named[0].in_list and state.role.value == "switch" and not state.in_list
+                and state.checked is not None
+                and set(_texts(state)) == {"on" if state.checked else "off"}):
+            matches = [state]
+    if len(matches) != 1:
         return None
-    switches = [e for e in snap.elements
-                if e.visible and e.role.value == "switch" and e.checked is not None]
-    if not switches:
-        return None
-    top = min(switches, key=lambda e: e.bounds_norm[1])
-    return top, top.checked == (goal.direction == "on")
+    switch = matches[0]
+    return switch, switch.checked == (goal.direction == "on")
 
 
 def _chooser_step(snap: ScreenSnapshot, taps: int) -> WireStep | None:
