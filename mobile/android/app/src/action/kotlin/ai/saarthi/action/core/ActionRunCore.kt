@@ -158,7 +158,6 @@ class ActionRunCore(
     private var sentView: SnapshotView? = null
     private val results = LinkedHashMap<String, JSONObject>()
     private var currentCommandId: String? = null
-    private var lookAgain = false
     private var epoch = 0
 
     /** Since when the user is answering a question of Android, and how long the user was waited for. */
@@ -249,13 +248,7 @@ class ActionRunCore(
 
     /** The backend could not be reached. The run ends now; nothing more is tapped. */
     fun onLinkFailure(code: String) {
-        if (state == State.PREPARING || state == State.AWAITING_SERVER) fail("link_$code")
-    }
-
-    /** An answer came only after the connection was broken for a while: the screen is read again first. */
-    fun onLinkRestored() {
-        lookAgain = true
-        log("action_link_restored", emptyMap())
+        if (state.isActive) fail("link_$code")
     }
 
     private fun fail(reasonCode: String) {
@@ -364,8 +357,7 @@ class ActionRunCore(
             return
         }
         // A guided step touches nothing, and its control is looked up again before it is shown.
-        val old = lookAgain || SnapshotFreshness.isStale(planned, scheduler.nowMs())
-        lookAgain = false
+        val old = SnapshotFreshness.isStale(planned, scheduler.nowMs())
         if (!guided && old && !stillShowing(cmd, planned)) {
             finish(cmd, Outcome.INVALID, 0, "stale_snapshot")
             return

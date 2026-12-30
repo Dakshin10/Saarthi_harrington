@@ -30,6 +30,8 @@ class ActionRunCoreTest {
     private var screenNow: SnapshotView? = null
     private var captures = 0
     private var grounded: Pair<Float, Float>? = null
+    private var deferGround = false
+    private var answerGround: ((Pair<Float, Float>?) -> Unit)? = null
     private var changeScreenWhileLooking = false
     private val replays = mutableListOf<JSONArray>()
     private lateinit var core: ActionRunCore
@@ -73,7 +75,7 @@ class ActionRunCoreTest {
             nextSeq = { ++seq },
             grounder = { _, _, result ->
                 if (changeScreenWhileLooking) screenNow = chat.copy(packageName = "com.example.other")
-                result(grounded)
+                if (deferGround) answerGround = result else result(grounded)
             },
             teachBack = { steps, _ -> replays += steps },
             torch = { on, result ->
@@ -551,11 +553,19 @@ class ActionRunCoreTest {
 
         setUp()
         val snap2 = startRun(vision = true)
-        grounded = 0.5f to 0.24f // row 0: the message field (editable, not a secret field)
+        grounded = 0.5f to 0.44f // row 2: a single enabled button
         core.onServerMessage(command(snap2, vision))
         sched.drain()
         assertEquals("DONE", result().getString("outcome"))
-        assertEquals(listOf("tap(540,576)"), exec.calls)
+        assertEquals(listOf("tap(540,1056)"), exec.calls)
+
+        for (y in listOf(0.24f, 0.85f)) {
+            setUp()
+            grounded = 0.5f to y
+            core.onServerMessage(command(startRun(vision = true), vision))
+            assertEquals("vision_unverified_button", result().getString("reason_code"))
+            assertTrue(exec.calls.isEmpty())
+        }
 
         setUp()
         val snap3 = startRun(vision = true)
@@ -913,27 +923,91 @@ class ActionRunCoreTest {
     }
 
     @Test
-    fun afterABrokenConnectionTheScreenIsReadAgainBeforeATap() {
-        val snap = startRun()
-        screenNow = chat.copy(packageName = "com.example.other", elements = listOf(el("e9", "Other", row = 5)))
-        core.onLinkRestored()
-        core.onServerMessage(command(snap, tap("e2")))
-        sched.drain()
-        assertEquals("stale_snapshot", result().getString("reason_code"))
+    fun privatePageNeverEntersTheDecisionLink() {
+        screenNow = chat.copy(sensitive = true)
+        core.start("Open settings", "en", false, null, null)
+        sched.advance(5_000)
+        assertTrue(sent.isEmpty())
         assertTrue(exec.calls.isEmpty())
     }
 
     @Test
-    fun afterABrokenConnectionAnUnchangedScreenGoesOn() {
+    fun stopDuringFirstDecisionDiscardsItsReply() {
         val snap = startRun()
-        core.onLinkRestored()
+        core.stop()
         core.onServerMessage(command(snap, tap("e2")))
         sched.drain()
-        assertEquals("DONE", result().getString("outcome"))
-        val taps = exec.calls.size
-        core.onServerMessage(command(snap, tap("e2"))) // the same command once more
+        assertTrue(exec.calls.isEmpty())
+        assertEquals(ActionRunCore.State.STOPPED, core.state)
+    }
+
+    @Test
+    fun noIsTerminalEvenIfAnotherCommandArrives() {
+        val snap = startRun()
+        prompter.answer = ConfirmAnswer.DENIED
+        core.onServerMessage(command(snap, tap("e1"), confirm = true))
+        core.onServerMessage(command(snap, tap("e2"), id = "run1.c2"))
         sched.drain()
-        assertEquals("never run twice", taps, exec.calls.size)
+        assertEquals(ActionRunCore.State.STOPPED, core.state)
+        assertTrue(exec.calls.isEmpty())
+    }
+
+    @Test
+    fun disconnectDuringConfirmationRejectsLateApproval() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, tap("e1"), confirm = true))
+        core.onLinkFailure("network")
+        prompter.last!!(ConfirmAnswer.APPROVED)
+        sched.drain()
+        assertTrue(exec.calls.isEmpty())
+        assertEquals(ActionRunCore.State.DONE, core.state)
+    }
+
+    @Test
+    fun noLateTypingAfterStopTimeoutOrDisconnect() {
+        for (cancel in listOf("stop", "loss", "timeout")) {
+            setUp()
+            val snap = startRun()
+            exec.hold = true
+            val type = JSONObject().put("action", "type_text").put("element_id", "e0").put("text", "sample")
+            core.onServerMessage(command(snap, type))
+            when (cancel) {
+                "stop" -> core.stop()
+                "loss" -> core.onLinkFailure("network")
+                else -> sched.advance(ActionRunCore.STEP_TIMEOUT_MS + 1)
+            }
+            exec.pending.single()(Outcome.DONE)
+            sched.drain()
+            assertEquals(cancel, 1, exec.calls.size)
+        }
+    }
+
+    @Test
+    fun lateGroundingCannotTapAfterRestartOrTimeout() {
+        for (restart in listOf(true, false)) {
+            setUp()
+            deferGround = true
+            val snap = startRun(vision = true)
+            core.onServerMessage(command(snap, JSONObject().put("action", "vision_tap").put("label", "icon")))
+            if (restart) {
+                core.stop()
+                startRun()
+            } else {
+                sched.advance(ActionRunCore.VISION_STEP_TIMEOUT_MS + 1)
+            }
+            answerGround!!(0.5f to 0.24f)
+            sched.drain()
+            assertTrue(exec.calls.isEmpty())
+        }
+    }
+
+    @Test
+    fun stopBetweenStepsDropsTheScheduledPress() {
+        val snap = startRun()
+        core.onServerMessage(command(snap, tap("e2"), tap("e0")))
+        core.stop()
+        sched.drain()
+        assertEquals(1, exec.calls.size)
     }
 
     @Test
