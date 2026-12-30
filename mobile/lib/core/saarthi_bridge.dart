@@ -133,6 +133,21 @@ class SaarthiBridge {
     }
   }
 
+  /// Probe the native routes before opening a remote session.
+  static Future<bool> startLocalAction(String goal, String language, {required bool guide}) async {
+    try {
+      return await _channel.invokeMethod<bool>('actionStart', {
+        'goal': goal,
+        'language': language,
+        'localOnly': true,
+        'mode': guide ? 'guide' : 'action',
+        'visionConsent': false,
+      }) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Starts a "Do it for me" run. False when it could not start (the caller falls back to guiding).
   static Future<bool> actionStart({
     required String goal,
