@@ -131,6 +131,8 @@ def test_on_an_app_is_a_place_and_not_a_switch(mode: str, goal: str) -> None:
 def test_a_switch_goal_still_needs_its_switch(goal: str) -> None:
     page = _page(_el(0, "Wifi calling"), _el(1, role="switch", clickable=True, checked=False))
     assert _why(goal, page) is not None
+
+
 @BOTH
 def test_terminal_gate_rejects_search_field_without_results(mode: str) -> None:
     page = _page(_el(0, "rain", role="edit_text"), package="com.android.chrome")
@@ -183,3 +185,28 @@ def test_unrelated_switch_on_the_right_page_is_not_proof(mode: str) -> None:
     assert not aa._proved(run, page, "model_done")
 
 
+@BOTH
+def test_dnd_checkbox_uses_only_the_named_row_and_system_state(mode: str) -> None:
+    run = ActionRun(run_id="r", goal="Turn on Do Not Disturb", mode=mode)
+    page = _page(_el(0, clickable=True), _el(1, "Do not disturb", clickable_ancestor_id="e0"),
+                 _el(2, role="checkbox", checked=False, clickable_ancestor_id="e0"),
+                 _el(3, role="checkbox", checked=True), package="com.android.settings")
+    page = page.model_copy(update={"dnd_on": False})
+    move = aa.setting_next(aa.match_setting(run.goal), page, [])
+    assert move.step.element_id == "e0"
+    assert not aa._proved(run, page, "setting_done")
+    assert not aa._proved(run, page.model_copy(update={"dnd_on": True}), "setting_done")
+    page.elements[2].checked = True
+    assert aa._proved(run, page.model_copy(update={"dnd_on": True}), "setting_done")
+
+
+def test_storage_space_in_system_manager_requires_exact_title() -> None:
+    from app.agent.action_settings import match_setting, page_verified
+
+    goal = match_setting("Open storage settings")
+    assert goal is not None
+    pkg = "com.miui.securitycenter"
+    assert page_verified(goal, _page(_el(0, "Storage space"), package=pkg))
+    assert not page_verified(goal, _page(_el(0, "Storage space", in_list=True), package=pkg))
+    assert not page_verified(goal, _page(_el(0, "Storage"), package=pkg))
+    assert not page_verified(goal, _page(_el(0, "Storage space"), package="com.example.other"))
