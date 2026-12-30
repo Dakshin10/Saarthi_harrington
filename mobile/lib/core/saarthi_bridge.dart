@@ -124,6 +124,15 @@ class SaarthiBridge {
     } catch (_) {}
   }
 
+  /// True when the phone has its own way to do this request, without a server.
+  static Future<bool> knowsTask(String goal, String language) async {
+    try {
+      return await _channel.invokeMethod<bool>('actionKnows', {'goal': goal, 'language': language}) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Starts a "Do it for me" run. False when it could not start (the caller falls back to guiding).
   static Future<bool> actionStart({
     required String goal,
