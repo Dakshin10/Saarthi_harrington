@@ -145,10 +145,10 @@ object ActionCommandMapper {
      */
     fun tappable(id: String?, view: SnapshotView): ViewElement? {
         val el = view.element(id) ?: return null
-        if (!el.visible) return null
+        if (!el.visible || !el.enabled) return null
         if (el.clickable) return el
         val anc = view.element(el.clickableAncestorId)
-        if (anc != null) return anc.takeIf { it.clickable && it.visible }
+        if (anc != null) return anc.takeIf { it.clickable && it.visible && it.enabled }
         return el.takeIf { it.label.isNotBlank() }
     }
 

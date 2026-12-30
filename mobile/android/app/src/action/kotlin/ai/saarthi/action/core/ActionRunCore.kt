@@ -491,7 +491,7 @@ class ActionRunCore(
         val freshStep = if (step.elementId != null) {
             val plannedEl = planned.element(step.elementId)
             val found = plannedEl?.let { SnapshotFreshness.reidentify(it, fresh, planned.takeIf { cmd.commandId !in confirmed }) }
-            if (found == null) {
+            if (found == null || !found.enabled) {
                 val reason = if (i == 0) "target_not_found" else "chunk_revalidation_failed"
                 finish(cmd, if (i == 0) Outcome.INVALID else Outcome.DONE, i, reason)
                 return
