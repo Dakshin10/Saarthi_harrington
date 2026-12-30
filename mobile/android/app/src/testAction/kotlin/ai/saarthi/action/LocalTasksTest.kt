@@ -59,4 +59,16 @@ class LocalTasksTest {
         assertNull(LocalTasks.workedOut(listOf("C", "2", "÷", "0", "=")))
     }
 
+    /** Half of a request is never done in silence, and a question or a complaint changes nothing. */
+    @Test fun anythingElseIsNotTaken() {
+        for (goal in listOf(
+            "", "Do not turn on torch", "don't turn on bluetooth", "turn on bluetooth and connect my speaker", "is the bluetooth on",
+            "turn off wifi for Swiggy", "open storage and delete files", "Open display settings and turn it up", "open date",
+            "delete my 6 am alarm", "show my alarms", "set an alarm for 6 am every day", "alarm in 10 minutes", "set alarm for 14 March 6 am",
+            "the screen is dim", "make the text bigger in WhatsApp", "what is 25 times 4 dollars in rupees", "5-6", "1/2",
+            "call Ravi", "send 25 x 4 to Ravi", "make the ringtone louder and brighter", "set an alarm for 6 am and call Ravi",
+            "turn on hotspot", "turn on bluetooth off",
+        )) assertNull(goal, LocalTasks.match(goal))
+    }
+
 }
