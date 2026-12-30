@@ -658,6 +658,24 @@ class ActionRunCore(
                     }
                     when (val t = ActionCommandMapper.resolveVisionPoint(point.first, point.second, live)) {
                         is ActionCommandMapper.Target.Tap -> {
+                            // A coordinate alone is never permission to press. Resolve a unique
+                            // live control and repeat the same policy as for a named tap.
+                            val hit = live.elements.singleOrNull { el ->
+                                val bounds = el.boundsNorm
+                                el.visible && el.clickable && point.first in bounds[0]..bounds[2] &&
+                                    point.second in bounds[1]..bounds[3]
+                            }
+                            if (hit == null || !hit.enabled || hit.isEditable ||
+                                LocalActionSafety.check(step.copy(action = StepAction.TAP, elementId = hit.id), live)
+                                    != LocalActionSafety.Verdict.Allow
+                            ) {
+                                done(Outcome.REFUSED, "vision_unverified_button")
+                                return@ground
+                            }
+                            if (covered(t) || !pending()) {
+                                done(Outcome.INVALID, "target_covered")
+                                return@ground
+                            }
                             ui.ripple(t.x, t.y)
                             executor.tap(t.x, t.y, plain)
                         }
