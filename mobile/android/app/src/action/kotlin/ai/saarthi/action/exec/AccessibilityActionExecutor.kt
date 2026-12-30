@@ -116,7 +116,7 @@ class AccessibilityActionExecutor(
     override fun slide(slider: ViewElement, up: Boolean, done: (Outcome) -> Unit) {
         reason = null
         val myTurn = turn
-        val problem = sliders.move(rowOf(slider), up, isBrightness = slider.label.equals("brightness", ignoreCase = true))
+        val problem = sliders.move(rowOf(slider), up, isBrightness = slider.label.contains("brightness", ignoreCase = true))
         if (problem != null) {
             reason = problem
             post(done, Outcome.REFUSED)
