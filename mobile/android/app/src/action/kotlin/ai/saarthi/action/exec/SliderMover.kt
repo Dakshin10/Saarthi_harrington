@@ -6,8 +6,10 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.view.accessibility.AccessibilityWindowInfo
 
 /**
  * Moves a slider with accessibility's own "set progress", and reads its value back.
@@ -36,16 +38,54 @@ class SliderMover(private val service: AccessibilityService) {
 
     /** Where the only slider inside [row] stands, 0 to 1. Moves nothing. */
     fun value(row: Rect): Float? {
-        val node = sliders(row)?.singleOrNull() ?: return null
+        // Only read here: a slider that offers no "set progress" still says where it stands.
+        val found = sliders(row, toRead = true)
+        val node = found?.singleOrNull()
+        if (node == null) {
+            Log.i("SaarthiAction", "slider_unread window=${found != null} count=${found?.size ?: 0} near=${near(row)}")
+            return null
+        }
         runCatching { node.refresh() }
         val range = node.rangeInfo ?: return null
         val size = range.max - range.min
         return if (size > 0f) ((range.current - range.min) / size).coerceIn(0f, 1f) else null
     }
 
-    private fun sliders(row: Rect): List<AccessibilityNodeInfo>? {
-        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return null
-        return mutableListOf<AccessibilityNodeInfo>().also { collect(root, row, intArrayOf(MAX_NODES), it) }
+    private fun sliders(row: Rect, toRead: Boolean = false): List<AccessibilityNodeInfo>? {
+        val pages = pages().ifEmpty { return null }
+        return pages.asSequence()
+            .map { page -> mutableListOf<AccessibilityNodeInfo>().also { collect(page, row, toRead, intArrayOf(MAX_NODES), it) } }
+            .firstOrNull { it.isNotEmpty() }.orEmpty()
+    }
+
+    /**
+     * The active window, then the other windows of the same app from the top. Just after a page has
+     * opened, MIUI still calls the page before it the active one.
+     */
+    private fun pages(): List<AccessibilityNodeInfo> {
+        val active = runCatching { service.rootInActiveWindow }.getOrNull()
+        val apps = runCatching { service.windows }.getOrNull().orEmpty()
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.sortedByDescending { it.layer }
+            .mapNotNull { runCatching { it.root }.getOrNull() }
+            .filter { it.packageName != service.packageName }
+        val app = (active?.takeIf { it.packageName != service.packageName } ?: apps.firstOrNull())?.packageName ?: return emptyList()
+        return (listOfNotNull(active) + apps).filter { it.packageName == app }.distinct()
+    }
+
+    /** For the log, without any words of the page: what kind of controls lie where the slider was seen. */
+    private fun near(row: Rect): String {
+        val out = mutableListOf<String>()
+        val left = intArrayOf(MAX_NODES)
+        fun visit(node: AccessibilityNodeInfo) {
+            if (left[0]-- <= 0) return
+            val box = Rect().also(node::getBoundsInScreen)
+            if (node.childCount == 0 && row.contains(box.centerX(), box.centerY())) {
+                out += "${node.className?.toString()?.substringAfterLast('.')}:range=${node.rangeInfo != null}:on=${node.isEnabled}:seen=${node.isVisibleToUser}"
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
+        }
+        val pages = pages().onEach(::visit)
+        return "${pages.size} $out"
     }
 
     /** The middle of the slider's handle, after [move]. */
@@ -71,18 +111,20 @@ class SliderMover(private val service: AccessibilityService) {
     private fun stepAction(up: Boolean) =
         if (up) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
 
-    private fun collect(node: AccessibilityNodeInfo, row: Rect, left: IntArray, out: MutableList<AccessibilityNodeInfo>) {
+    private fun collect(node: AccessibilityNodeInfo, row: Rect, toRead: Boolean, left: IntArray, out: MutableList<AccessibilityNodeInfo>) {
         if (left[0]-- <= 0) return
-        if (node.isVisibleToUser && node.isEnabled && node.rangeInfo != null && isSlider(node)) {
+        if (node.isVisibleToUser && node.isEnabled && node.rangeInfo != null && (isSlider(node) || toRead && isSeekBar(node))) {
             val box = Rect().also(node::getBoundsInScreen)
             if (row.contains(box.centerX(), box.centerY())) out += node
         }
-        for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, row, left, out) }
+        for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, row, toRead, left, out) }
     }
 
     /** A progress bar has a range too, but nothing can move it. */
     private fun isSlider(node: AccessibilityNodeInfo): Boolean =
         node.actionList.any { it.id == AccessibilityAction.ACTION_SET_PROGRESS.id }
+
+    private fun isSeekBar(node: AccessibilityNodeInfo) = node.className?.contains("SeekBar") == true
 
     private companion object {
         const val MAX_NODES = 600
