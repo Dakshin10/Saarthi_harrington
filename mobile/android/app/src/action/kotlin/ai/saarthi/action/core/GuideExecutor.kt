@@ -366,7 +366,20 @@ class GuideExecutor(
     private fun switched(aim: Aim, now: SnapshotView): Boolean {
         val el = aim.element ?: return false
         if (now.packageName == aim.view.packageName && isSelectedNow(el, now)) return true
-        if (el.checked == null || now.packageName != aim.view.packageName) return false
+        if (now.packageName != aim.view.packageName) return false
+        if (el.checked == null) {
+            // Android often makes only the containing row clickable. Its checkbox
+            // owns the state. Require the same unique row and exactly one child.
+            val target = SnapshotFreshness.reidentify(el, now, aim.view) ?: return false
+            fun child(page: SnapshotView, row: ViewElement): ViewElement? =
+                page.elements.singleOrNull {
+                    it.visible && it.role in setOf("switch", "checkbox") &&
+                        it.clickableAncestorId == row.id && it.checked != null
+                }
+            val old = child(aim.view, el) ?: return false
+            val fresh = child(now, target) ?: return false
+            return old.role == fresh.role && old.checked != fresh.checked
+        }
         val same = SnapshotFreshness.reidentify(el, now, aim.view) ?: return false
         return same.checked != null && same.checked != el.checked
     }

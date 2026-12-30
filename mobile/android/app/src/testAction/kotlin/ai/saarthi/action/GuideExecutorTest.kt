@@ -293,6 +293,20 @@ class GuideExecutorTest {
     }
 
     @Test
+    fun aCheckboxInsideTheRequestedRowCanProveItsTap() {
+        fun settings(on: Boolean) = view(
+            "s", "com.android.settings", el("e0", "Do not disturb"),
+            el("e1", "State", role = "checkbox").copy(checked = on, clickableAncestorId = "e0"),
+        )
+        screenNow = settings(false)
+        command(begin(), step("tap", "e0"))
+        screenNow = settings(true)
+        sched.advance(3_000)
+        assertEquals("DONE", results().single().getString("outcome"))
+        assertTrue(hands.calls.isEmpty())
+    }
+
+    @Test
     fun aSwitchThatTurnedOnWithoutAClickEventCounts() {
         fun page(on: Boolean) = view("s", "com.android.settings", el("e0", "Bluetooth", role = "switch").copy(checked = on))
         screenNow = page(false)
