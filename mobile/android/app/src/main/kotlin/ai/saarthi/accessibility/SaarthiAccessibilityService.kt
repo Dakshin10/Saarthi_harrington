@@ -4637,11 +4637,11 @@ class SaarthiAccessibilityService : AccessibilityService() {
         val c = className.orEmpty().lowercase()
         return when {
             "imagebutton" in c -> "image_button"
-            "button" in c -> "button"
             "edittext" in c || "autocompletetextview" in c -> "edit_text"
             "radiobutton" in c -> "radio"
             "checkbox" in c -> "checkbox"
             "switch" in c -> "switch"
+            "button" in c -> "button"
             "textview" in c -> "text"
             "imageview" in c -> "image"
             else -> "other"
