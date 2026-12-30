@@ -15,7 +15,7 @@ class ActionBackendLinkTest {
     private val server = MockWebServer()
     private val heard = LinkedBlockingQueue<String>()
     private val link by lazy {
-        ActionBackendLink(server.url("/").toString(), "token", { heard += it.getString("type") }, { heard += "failed:$it" }, againAfterMs = 1)
+        ActionBackendLink(server.url("/").toString(), "token", { heard += it.getString("type") }, { heard += "failed:$it" })
     }
 
     @After
@@ -35,33 +35,34 @@ class ActionBackendLinkTest {
     private fun broken() = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
 
     @Test
-    fun `a broken connection is tried once more with the same message`() {
+    fun nextDecisionGetsAFreshConnectionWithoutRetrying() {
         opened()
-        server.enqueue(broken())
         server.enqueue(MockResponse().setBody("""{"messages":[{"type":"action_done"}]}"""))
-        link.send(JSONObject().put("seq", 7))
-        assertEquals("action_done", next())
-        val sent = List(2) { server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8() }
-        assertEquals(sent[0], sent[1])
-        assertNull("nothing else is told", heard.poll(100, TimeUnit.MILLISECONDS))
+        link.send(JSONObject().put("seq", 2))
+        assertEquals(0, checkNotNull(server.takeRequest(5, TimeUnit.SECONDS)).sequenceNumber)
+        assertEquals(2, server.requestCount)
     }
 
     @Test
-    fun `a break of several tries is survived and told before the answer`() {
-        val restoring = ActionBackendLink(
-            server.url("/").toString(), "token", { heard += it.getString("type") }, { heard += "failed:$it" },
-            againAfterMs = 1, onRestored = { heard += "restored" },
-        )
-        server.enqueue(MockResponse().setBody("""{"session_id":"sess_1"}"""))
-        restoring.open("en-IN")
-        repeat(3) { server.enqueue(broken()) }
-        repeat(2) { server.enqueue(MockResponse().setBody("""{"messages":[{"type":"action_step"}]}""")) }
-        restoring.send(JSONObject().put("seq", 7))
-        assertEquals("restored", next())
-        assertEquals("action_step", next())
-        restoring.send(JSONObject().put("seq", 8))
-        assertEquals("an unbroken answer needs no new look", "action_step", next())
-        restoring.close()
+    fun disconnectCancelsQueuedWorkWithoutReplayingTheCommand() {
+        opened()
+        server.enqueue(broken())
+        server.enqueue(MockResponse().setBody("""{"messages":[{"type":"action_step"}]}"""))
+        link.send(JSONObject().put("seq", 7))
+        link.send(JSONObject().put("seq", 8))
+        assertEquals("failed:network", next())
+        assertNull(heard.poll(150, TimeUnit.MILLISECONDS))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun stopCanInterruptAnUnansweredDecision() {
+        opened()
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        link.send(JSONObject().put("seq", 7))
+        checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        link.send(JSONObject().put("command", "STOP"))
+        assertNull(heard.poll(150, TimeUnit.MILLISECONDS))
     }
 
     @Test
@@ -69,7 +70,7 @@ class ActionBackendLinkTest {
         opened()
         server.enqueue(MockResponse().setResponseCode(409))
         link.send(JSONObject().put("seq", 7))
-        assertEquals("failed:network", next())
+        assertEquals("failed:http_409", next())
         assertEquals(2, server.requestCount)
     }
 
@@ -80,5 +81,20 @@ class ActionBackendLinkTest {
         link.send(JSONObject().put("seq", 7))
         assertEquals("failed:network", next())
         assertNull(heard.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    /** "Check the internet" is wrong advice when the server itself said no. */
+    @Test
+    fun `a session that cannot be opened keeps its real cause`() {
+        server.enqueue(MockResponse().setResponseCode(401))
+        link.open("en-IN")
+        assertEquals("failed:http_401", next())
+    }
+
+    @Test
+    fun `no answer at all while opening is the network`() {
+        server.enqueue(broken())
+        link.open("en-IN")
+        assertEquals("failed:network", next())
     }
 }

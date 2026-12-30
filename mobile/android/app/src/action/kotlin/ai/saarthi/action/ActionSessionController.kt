@@ -555,8 +555,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             overlay?.finish(speech, success = false)
             voice.clear()
             host.speak(speech, language) // the user pressed Stop: this line does not wait
-            // Give the STOP message a moment to leave before the link closes.
-            closeLinkLater(3_000)
+            link?.close()
         }
 
         override fun failed(reasonCode: String) {
@@ -567,7 +566,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             voice.say(line)
             // Guiding needs the same connection, so it is not offered then.
             if (guided || offline) overlay?.finish(line, success = false) else offerGuide(line)
-            closeLinkLater(1_000)
+            link?.close()
             log("action_failed", mapOf("reason" to reasonCode))
         }
     }
