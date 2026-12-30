@@ -83,4 +83,10 @@ class LocalTasksTest {
         }
     }
 
+    @Test fun everyLineIsSaidInEveryLanguage() {
+        for (line in LocalWords.entries) for (language in listOf("en", "ta", "ta_mixed", "hi", "kn", "te", "ml")) {
+            assertTrue("$line $language", line.lines.getValue(language).isNotBlank())
+            assertEquals("$line $language", "{x}" in line.lines.getValue("en"), "{x}" in line.lines.getValue(language))
+        }
+    }
 }
