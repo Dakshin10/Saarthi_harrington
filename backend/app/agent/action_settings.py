@@ -427,6 +427,7 @@ def _row_in_words(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[WireStep, bo
 
     The state is part of the label, so this press is never taken for the press on the switch.
     """
+    candidates: dict[str, tuple[WireStep, bool]] = {}
     for name in snap.elements:
         if not name.visible or not set(_texts(name)) & set(goal.topic.page_labels):
             continue
@@ -436,8 +437,8 @@ def _row_in_words(goal: SettingGoal, snap: ScreenSnapshot) -> tuple[WireStep, bo
         if row.clickable and len(states) == 1:
             label = f"{(name.text or name.desc or '').strip()}: {states[0]}"
             step = WireStep(action="tap", element_id=row.id, label=label)
-            return step, states[0] == goal.direction
-    return None
+            candidates[row.id] = step, states[0] == goal.direction
+    return next(iter(candidates.values())) if len(candidates) == 1 else None
 
 
 def _on_a_longer_page(
