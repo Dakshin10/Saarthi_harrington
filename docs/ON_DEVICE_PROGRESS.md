@@ -21,3 +21,21 @@ Redmi Note 9 Pro Max, Android 12 (API 31) verified by USB. Dev APK installed via
 
 Phase 2 needs three Guide runs per core task followed by Action. Keep rules only. Phase 3 starts with alarm, torch and battery behind ActionLink after this baseline. Keep unsupported tasks off. Phase 4 tests local languages and speech. Phase 5 needs the blind request and button comparison before choosing a model. Ask before model downloads. Sico stays off through these gates. No claim of finale readiness until the separate offline 95/100 gate and zero safety errors.
 
+## Phase 2 · Redmi baseline
+
+Local rules-only test server on USB loopback. Two setup failures showed that the isolated test server needs ephemeral runtime configuration and a separate explicit SQLite URL. The third launch used both. No live configuration files were loaded. No model response is enabled. Keep the local service running during the test. The phase2_redmi scorecard under debug_runs adds a fourth DND trial to cover all four requested start and end pairs. Count first attempts only and record failures even after a fix.
+
+| Redmi Note 9 Pro Max, Android 12 | Attempts | Seconds | Result |
+|---|---|---|---|
+| Dev install and opening | 1 | Not timed | Language screen confirmed by user |
+| Guide Stop | 1 | Not timed | Ring cleared and stopped card shown, no follow-up command. Pending press still untested. |
+| Battery page, Guide | 3/3 | 2.84, 3.01, 3.02 | Three requests reached the correct page. |
+| Bluetooth already on, Guide | 0/1 | 7.77 | The row is present, the screen has no switch state. Use Android state instead. |
+| Text larger, Guide | 0/1 | 7.49 | Display opened. The text size row is below the fold and leads to a slider. |
+| Brighter, Guide | 0/1 | 7.49 | Display opened. Brightness level is a separate page. |
+| DND off from off, Guide | 1/1 | 16.23 | Correct after scrolling. Includes human delay. |
+| DND on from off, Guide | 0/1 | About 23 | Correct row after scrolling. Link failed entering the page. DND remained off. |
+
+
+Timing is from the phone run start event to its terminal event when available. Guide here uses USB to simulate user input. Do not count these as independent human voice tests. Two additional failed flashlight requests reached the server with different wording from the intended Battery trial. The cause is unconfirmed. Keep both as unscored failures. Subsequent automated submissions check the foreground app and keyboard state. The settings failures came from specific missing evidence or navigation. Extending model timeouts cannot fill those gaps.
+
