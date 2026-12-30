@@ -301,13 +301,32 @@ def _chooser_step(snap: ScreenSnapshot, taps: int) -> WireStep | None:
 
     Never "Always": that choice is the user's.
     """
-    if taps >= len(_CHOOSER_PICKS):
+    if (snap.package not in {"android", "com.android.intentresolver"} or snap.sensitive
+            or snap.keyboard_visible or taps >= len(_CHOOSER_PICKS)):
         return None
-    pick = next((e for e in snap.elements if e.visible and _CHOOSER_PICKS[taps] in _texts(e)), None)
-    if pick is None:
+    titles = {"complete action using", "select app", "choose an app", "open with"}
+    if not any(e.visible and titles.intersection(_texts(e)) for e in snap.elements):
         return None
-    return WireStep(action="tap", element_id=_pressable(pick, snap).id,
-                    label=pick.text or pick.desc)
+    picks = [e for e in snap.elements if e.visible and _CHOOSER_PICKS[taps] in _texts(e)]
+    if len(picks) != 1 or picks[0].disabled:
+        return None
+    target = _pressable(picks[0], snap)
+    if target.disabled or not target.visible or not target.clickable:
+        return None
+    return WireStep(action="tap", element_id=target.id, label=picks[0].text or picks[0].desc)
+
+
+def settings_row(snap: ScreenSnapshot, names: set[str]) -> WireStep | None:
+    """A unique enabled list row in Settings, never the page title or a switch."""
+    if snap.package != SETTINGS_PACKAGE or snap.keyboard_visible or snap.sensitive:
+        return None
+    choices = [e for e in snap.elements if e.visible and e.in_list and names.intersection(_texts(e))]
+    if len(choices) != 1 or choices[0].disabled:
+        return None
+    target = _pressable(choices[0], snap)
+    if not target.clickable or not target.visible or target.disabled or target.role.value in {"switch", "checkbox"}:
+        return None
+    return WireStep(action="tap", element_id=target.id, label=choices[0].text or choices[0].desc)
 
 
 def _page_shows(goal: SettingGoal, snap: ScreenSnapshot) -> bool:

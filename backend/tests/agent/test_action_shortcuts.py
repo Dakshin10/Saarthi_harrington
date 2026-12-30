@@ -194,7 +194,7 @@ async def test_storage_chooser_is_answered_just_once(no_model: list[str]) -> Non
     chooser = snap("ch", "android",
                    at("e0", "Complete action using", ElementRole.text, (0.1, 0.7, 0.8, 0.8)),
                    at("e1", "My Files", ElementRole.text, (0.1, 0.8, 0.4, 0.9)),
-                   at("e2", "Settings", ElementRole.text, (0.6, 0.8, 0.9, 0.9)),
+                   at("e2", "Settings", ElementRole.text, (0.6, 0.8, 0.9, 0.9), clickable=True),
                    at("e3", "Just once", ElementRole.button, (0.1, 0.92, 0.5, 0.96),
                       clickable=True),
                    at("e4", "Always", ElementRole.button, (0.5, 0.92, 0.9, 0.96), clickable=True))
