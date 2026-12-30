@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from app.agent.action_schemas import WireStep
-from app.agent.action_settings import SETTINGS_PACKAGE, SettingMove
+from app.agent.action_settings import SETTINGS_PACKAGE, SettingMove, settings_row
 from app.agent.schemas import Element, ScreenSnapshot
 
 DISPLAY_PAGE = "android.settings.DISPLAY_SETTINGS"
@@ -79,6 +79,18 @@ def brightness_next(
     if any(str(past.get("action")).startswith("slider_") for past in executed):
         return SettingMove("done")
     if snap.package == SETTINGS_PACKAGE:
+        if snap.keyboard_visible or snap.sensitive:
+            return SettingMove("unsure")
+        sliders = [e for e in snap.elements if e.visible and e.role.value == "slider"]
+        if any(e.visible and not e.in_list and e.bounds_norm[1] < 0.25
+               and (e.text or "").lower() in {"brightness", "brightness level"} for e in snap.elements):
+            if len(sliders) != 1 or sliders[0].disabled:
+                return _wait_for_page(executed)
+            return SettingMove("step", WireStep(action="slider_up" if way == "up" else "slider_down",
+                                                  element_id=sliders[0].id, label="Brightness"))
+        row = settings_row(snap, {"brightness level"})
+        if row and not any(s.get("action") == "tap" for s in executed):
+            return SettingMove("step", row)
         rows = [e for e in snap.elements if e.visible
                 and "brightness" in {(t or "").strip().lower() for t in (e.text, e.desc)}]
         if rows:

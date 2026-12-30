@@ -1328,8 +1328,10 @@ def _slider_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[s
         run.setting_off = True
         log.info("action_slider_miss", step=run.step_count)
         return None
-    if move.step is None:
-        return _done(run, "done", "slider_moved", run.language)
+    if move.kind == "unsure":
+        return _done(run, "failed", "slider_unverified", run.language)
+    if move.kind == "done":
+        return _done(run, "done", "slider_moved", run.language, proof=snap)
     return _command(run, snap, "recipe", [move.step])
 
 

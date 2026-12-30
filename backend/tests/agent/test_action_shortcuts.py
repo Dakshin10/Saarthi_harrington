@@ -669,6 +669,17 @@ async def test_font_row_is_navigation_and_slider_requires_proof(no_model: list[s
     assert (st.directive or {})["outcome"] == "done"
 
 
+async def test_brightness_level_is_a_page_before_the_slider(no_model: list[str]) -> None:
+    st = await start(new_state(), "Make the screen brighter", HOME)
+    row = at("e0", "Brightness level", ElementRole.text, (0.1, 0.5, 0.8, 0.6), clickable=True)
+    st = await result(st, snap("display", SETTINGS, row.model_copy(update={"in_list": True})))
+    assert step(st)["action"] == "tap"
+    page = snap("level", SETTINGS, at("e0", "Brightness level", ElementRole.text, (0.1, 0.1, 0.6, 0.2)),
+                at("e1", None, ElementRole.slider, (0.1, 0.3, 0.9, 0.4)))
+    st = await result(st, page)
+    assert step(st)["action"] == "slider_up"
+
+
 @pytest.mark.parametrize("names,selected,expected", [
     (["XS", "S", "L", "XL"], [1], "e2"),
     (["S", "S", "L"], [0], None),
