@@ -124,6 +124,11 @@ class ActionRunCore(
     private val opener: AppOpener? = null,
     /** Screens whose content stays on the phone (the home screen): only the package is sent. */
     private val keepsPrivate: (String) -> Boolean = { false },
+    /**
+     * The first step only opens a page and is decided on the phone: then a run that starts in Saarthi
+     * goes straight to that page. Leaving for the home screen and reading it took over four seconds.
+     */
+    private val opensFirst: Boolean = false,
 ) {
     enum class State {
         IDLE,
@@ -184,6 +189,8 @@ class ActionRunCore(
         val view = usableScreen()
         if (view != null) {
             begin(view)
+        } else if (opensFirst && executor.userIsInSaarthi()) {
+            begin(SnapshotView(UNREAD, UNREAD, emptyList(), executor.screenWidth, executor.screenHeight, scheduler.nowMs()))
         } else {
             // Started from Saarthi itself: go Home, then wait until another app's screen can be read.
             executor.leaveSaarthi { }
@@ -473,6 +480,10 @@ class ActionRunCore(
 
     private fun runStep(cmd: ActCommand, steps: List<ActStep>, planned: SnapshotView, i: Int, myEpoch: Int) {
         if (myEpoch != epoch || state != State.EXECUTING) return
+        if (planned.snapshotId == UNREAD) {
+            openFromSaarthi(cmd, steps)
+            return
+        }
         if (i == steps.size) {
             finish(cmd, Outcome.DONE, i, null)
             return
@@ -583,6 +594,30 @@ class ActionRunCore(
                 else -> finish(cmd, outcome, i, reason ?: executor.reason ?: "executor_${outcome.name.lowercase()}")
             }
         }
+    }
+
+    /** Nothing was read yet, so nothing but the allowed intent may happen. */
+    private fun openFromSaarthi(cmd: ActCommand, steps: List<ActStep>) {
+        val target = steps.singleOrNull()?.takeIf { it.action == StepAction.OPEN_INTENT }?.let { ActionCommandMapper.resolve(it, checkNotNull(sentView)) }
+        val may = executor.userIsInSaarthi() || executor.canControl()
+        if (target is ActionCommandMapper.Target.OpenIntent && may && launcher.openIntent(target.spec)) {
+            finish(cmd, Outcome.DONE, 1, null)
+            return
+        }
+        // Saarthi may still be in front: the next step needs a screen that can be read.
+        val reason = if (may) "open_intent_failed" else "cannot_control"
+        if (executor.userIsInSaarthi()) executor.leaveSaarthi { }
+        val deadlineMs = scheduler.nowMs() + PREPARE_TIMEOUT_MS
+        val myEpoch = epoch
+        fun look() {
+            if (myEpoch != epoch || state != State.EXECUTING) return
+            when {
+                usableScreen() != null -> finish(cmd, Outcome.REFUSED, 0, reason)
+                scheduler.nowMs() >= deadlineMs -> fail("no_screen")
+                else -> timers += scheduler.post(PREPARE_POLL_MS, ::look)
+            }
+        }
+        look()
     }
 
     /** A notification has come down over the target: it goes away by itself after a few seconds. */
@@ -852,6 +887,9 @@ class ActionRunCore(
         /** Intents that only fill something in: the user is asked before it is sent or saved. */
         private val ASKS_LATER = setOf("SEND_TEXT", "OPEN_CALENDAR_EVENT")
         private const val SETTINGS_PACKAGE = "com.android.settings"
+
+        /** Stands for a screen that was not read. It shows nothing and allows nothing. */
+        private const val UNREAD = "unread"
         private const val PREPARE_POLL_MS = 200L
         private const val PREPARE_TIMEOUT_MS = 4_000L
         private const val MAX_REMEMBERED = 32
