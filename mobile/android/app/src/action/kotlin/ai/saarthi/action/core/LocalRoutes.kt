@@ -360,3 +360,115 @@ internal class AlarmDetailRoute(private val missing: LocalTask.AlarmDetail.Missi
     }
 }
 
+/**
+ * Action hands the time to the phone's clock. In Guide the user makes the alarm in the Clock app.
+ * Done only when the list shows an alarm for this time that is on.
+ */
+internal class AlarmRoute(private val hour: Int, private val minute: Int, language: String, guide: Boolean) : LocalRoute(language, guide) {
+    private val spoken = "%d:%02d %s".format(java.util.Locale.ROOT, if (hour % 12 == 0) 12 else hour % 12, minute, if (hour < 12) "am" else "pm")
+
+    override val opensFirst get() = !guide
+
+    override fun next(page: LocalPage, past: LocalPast): LocalMove {
+        val clock = page.app in CLOCKS && !page.keyboard
+        if (clock && (guide || past.count("alarm") > 0) && alarmIsOn(page)) return done(say(LocalWords.ALARM_ON, spoken))
+        return if (guide) guided(page, past, clock) else handedOver(page, past, clock)
+    }
+
+    private fun handedOver(page: LocalPage, past: LocalPast, clock: Boolean): LocalMove {
+        if (past.count("alarm") == 0) {
+            if (past.missed != null) return giveUp("local_alarm_refused")
+            return LocalMove.Go("alarm", listOf(intent("SET_ALARM", "Alarm", "hour" to hour, "minutes" to minute)), say(LocalWords.SET_ALARM))
+        }
+        if (past.waits < LOOKS) return look()
+        if (clock && mayScroll(page, past)) return scrollDown()
+        return fail("local_unproven", say(LocalWords.ALARM_UNSURE, spoken))
+    }
+
+    private fun guided(page: LocalPage, past: LocalPast, clock: Boolean): LocalMove {
+        if (!clock) {
+            if (past.count("open") > 0 && past.waits < LOOKS && past.missed == null) return look()
+            if (past.count("open") >= LOOKS || past.openRefused > 0) return giveUp("local_page_not_found")
+            return LocalMove.Go("open", listOf(step("open_app", label = "Clock").put("package", CLOCKS.first())), say(LocalWords.OPEN, "Clock"))
+        }
+        val wheels = wheels(page)
+        val save = page.named(SAVE).singleOrNull { it.clickable && !it.inList && it.enabled }
+        if (wheels != null && save != null) {
+            wheels.firstOrNull { (wheel, want) -> !shows(wheel, want) }?.let { (wheel, want) ->
+                return LocalMove.Go("wheel", listOf(step("wheel", wheel, wheel.label).put("text", want)), say(LocalWords.WHEEL, want))
+            }
+            return press("save", save, save.label, "")
+        }
+        if (save != null && page.named(CANCEL).isNotEmpty()) {
+            if (past.waits == 0) return look()
+            return LocalMove.Go("save", listOf(step("tap", save, save.label)), say(LocalWords.TIME_AND_SAVE, spoken))
+        }
+        if (past.count("save") > 0) {
+            if (past.waits < LOOKS) return look()
+            if (mayScroll(page, past)) return scrollDown()
+            return fail("local_unproven", say(LocalWords.ALARM_UNSURE, spoken))
+        }
+        val add = page.named(ADD).singleOrNull { it.clickable && it.enabled }
+        if (add != null && past.count("add") < OPENS) return press("add", add, add.label, "")
+        val tab = page.named(TAB).filter { it.boundsNorm[1] > TAB_TOP || it.boundsNorm[3] < 1 - TAB_TOP }
+            .map(page::pressable).filter { it.clickable }.distinctBy { it.id }.singleOrNull()
+        if (tab != null && past.waits > 0 && past.count("tab") < LOOKS) return press("tab", tab, page.nameOf(tab, TAB), "")
+        return if (past.waits < LOOKS) look() else giveUp("local_page_not_found")
+    }
+
+    /** One row says this time and its switch is on. "6:00" beside "pm" is another time. */
+    private fun alarmIsOn(page: LocalPage): Boolean {
+        if (page.named(CANCEL).isNotEmpty() || page.named(SAVE).isNotEmpty()) return false
+        return page.shown.any { e ->
+            if (e.role == "edit_text") return@any false
+            val row = page.pressable(e)
+            val texts = page.shown.filter { it.id == row.id || (row.clickable && it.clickableAncestorId == row.id) || it.id == e.id }.flatMap(page::names)
+            val time = e.label.lowercase().replace(" ", "").let(TIME::matchEntire) ?: return@any false
+            val halves = (texts + time.groupValues[3]).mapNotNull { HALVES[it.replace(".", "")] }.toSet()
+            val said = time.groupValues[1].toInt()
+            if (time.groupValues[2].toInt() != minute || halves.size > 1) return@any false
+            val at = if (halves.isEmpty()) said else said % 12 + (if (halves.single()) 12 else 0)
+            // The switch may be a control of its own: then it stands in this row and no other.
+            val switches = page.shown.filter { s ->
+                val middle = (s.boundsNorm[1] + s.boundsNorm[3]) / 2
+                s.role in setOf("switch", "checkbox") && (s.id == row.id || (row.clickable && s.clickableAncestorId == row.id) || middle in row.boundsNorm[1]..row.boundsNorm[3])
+            }
+            at == hour && switches.singleOrNull()?.checked == true
+        }
+    }
+
+    /** Hour, minute and am/pm on a page where they are turned like wheels, each with what it should show. */
+    private fun wheels(page: LocalPage): List<Pair<ViewElement, String>>? {
+        val all = page.shown.filter { it.scrollable && !it.inList && it.label.length in 1..2 }.sortedBy { it.boundsNorm[0] }
+        val numbers = all.filter { it.label.toIntOrNull() != null }
+        val halves = all.filter { it.label.lowercase() in HALVES }
+        if (numbers.size != 2 || halves.size > 1 || all.size != numbers.size + halves.size) return null
+        val first = all.first().boundsNorm
+        if (all.any { abs(it.boundsNorm[1] - first[1]) > SAME_LINE }) return null
+        val half = halves.singleOrNull()
+        val hours = if (half == null) "%02d".format(java.util.Locale.ROOT, hour) else (if (hour % 12 == 0) 12 else hour % 12).toString()
+        return listOfNotNull(
+            half?.let { it to if (hour < 12) "AM" else "PM" }, numbers[0] to hours,
+            numbers[1] to "%02d".format(java.util.Locale.ROOT, minute),
+        )
+    }
+
+    companion object {
+        private val CLOCKS = PhoneApps.candidates("com.google.android.deskclock")
+        private val ADD = setOf("add alarm", "add", "new alarm", "create alarm", "add an alarm", "+")
+        private val SAVE = setOf("confirm", "save", "ok", "done")
+        private val CANCEL = setOf("cancel", "discard")
+        private val TAB = setOf("alarm", "alarms")
+        private val HALVES = mapOf("am" to false, "pm" to true)
+        private val TIME = Regex("""(\d{1,2})[.\:](\d{2})(am|pm|a\.m\.|p\.m\.)?""")
+        private const val TAB_TOP = 0.85f
+        private const val SAME_LINE = 0.02f
+
+        /** The wheel shows this value, whatever it puts before it ("06"). */
+        fun shows(wheel: ViewElement, want: String): Boolean {
+            val shown = wheel.label
+            return shown.equals(want, ignoreCase = true) || (want.toIntOrNull() != null && shown.toIntOrNull() == want.toIntOrNull())
+        }
+    }
+}
+
