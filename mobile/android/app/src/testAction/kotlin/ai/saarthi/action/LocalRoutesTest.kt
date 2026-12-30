@@ -210,6 +210,24 @@ class LocalRoutesTest {
         }
     }
 
+    @Test fun textSizeCountsOnlyWhenAndroidReportsIt() {
+        val done = run("make the text bigger")
+        assertEquals("The text is bigger now.", done.speechText)
+        assertEquals("L", chosen)
+        now = { home }; chosen = "XL"
+        assertEquals("local_at_end", run("make the text bigger").reasonCode)
+    }
+
+    @Test fun brightnessAndRingVolumeMoveTheirOwnSlider() {
+        assertEquals("The screen is brighter now.", run("make the screen brighter").speechText)
+        assertTrue(said.last().startsWith("Slide Screen brightness"))
+        now = { home }
+        assertEquals("The ringing sound is louder now.", run("make the ringtone louder", guide = false).speechText)
+        assertEquals(StepAction.SLIDER_UP, steps.last().action)
+        now = { home }
+        assertEquals("local_at_end", run("make the screen brighter") { if (it.action == StepAction.SLIDER_UP) "slider_at_end" else null }.reasonCode)
+    }
+
     private companion object {
         const val SETTINGS = "com.android.settings"
         const val CLOCK = "com.android.deskclock"
