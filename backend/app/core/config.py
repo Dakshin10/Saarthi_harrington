@@ -119,6 +119,7 @@ class Settings(BaseSettings):
     sico_image_width: int = 720  # a smaller picture is read faster
     # "gemini": a text model names the usual way through an app, and Sico follows it by sight
     # (app/agent/route_hint.py). It gets the words of the request only. "off": Sico alone.
+    sico_page_help: bool = False  # optional local text suggestion, never an action
     sico_planner: Literal["off", "gemini"] = "off"
     sico_planner_model: str = "gemini-3.1-flash-lite"
     sico_routes_path: str = ""  # a file that keeps the ways between starts; empty = memory only
