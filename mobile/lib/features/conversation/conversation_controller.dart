@@ -64,6 +64,8 @@ class ConversationController implements VoiceSessionHost {
 
   /// The last reply was a question about [_userRequest], so the next utterance answers it.
   bool _askedBack = false;
+  String? _question;
+  List<String> _offered = const [];
 
   /// The medicine answer asked a question ("which one?"): the next utterance goes to the phone.
   bool _medFollowUp = false;
@@ -93,11 +95,17 @@ class ConversationController implements VoiceSessionHost {
     _activeTask = null;
     _lastUtterance = null;
     _userRequest = null;
-    _askedBack = false;
+    _forgetQuestion();
     _medFollowUp = false;
   }
 
   void dispose() => voice.dispose();
+
+  void _forgetQuestion() {
+    _askedBack = false;
+    _question = null;
+    _offered = const [];
+  }
 
   void prewarm() {
     unawaited(api.prewarmSession(conversationLanguage.value));
@@ -137,6 +145,7 @@ class ConversationController implements VoiceSessionHost {
   @override
   void conversationEnded({required bool guideStarted}) {
     _medFollowUp = false;
+    _forgetQuestion();
     if (!guideStarted) api.clearConversationContext();
   }
 
@@ -264,17 +273,25 @@ class ConversationController implements VoiceSessionHost {
     await SaarthiBridge.stopActiveGuidance();
     if (ActionMode.available.value) await SaarthiBridge.actionStop(silent: true);
     _lastUtterance = text;
-    _userRequest = _askedBack && _userRequest != null ? '$_userRequest ($text)' : text;
-    final answersOldGuide = _askedBack;
-    _askedBack = false;
-    // Saarthi never presses a call button, so a WhatsApp call is always shown, not done.
     final task = RequestKind.withoutGreeting(text);
+    final onPhone = (ActionMode.active || ActionMode.guideLoop) && await SaarthiBridge.knowsTask(task, language.code);
+    final answersOldGuide = _askedBack && !onPhone && !RequestKind.startsNew(text, _offered);
+    _userRequest = answersOldGuide && _userRequest != null ? '$_userRequest ($text)' : text;
+    final asked = answersOldGuide ? _question : null;
+    _forgetQuestion();
+    if (onPhone) return ActionMode.active ? _actionReply(task) : _guideReply(task);
+    // Saarthi never presses a call button, so a WhatsApp call is always shown, not done.
     if (ActionMode.active && !_whatsAppCall.hasMatch(text)) return _actionReply(task);
     if (ActionMode.guideLoop && !answersOldGuide && !_whatsAppCall.hasMatch(text) && !RequestKind.justAsks(text)) {
       return _guideReply(task);
     }
     final plan = await api.sendUtterance(text, language);
-    _askedBack = plan.steps.isEmpty && plan.chips.isNotEmpty;
+    // The same question a second time did not understand the answer: what comes next is new again.
+    if (plan.steps.isEmpty && plan.chips.isNotEmpty && plan.replyText != asked) {
+      _askedBack = true;
+      _question = plan.replyText;
+      _offered = plan.chips;
+    }
     // "What will the weather be tomorrow?" has no answer in words: a page is to be shown. Then the
     // same guide does it as for every other request, not the old one.
     final shows = plan.steps.isNotEmpty || plan.launchTargetOnStart;
@@ -334,7 +351,7 @@ class ConversationController implements VoiceSessionHost {
     _activeTask = null;
     _lastUtterance = prompt;
     _userRequest = prompt;
-    _askedBack = false;
+    _forgetQuestion();
     return _replyForPlan(api.offlinePlanFor(prompt, language), prompt);
   }
 

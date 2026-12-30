@@ -82,4 +82,22 @@ void main() {
     final args = calls.lastWhere((c) => c.method == 'startGuidance').arguments as Map;
     expect(args['userRequest'], 'make the letters bigger please (in the chat app)');
   });
+
+  test('a new request after a question is not taken for its answer', () async {
+    final controller = ConversationController(backendApi: _AskingApi());
+    final progress = VoiceReplyProgress(onLocalLine: (_, {bool isMedicine = false}) {}, onBackendStart: () {});
+    const plan = GuidancePlan(replyText: 'Ready.', appPackage: null, steps: []);
+    Future<Object?> requestAfter(String said) async {
+      await controller.reply(said, fromVoice: true, progress: progress);
+      await controller.startFloatingGuidance(plan);
+      return (calls.lastWhere((c) => c.method == 'startGuidance').arguments as Map)['userRequest'];
+    }
+
+    await controller.reply('who is the president', fromVoice: true, progress: progress);
+    expect(await requestAfter('turn on bluetooth'), 'turn on bluetooth');
+    expect(await requestAfter('open WhatsApp'), 'turn on bluetooth (open WhatsApp)', reason: 'one of the choices');
+    expect(await requestAfter('வைஃபை ஆன் செய்'), 'வைஃபை ஆன் செய்', reason: 'the same question came twice');
+    controller.conversationEnded(guideStarted: false);
+    expect(await requestAfter('the letters'), 'the letters');
+  });
 }
