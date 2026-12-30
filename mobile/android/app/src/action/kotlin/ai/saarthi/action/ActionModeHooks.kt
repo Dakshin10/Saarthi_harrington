@@ -1,6 +1,7 @@
 package ai.saarthi.action
 
 import ai.saarthi.action.control.ShizukuControlHost
+import ai.saarthi.action.core.LocalDecisionLink
 import ai.saarthi.action.exec.AccessibilityActionExecutor
 import ai.saarthi.action.exec.ActionTypist
 import ai.saarthi.action.widget.SaarthiWidget
@@ -20,6 +21,7 @@ import android.content.Context
  * - `actionSetOldGuide` {old} → Boolean: guide with the old engine, or on this loop (default)
  * - `actionSetGuideUserOpensApps` {on} → Boolean: in Guide the user opens the app, or Saarthi does
  * - `actionStart` {goal, language, backendUrl, deviceJwt, visionConsent, mode?} → Boolean; mode "guide" needs no consent
+ * - `actionKnows` {goal, language} → Boolean: the phone has its own way to do this, without a server
  * - `actionStop`, `actionSteer` {text}, `actionTeachBack`
  * - `actionRedrawWidgets`: the app's language changed
  * - `actionPinWidget` {kind} → Boolean: asks the home screen to add that widget
@@ -88,6 +90,7 @@ class ActionModeHooks : ModeHooks {
                 true
             }
             "actionStart" -> controller?.start(args) ?: false
+            "actionKnows" -> LocalDecisionLink.knows(args["goal"] as? String ?: "")
             "actionAgain" -> controller?.startAgain(args) ?: false
             "actionStop" -> {
                 controller?.stop(silent = args["silent"] == true)
