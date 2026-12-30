@@ -407,7 +407,11 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     private fun answer(option: String, reasonCode: String?) {
         val goal = lastArgs["goal"] as? String ?: return
         // The server's own date and time questions are worded so that the plain sum parses.
-        val full = if (reasonCode == "intent_needs_detail") "$goal $option" else "$goal ($option)"
+        val full = when (reasonCode) {
+            "intent_needs_detail" -> "$goal $option"
+            "suggest_settings_page" -> option.takeIf { it in PAGE_CHOICES } ?: return
+            else -> "$goal ($option)"
+        }
         start(lastArgs + ("goal" to full))
     }
 
@@ -501,7 +505,9 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             val options = if (asks) done.chips + OverlayText.get(OverlayText.Key.NO, language) else done.chips
             ov.offer(done.captionText.ifBlank { done.speechText }, options, celebrate = done.outcome == "done") { i ->
                 when {
-                    asks && i < done.chips.size -> main.post { answer(done.chips[i], done.reasonCode) }
+                    asks && i in done.chips.indices -> main.post {
+                        if (overlay === ov && !running) answer(done.chips[i], done.reasonCode)
+                    }
                     !asks && i == 0 && done.teachBackAvailable -> teachBack()
                 }
             }
@@ -672,6 +678,8 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
 
     private companion object {
         const val ASIDE_LOOK_MS = 300L
+        private val PAGE_CHOICES = setOf("Battery", "Storage", "Bluetooth", "Wi-Fi", "Location", "Do not disturb")
+            .map { "Open $it settings" }.toSet()
         const val TAG = "SaarthiAction"
         const val TEACH_BACK_WINDOW_MS = 120_000L
         const val OFFER_MS = 25_000L
