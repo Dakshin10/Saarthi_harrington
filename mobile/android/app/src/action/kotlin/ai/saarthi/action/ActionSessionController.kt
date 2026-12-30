@@ -46,6 +46,7 @@ import ai.saarthi.screen.AddressText
 import ai.saarthi.screen.RedactedElement
 import ai.saarthi.voice.ControlGrammar
 import ai.saarthi.voice.RecorderGuideMic
+import android.view.accessibility.AccessibilityWindowInfo
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -210,28 +211,33 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         val goal = (args["goal"] as? String)?.trim()?.take(400).orEmpty()
         val backendUrl = args["backendUrl"] as? String
         val jwt = args["deviceJwt"] as? String
-        if (goal.isEmpty() || backendUrl.isNullOrBlank() || jwt.isNullOrBlank()) return false
-        language = (args["language"] as? String)?.ifBlank { null } ?: host.language
-        val visionConsent = args["visionConsent"] == true
+        val lang = (args["language"] as? String)?.ifBlank { null } ?: host.language
+        lateinit var c: ActionRunCore
+        val local = ai.saarthi.action.core.LocalDecisionLink.create(goal, lang, guide) { msg ->
+            main.post { if (core === c) c.onServerMessage(msg) }
+        }
+        if (goal.isEmpty() || (local == null &&
+                (args["localOnly"] == true || backendUrl.isNullOrBlank() || jwt.isNullOrBlank()))) return false
+        language = lang
+        val visionConsent = local == null && args["visionConsent"] == true
         lastArgs = args
         lastSpeech = ""
         stop(silent = true)
         guided = guide
         sayAgain = false
 
-        log("run_begin", mapOf("mode" to if (guided) "guide" else "action", "server" to backendUrl))
+        log("run_begin", mapOf("mode" to if (guided) "guide" else "action", "decision" to if (local != null) "device" else "server"))
         val ov = ActionOverlay(service, language, Editing(), guided) {
             log("stop_pressed", emptyMap())
-            main.post { core?.stop() }
+            if (core === c) c.stop()
         }
         overlay = ov
         val seq = AtomicInteger(0)
-        val l = ActionBackendLink(
-            baseUrl = backendUrl,
-            deviceJwt = jwt,
-            onMessage = { msg -> main.post { core?.onServerMessage(msg) } },
-            onFailure = { code -> main.post { core?.onLinkFailure(code) } },
-            onRestored = { main.post { core?.onLinkRestored() } },
+        val l = if (local != null) null else ActionBackendLink(
+            baseUrl = checkNotNull(backendUrl),
+            deviceJwt = checkNotNull(jwt),
+            onMessage = { msg -> main.post { if (core === c) c.onServerMessage(msg) } },
+            onFailure = { code -> main.post { if (core === c) c.onLinkFailure(code) } },
         )
         link = l
         val scheduler = HandlerScheduler(main)
@@ -244,18 +250,18 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         val apps = AndroidAppList(service, launcher)
         val asksUser = guided && GuideEngine.userOpensApps(service)
         opening = if (asksUser) appOpening(apps, ov, scheduler) else null
-        val c = ActionRunCore(
+        c = ActionRunCore(
             executor = if (guided) guideExecutor(screen, scheduler) else executor,
             screen = screen,
-            link = { l.send(it) },
+            link = local ?: ai.saarthi.action.core.ActionLink { checkNotNull(l).send(it) },
             prompter = SpokenPrompter(ov),
             ui = Ui(),
             launcher = if (guided) GuideLauncher(launcher) else launcher,
             scheduler = scheduler,
             nextSeq = { seq.incrementAndGet() },
             grounder = { description, _, result ->
-                val sid = l.sessionId
-                if (sid == null) result(null) else host.groundOnScreen(GroundRequest(description, goal, language, backendUrl, jwt, sid), result)
+                val sid = l?.sessionId
+                if (sid == null || backendUrl == null || jwt == null) result(null) else host.groundOnScreen(GroundRequest(description, goal, language, backendUrl, jwt, sid), result)
             },
             teachBack = { steps, lang -> host.startGuidedReplay(guideSteps(steps), lang, goal) },
             torch = if (guided) TorchControl { _, result -> result(false) } else AndroidTorch(service, main),
@@ -263,17 +269,32 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
             guided = guided,
             opener = opening,
             keepsPrivate = { asksUser && apps.isHome(it) },
+            opensFirst = local?.opensFirst == true,
         )
         core = c
         ov.showRun("")
         // Read on the phone while it leaves Saarthi; only the one app the request names is sent.
-        val named = CompletableFuture.supplyAsync { AppNames.find(goal, apps.installed()) }
-        val namedApp = { runCatching { named.get(APP_NAMES_MS, TimeUnit.MILLISECONDS) }.getOrNull() }
+        val named = if (local != null) null else CompletableFuture.supplyAsync { AppNames.find(goal, apps.installed()) }
+        val namedApp = { runCatching { named?.get(APP_NAMES_MS, TimeUnit.MILLISECONDS) }.getOrNull() }
         val zone = ZoneId.systemDefault()
         val offsetMinutes = zone.rules.getOffset(java.time.Instant.now()).totalSeconds / 60
         // The link sends in order on one thread, so the session opens while the phone leaves Saarthi.
-        l.open(uiLocale = "${if (language == "ta_mixed") "ta" else language}-IN")
-        return c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes, namedApp)
+        l?.open(uiLocale = "${if (language == "ta_mixed") "ta" else language}-IN")
+        val started = c.start(goal, language, visionConsent, LocalDate.now(zone).toString(), offsetMinutes, namedApp)
+        if (guided) stepAsideInSaarthi(c, ov)
+        return started
+    }
+
+    /** An action run ends when the user opens Saarthi. A guide waits, and must not cover it meanwhile. */
+    private fun stepAsideInSaarthi(c: ActionRunCore, ov: ActionOverlay) {
+        if (core !== c || overlay !== ov || !c.state.isActive) return
+        ov.stepAside(saarthiIsInFront())
+        main.postDelayed({ stepAsideInSaarthi(c, ov) }, ASIDE_LOOK_MS)
+    }
+
+    /** Its page, not one of the windows it draws over other apps. */
+    private fun saarthiIsInFront(): Boolean = runCatching { service.windows }.getOrNull().orEmpty().any {
+        it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused && it.root?.packageName == service.packageName
     }
 
     /** Asks the user for every step. It is given no way to send input except going Home at the start. */
@@ -650,6 +671,7 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
     }
 
     private companion object {
+        const val ASIDE_LOOK_MS = 300L
         const val TAG = "SaarthiAction"
         const val TEACH_BACK_WINDOW_MS = 120_000L
         const val OFFER_MS = 25_000L
