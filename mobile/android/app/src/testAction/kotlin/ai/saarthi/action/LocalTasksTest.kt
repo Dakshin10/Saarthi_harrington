@@ -28,4 +28,35 @@ class LocalTasksTest {
         all(LocalTask.Torch(false), "turn off the torch", "टॉर्च बंद करो")
     }
 
+    @Test fun sizesLightAndSound() {
+        all(LocalTask.TextSize(true), "Make the text bigger", "make letters bigger please", "எழுத்தை பெரிதாக்கு", "अक्षर बड़े करो", "అక్షరాలు పెద్దగా చేయండి", "ಅಕ್ಷರ ದೊಡ್ಡದು ಮಾಡಿ", "അക്ഷരം വലുതാക്കൂ")
+        all(LocalTask.TextSize(false), "make the text smaller", "अक्षर छोटे करो")
+        all(LocalTask.Brightness(true), "Make the screen brighter", "increase brightness", "turn up the brightness", "பிரைட்னஸை கூட்டு", "ब्राइटनेस बढ़ाओ", "బ్రైట్‌నెస్ పెంచండి", "ಬ್ರೈಟ್‌ನೆಸ್ ಹೆಚ್ಚಿಸಿ", "വെളിച്ചം കൂട്ടൂ")
+        all(LocalTask.Brightness(false), "dim the screen", "make the screen dimmer", "ब्राइटनेस कम करो")
+        all(LocalTask.RingVolume(true), "Make the ringtone louder", "increase ring volume", "रिंगटोन की आवाज़ बढ़ाओ")
+    }
+
+    @Test fun alarms() {
+        all(LocalTask.Alarm(6, 0), "Set an alarm for 6 am", "set alarm at 6:00 a.m.", "wake me up at 6 in the morning", "காலை 6 மணிக்கு அலாரம் வை", "सुबह 6 बजे का अलार्म लगाओ", "ఉదయం 6 గంటలకు అలారం పెట్టు", "ಬೆಳಿಗ್ಗೆ 6 ಗಂಟೆಗೆ ಅಲಾರಂ ಇಡಿ", "രാവിലെ 6 മണിക്ക് അലാറം വെക്കൂ")
+        all(LocalTask.Alarm(18, 30), "alarm for 6.30 pm", "set alarm for 18:30")
+        all(LocalTask.Alarm(0, 0), "alarm at 12 at night", "set alarm for 12 am")
+        all(LocalTask.Alarm(2, 0), "alarm for 2 at night")
+        all(LocalTask.AlarmDetail(Missing.HALF_OF_DAY), "set an alarm for 6")
+        all(LocalTask.AlarmDetail(Missing.TIME), "set an alarm")
+        for (language in listOf("en", "ta", "ta_mixed", "hi", "te", "kn", "ml")) {
+            val (morning, evening) = LocalWords.halves(language)
+            assertEquals(LocalTask.Alarm(6, 0), LocalTasks.match("set an alarm for 6 $morning"))
+            assertEquals(LocalTask.Alarm(18, 0), LocalTasks.match("set an alarm for 6 $evening"))
+        }
+        assertEquals(LocalTask.Alarm(7, 0), LocalTasks.match("set an alarm ${LocalWords.TIMES[1]}"))
+    }
+
+    @Test fun sums() {
+        val keys = LocalTask.Sum(listOf("C", "2", "5", "×", "4", "="))
+        all(keys, "Calculate 25 times 4", "what is 25 x 4?", "25 times 4", "25 into 4 எவ்வளவு", "25 गुणा 4 कितना होता है")
+        assertEquals("100", LocalTasks.workedOut(keys.keys)!!.toPlainString())
+        assertEquals("14", LocalTasks.workedOut(listOf("C", "2", "+", "3", "×", "4", "="))!!.toPlainString())
+        assertNull(LocalTasks.workedOut(listOf("C", "2", "÷", "0", "=")))
+    }
+
 }
