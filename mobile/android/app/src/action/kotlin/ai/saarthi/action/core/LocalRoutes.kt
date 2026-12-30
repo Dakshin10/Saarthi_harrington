@@ -93,3 +93,72 @@ internal abstract class LocalRoute(protected val language: String, protected val
     }
 }
 
+/** A task that starts on one of the phone's Settings pages. */
+internal abstract class SettingsRoute(language: String, guide: Boolean, private val pages: List<String>, private val pageName: String) :
+    LocalRoute(language, guide) {
+
+    protected abstract fun onPage(page: LocalPage, past: LocalPast): LocalMove?
+
+    protected open val packages: Set<String> = setOf(SETTINGS_APP)
+
+    final override val opensFirst get() = true
+
+    final override fun next(page: LocalPage, past: LocalPast): LocalMove {
+        chooser(page, past)?.let { return it }
+        // The user could not do the last step: the page is opened afresh, and then asked once more.
+        val stuck = past.missed == GuideExecutor.USER_STUCK
+        if (page.app in packages && !page.keyboard && !stuck) onPage(page, past)?.let { return it }
+        return open(past)
+    }
+
+    private fun open(past: LocalPast): LocalMove {
+        val opens = past.count("open")
+        if (opens > 0 && past.waits < LOOKS && past.missed == null) return look()
+        if (opens >= OPENS || past.openRefused >= pages.size) return giveUp("local_page_not_found")
+        val action = pages[past.openRefused]
+        val again = opens > 0
+        return LocalMove.Go(
+            "open", listOf(intent("OPEN_SETTINGS", pageName, "action" to action)),
+            if (again) say(LocalWords.RIGHT_PAGE) else say(LocalWords.OPEN, pageName),
+        )
+    }
+
+    /** Settings on Android's own list of apps, then "Just once". Never "Always": that is the user's choice. */
+    private fun chooser(page: LocalPage, past: LocalPast): LocalMove? {
+        if (page.app !in CHOOSERS || !page.has(CHOOSER_TITLES)) return null
+        val taps = past.count("chooser")
+        val name = CHOICES.getOrNull(taps) ?: return null
+        val pick = page.named(setOf(name)).singleOrNull()?.let(page::pressable)?.takeIf { it.clickable && it.enabled } ?: return null
+        return press("chooser", pick, page.nameOf(pick, setOf(name)), say(LocalWords.OPEN, pageName))
+    }
+
+    private companion object {
+        val CHOOSERS = setOf("android", "com.android.intentresolver")
+        val CHOOSER_TITLES = setOf("complete action using", "select app", "choose an app", "open with")
+        val CHOICES = listOf("settings", "just once")
+    }
+}
+
+internal class ShowPageRoute(private val topic: SettingTopic, language: String, guide: Boolean) :
+    SettingsRoute(language, guide, topic.pages, topic.title) {
+    override val packages = topic.packages
+
+    override fun onPage(page: LocalPage, past: LocalPast): LocalMove? {
+        val titles = if (topic == SettingTopic.STORAGE && page.app == SECURITY_CENTRE) setOf("storage space") else topic.labels
+        if (page.titled(titles) || (topic.untitled.isNotEmpty() && topic.untitled.all { page.has(setOf(it)) })) {
+            return done(say(LocalWords.PAGE_OPEN, topic.title))
+        }
+        // The phone opened a larger page, on which the asked one is a row.
+        if (page.app != SETTINGS_APP || past.count("open") == 0) return null
+        if (past.waits == 0) return look()
+        page.row(topic.labels)?.takeIf { past.count("row") < LOOKS }?.let {
+            return press("row", it, page.nameOf(it, topic.labels), say(LocalWords.OPEN, topic.title))
+        }
+        return if (mayScroll(page, past)) scrollDown() else null
+    }
+
+    private companion object {
+        const val SECURITY_CENTRE = "com.miui.securitycenter"
+    }
+}
+
