@@ -59,6 +59,7 @@ class ActionOverlay(
     private var veil: View? = null
     private var dock: RunDockView? = null
     private var dockOnTop = false
+    private var aside = false
     private var stop: StopButtonView? = null
     private var card: FlowerCardView? = null
     private var ring: GuideRingView? = null
@@ -395,7 +396,24 @@ class ActionOverlay(
         placeStop()
     }
 
+    /**
+     * While the user is back in Saarthi, nothing of a guide may lie over Saarthi's own page: the
+     * keyboard and the buttons for the next request are there. Asked again and again, as new windows
+     * may have come meanwhile. Hidden windows take no touches.
+     */
+    fun stepAside(away: Boolean) {
+        if (!away && !aside) return
+        aside = away
+        listOfNotNull(card, stop, veil, ring, arrow, help).forEach { it.visibility = if (away) View.INVISIBLE else View.VISIBLE }
+        dock?.visibility = when {
+            card != null -> View.GONE
+            away -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+    }
+
     fun hideAll() {
+        aside = false
         listOfNotNull(card, stop, dock, veil, ring, arrow, help).forEach(::remove)
         ring = null
         arrow = null
