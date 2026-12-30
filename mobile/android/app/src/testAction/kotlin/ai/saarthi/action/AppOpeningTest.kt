@@ -56,7 +56,9 @@ class AppOpeningTest {
         override fun arrow(way: SwipeWay) {
             shown += "arrow:$way"
         }
-        override fun clearMarks() = Unit
+        override fun clearMarks() {
+            if (shown.lastOrNull() == "tell:TAP+help") shown += "cleared"
+        }
         override fun ask(line: AppOpeningText.Line, app: String) {
             shown += "ask:$line"
         }
@@ -106,11 +108,28 @@ class AppOpeningTest {
     }
 
     @Test
-    fun anIconOnTheScreenIsRingedAtOnceAndNeverOpened() {
+    fun anIconOnTheScreenIsRingedAfterTwoLooksAndNeverOpened() {
         begin(homeWithIcon)
+        assertTrue(shown.isEmpty())
+        sched.advance(AppOpening.LOOK_MS)
         assertEquals(listOf("ring", "tell:TAP+help"), shown)
         sched.advance(60_000)
         assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun scrollImmediatelyHidesRingUntilTheSameIconSettles() {
+        begin(homeWithIcon)
+        sched.advance(AppOpening.LOOK_MS)
+        opening.onUserEvent(ai.saarthi.mode.UserEvent.Scrolled)
+        assertEquals("cleared", shown.last())
+        sched.advance(AppOpening.LOOK_MS)
+        now = homeWithIcon.copy(elements = listOf(small("e9", "YouTube").copy(
+            boundsNorm = listOf(0.1f, 0.2f, 0.3f, 0.3f))))
+        sched.advance(AppOpening.LOOK_MS)
+        assertEquals(1, shown.count { it == "ring" })
+        sched.advance(AppOpening.LOOK_MS)
+        assertEquals(2, shown.count { it == "ring" })
     }
 
     @Test

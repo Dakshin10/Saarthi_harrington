@@ -99,6 +99,7 @@ class AppOpening(
 
         var line: Line? = null
         var mark: Any? = null
+        var candidate: List<Float>? = null
         var cancelLook: () -> Unit = {}
     }
 
@@ -164,7 +165,18 @@ class AppOpening(
     fun onUserEvent(event: UserEvent) {
         val t = task ?: return
         t.activeAtMs = scheduler.nowMs()
-        if (event is UserEvent.Scrolled && t.swipedAtMs == null) t.swipedAtMs = t.activeAtMs
+        if (event is UserEvent.Scrolled) {
+            clearTarget(t)
+            if (t.swipedAtMs == null) t.swipedAtMs = t.activeAtMs
+        }
+    }
+
+    private fun clearTarget(t: Task) {
+        t.candidate = null
+        if (t.mark is List<*>) {
+            t.mark = null
+            view.clearMarks()
+        }
     }
 
     private fun yes(t: Task, question: Line) {
@@ -251,12 +263,14 @@ class AppOpening(
     private fun look(t: Task) {
         val time = scheduler.nowMs()
         val now = current()
-        if (now == null || now.packageName in PERMISSION_BOX) {
+        if (now == null || now.sensitive || now.packageName in PERMISSION_BOX) {
+            clearTarget(t)
             // Locked, back in Saarthi, or at a question of the phone: not this step, so no time passes.
             t.activeAtMs = time
             if (t.question != null) t.questionAtMs = time
             return
         }
+        if (!phone.isHome(now.packageName)) clearTarget(t)
         if (t.installed && now.packageName == t.app.packageName) {
             end(t, Outcome.DONE)
             return
@@ -334,6 +348,13 @@ class AppOpening(
     private fun guide(t: Task, now: SnapshotView?) {
         val home = now != null && phone.isHome(now.packageName)
         val icon = if (home) iconOf(t.app.name, now!!, searching(now)) else null
+        if (icon == null && t.line == Line.TAP) clearTarget(t) else if (icon == null) t.candidate = null
+        if (icon != null && t.candidate != icon.boundsNorm) {
+            // A fling can move a different app underneath a single sampled point.
+            clearTarget(t)
+            t.candidate = icon.boundsNorm
+            return
+        }
         when {
             icon != null -> show(t, Line.TAP, icon.boundsNorm)
             t.phase == Phase.ASKED -> show(t, Line.OPEN, mark = null)
