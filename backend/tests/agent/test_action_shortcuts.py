@@ -575,9 +575,9 @@ def size_page() -> dict[str, Any]:
 async def test_text_is_made_bigger_by_one_press(no_model: list[str]) -> None:
     st = await start(new_state(), "Make the text bigger", HOME)
     assert step(st)["intent"]["action"] == "android.settings.TEXT_READING_SETTINGS"
-    st = await result(st, size_page())
+    st = await result(st, {**size_page(), "font_scale": 1.0})
     assert step(st)["element_id"] == "e2"
-    st = await result(st, size_page())
+    st = await result(st, {**size_page(), "font_scale": 1.15, "snapshot_id": "changed"})
     assert (st.directive or {})["outcome"] == "done"
     assert no_model == []
 
@@ -634,6 +634,13 @@ def test_the_answer_is_checked_when_the_display_can_be_read(
     page = ScreenSnapshot(snapshot_id="s", package="calc", elements=[
         _el(0, display, role="edit_text"), _el(1, "7", role="button", clickable=True)])
     assert answer_shown(keys, page) is shown
+async def test_font_tap_without_change_cannot_finish(no_model: list[str]) -> None:
+    st = await start(new_state(), "Make the text bigger", HOME)
+    for i in range(4):
+        st = await result(st, {**size_page(), "font_scale": 1.0, "snapshot_id": f"same{i}"})
+    assert (st.directive or {}).get("outcome") == "failed"
+
+
 async def test_no_bluetooth_switch_but_android_proves_state(no_model: list[str]) -> None:
     st = await start(new_state(), "Turn on Bluetooth", HOME)
     page = snap("visible", SETTINGS, at("e0", "Bluetooth", ElementRole.text, (0.1, 0.1, 0.3, 0.2)))
@@ -647,3 +654,50 @@ async def test_state_disagreement_never_toggles(no_model: list[str]) -> None:
     assert step(st)["action"] == "wait"
 
 
+@pytest.mark.parametrize("label", ["Text size", "Font size"])
+async def test_font_row_is_navigation_and_slider_requires_proof(no_model: list[str], label: str) -> None:
+    st = await start(new_state(), "Make the text bigger", HOME)
+    row = at("e0", label, ElementRole.text, (0.1, 0.4, 0.8, 0.5), clickable=True)
+    display = snap("display", SETTINGS, row.model_copy(update={"in_list": True}))
+    st = await result(st, {**display, "font_scale": 1.0})
+    assert step(st)["action"] == "tap"
+    page = snap("size", SETTINGS, at("e0", label, ElementRole.text, (0.1, 0.1, 0.5, 0.2)),
+                at("e1", None, ElementRole.slider, (0.1, 0.7, 0.9, 0.8)))
+    st = await result(st, {**page, "font_scale": 1.0})
+    assert step(st)["action"] == "slider_up"
+    st = await result(st, {**page, "font_scale": 1.1})
+    assert (st.directive or {})["outcome"] == "done"
+
+
+@pytest.mark.parametrize("names,selected,expected", [
+    (["XS", "S", "L", "XL"], [1], "e2"),
+    (["S", "S", "L"], [0], None),
+    (["XS", "S", "L"], [1, 2], None),
+    (["L", "S", "XS"], [1], None),
+    (["S", "L", "XL"], [2], None),
+])
+def test_size_choices_must_be_ordered_and_unambiguous(
+    names: list[str], selected: list[int], expected: str | None
+) -> None:
+    from app.agent.action_text_size import adjacent_size
+
+    page = snap("size", SETTINGS, *[
+        at(f"e{i}", name, ElementRole.button, (0.1*i, 0.7, 0.1*i+0.05, 0.78),
+           clickable=True, checked=i in selected) for i, name in enumerate(names)
+    ])
+    choice = adjacent_size("bigger", ScreenSnapshot.model_validate(page))
+    assert (choice.id if choice else None) == expected
+
+
+def test_checked_size_is_only_a_preview_until_font_scale_changes() -> None:
+    from app.agent.action_text_size import text_size_next
+
+    page = snap("size", SETTINGS, at("e0", "Text size", ElementRole.text, (0.1, 0.1, 0.3, 0.2)),
+                at("e1", "L", ElementRole.button, (0.5, 0.7, 0.6, 0.8), clickable=True, checked=True))
+    preview = ScreenSnapshot.model_validate({**page, "font_scale": 1.0})
+    past = [{"action": "tap", "label": "L"}]
+    assert text_size_next("bigger", preview, past, 1.0).step.action == "back"
+    past.append({"action": "back"})
+    assert text_size_next("bigger", preview, past, 1.0).step.action == "wait"
+    applied = preview.model_copy(update={"font_scale": 1.25})
+    assert text_size_next("bigger", applied, past, 1.0).kind == "done"

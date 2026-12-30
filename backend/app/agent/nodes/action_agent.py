@@ -1259,8 +1259,10 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
     if first:
         opening = open_text_size_step() if goal is None else open_page_step(goal)
         return _command(run, snap, "recipe", [opening])
+    if size and run.initial_font_scale is None and snap.package == "com.android.settings":
+        run.initial_font_scale = snap.font_scale
     move = (setting_next(goal, snap, run.executed) if goal is not None
-            else text_size_next(size, snap, run.executed))
+            else text_size_next(size, snap, run.executed, run.initial_font_scale))
     if move is None:
         run.setting_off = True
         log.info("action_setting_miss", step=run.step_count)
