@@ -465,11 +465,13 @@ class AppOpening(
             val wanted = plain(name)
             if (wanted.isEmpty()) return null
             val icons = view.elements.filter { e ->
-                onScreen(e) && !e.isEditable && FOLDER.none { it in plain(e.text) || it in plain(e.desc) } &&
+                onScreen(e) && e.enabled && !e.isEditable && FOLDER.none { it in plain(e.text) || it in plain(e.desc) } &&
                     (searching || widthOf(e) <= ICON_WIDTH || e.boundsNorm[1] >= DOCK_TOP) && e.boundsNorm[3] - e.boundsNorm[1] <= ICON_HEIGHT
             }
-            val found = icons.firstOrNull { plain(it.text) == wanted || (it.text.isNullOrBlank() && plain(it.desc) == wanted) }
-                ?: icons.firstOrNull { e -> listOf(plain(e.text), plain(e.desc)).any { it.startsWith("$wanted,") } }
+            val exact = icons.filter { plain(it.text) == wanted || (it.text.isNullOrBlank() && plain(it.desc) == wanted) }
+            val found = exact.ifEmpty {
+                icons.filter { e -> listOf(plain(e.text), plain(e.desc)).any { it.startsWith("$wanted,") } }
+            }.distinctBy { it.boundsNorm }.singleOrNull()
             return found?.let { if (!searching && widthOf(it) > ICON_WIDTH) middleOf(it) else it }
         }
 
