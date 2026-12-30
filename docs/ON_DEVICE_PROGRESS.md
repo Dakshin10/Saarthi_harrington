@@ -39,3 +39,21 @@ Local rules-only test server on USB loopback. Two setup failures showed that the
 
 Timing is from the phone run start event to its terminal event when available. Guide here uses USB to simulate user input. Do not count these as independent human voice tests. Two additional failed flashlight requests reached the server with different wording from the intended Battery trial. The cause is unconfirmed. Keep both as unscored failures. Subsequent automated submissions check the foreground app and keyboard state. The settings failures came from specific missing evidence or navigation. Extending model timeouts cannot fill those gaps.
 
+### Follow-up on Redmi Note 9 Pro Max, Android 12
+
+- Laptop tests now pass 300/300 Android action tests and 524/524 selected Python tests. The first chooser test assumed fallback after an unresolved page. The new path stops with no guess. Three added tests initially used the wrong fixture type, fixed by copying typed elements.
+- Guide already-on Bluetooth passed three retests in 8.75, 7.86 and 8.36 seconds after reading system state. Off to on is still unverified. One charging-session sample showed 420998 KiB app PSS, 34.9 °C battery, thermal status 0 and 68% charge. This is not a sustained test or energy result.
+- Calculator was installed, but the initial Guide lookup incorrectly offered installation. Declined. Extended the existing calculator family. Guide alarm reached Clock but failed. The ring briefly pointed at a different app during scrolling. No wrong phone press. Added immediate ring removal on scroll and two matching icon positions before drawing. Both need a live retest.
+- A test was interrupted when the USB forwarding session ended. After restoring it, Guide found the correct text size row. A second failure showed it was a group of discrete size buttons, not a continuous slider. Require ordered labels, a single current selection, and Android font scale change after the press. Rerun pending.
+- The DND page connection error has not been isolated. The second server records only HTTP status and step kinds as diagnostics. Do not infer a Wi-Fi fault from a generic link error.
+
+### 30 December · Redmi retests
+
+The size button first changed only the preview. Android reported 1.0 until leaving the editor, then 1.25. The next trial left the editor correctly but failed before the proof reached the server. Both this and the earlier DND connection failure happened after a user pause. The test link now opens a fresh HTTP connection per turn and never replays a command. A stale connection is a hypothesis. No direct packet evidence.
+
+| Phone, Guide, models off | Repeats after repair | Seconds | Evidence |
+|---|---|---|---|
+| Redmi Note 9 Pro Max, Android 12, text bigger | 3/3 | 23.74, 23.71, 23.26 | Server start request to terminal reply, includes USB input. Confirmed font scale 1.0 to 1.25 on each run. Restored and re-read 1.0 each time. |
+
+Current laptop checks passed 301 Android action tests and 525 Python tests. The new Dev APK was installed. These phone runs still use the laptop decision loop. The local fallback speech endpoint returned 503 on the disabled test server. Audible speech is unverified.
+
