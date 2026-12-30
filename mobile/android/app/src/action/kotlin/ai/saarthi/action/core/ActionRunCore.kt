@@ -699,10 +699,16 @@ class ActionRunCore(
         val settles = executed > 0 || (guided && reason == GuideExecutor.USER_TAPPED_OTHER)
         val since = scheduler.nowMs()
         val before = sentView.takeIf { cmd.steps.getOrNull(executed - 1)?.action in CHANGES_PAGE }
+        var looks = 0
+        var readMs = 0L
         fun send(looksLeft: Int, last: SnapshotView? = null) {
             if (myEpoch != epoch || state != State.AWAITING_SERVER) return
             if (userIsAnswering { send(looksLeft) }) return
+            val from = scheduler.nowMs()
             val view = if (guided) usableScreen() else screen.capture()
+            looks++
+            readMs += scheduler.nowMs() - from
+            if (view?.sensitive == true) return fail("sensitive_screen")
             if (view == null && (looksLeft > 0 || guided)) {
                 // The step opened another app and its window is not up yet.
                 timers += scheduler.post(LOOK_AGAIN_MS) { send(looksLeft - 1) }
@@ -735,7 +741,10 @@ class ActionRunCore(
             currentCommandId = null
             link.send(msg)
             armServerTimeout()
-            log("action_result_sent", mapOf("outcome" to outcome.name, "executed" to executed, "reason" to reason))
+            log(
+                "action_result_sent",
+                mapOf("outcome" to outcome.name, "executed" to executed, "reason" to reason, "looks" to looks, "read_ms" to readMs),
+            )
         }
         if (settles) timers += scheduler.post(PageSettled.FIRST_LOOK_MS) { send(LOOKS) } else send(0)
     }
