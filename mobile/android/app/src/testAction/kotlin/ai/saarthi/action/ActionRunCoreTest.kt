@@ -55,7 +55,11 @@ class ActionRunCoreTest {
         screenNow = chat
         grounded = null
         changeScreenWhileLooking = false
-        core = ActionRunCore(
+        core = newCore()
+    }
+
+    private fun newCore(opensFirst: Boolean = false, guided: Boolean = false) =
+        ActionRunCore(
             executor = exec,
             screen = {
                 captures++
@@ -76,8 +80,9 @@ class ActionRunCoreTest {
                 torchAsked += on
                 result(torchWorks)
             },
+            guided = guided,
+            opensFirst = opensFirst,
         )
-    }
 
     private fun startRun(goal: String = "send good morning to Ravi", vision: Boolean = false): String {
         assertTrue(core.start(goal, "ta", vision, "2026-12-18", 330))
@@ -729,6 +734,86 @@ class ActionRunCoreTest {
         assertTrue(exec.calls.isEmpty())
         assertTrue(ui.events.last().startsWith("stopped"))
         assertTrue(ui.events.none { it.startsWith("done") || it.startsWith("failed") })
+    }
+
+    // --- a page that is opened straight from Saarthi ---------------------------------------
+
+    private val settingsPage = JSONObject().put("action", "open_intent")
+        .put("intent", JSONObject().put("kind", "OPEN_SETTINGS").put("action", "android.settings.BLUETOOTH_SETTINGS"))
+
+    private fun startInSaarthi(guided: Boolean): String {
+        core = newCore(opensFirst = true, guided = guided)
+        exec.inSaarthi = true
+        exec.controllable = false
+        screenNow = null
+        val snap = startRun("turn on bluetooth")
+        assertEquals("nothing of Saarthi's own page is sent", 0, sent.last().getJSONObject("screen").getJSONArray("elements").length())
+        return snap
+    }
+
+    private fun anotherAppIsInFront() {
+        exec.inSaarthi = false
+        exec.controllable = true
+        screenNow = chat
+    }
+
+    @Test
+    fun aPageIsOpenedAtOnceFromSaarthiAndThenRead() {
+        for (guided in listOf(true, false)) {
+            setUp()
+            val snap = startInSaarthi(guided)
+            core.onServerMessage(command(snap, settingsPage))
+            assertEquals(listOf("intent:OPEN_SETTINGS"), launcher.opened)
+            anotherAppIsInFront()
+            sched.advance(4_000)
+            assertEquals("DONE", result().getString("outcome"))
+            assertEquals("com.whatsapp", result().getJSONObject("screen").getString("package"))
+            assertTrue("nothing was pressed", exec.calls.none { it.startsWith("tap") })
+        }
+    }
+
+    @Test
+    fun onlyAnIntentMayFollowAScreenThatWasNotRead() {
+        val snap = startInSaarthi(false)
+        core.onServerMessage(command(snap, JSONObject().put("action", "back")))
+        assertTrue(launcher.opened.isEmpty())
+        assertTrue(exec.calls.none { it == "back" })
+        anotherAppIsInFront()
+        sched.advance(4_000)
+        assertEquals("REFUSED", result().getString("outcome"))
+        assertTrue(exec.calls.none { it == "back" })
+    }
+
+    /** Without this a guided run waited for ever in Saarthi, and an action run stopped without a word. */
+    @Test
+    fun aPageThatDoesNotOpenIsToldAndNeverWaitedForForEver() {
+        for (guided in listOf(true, false)) {
+            setUp()
+            launcher.ok = false
+            val snap = startInSaarthi(guided)
+            core.onServerMessage(command(snap, settingsPage))
+            anotherAppIsInFront()
+            sched.advance(4_000)
+            assertEquals("REFUSED", result().getString("outcome"))
+
+            setUp()
+            launcher.ok = false
+            val again = startInSaarthi(guided)
+            core.onServerMessage(command(again, settingsPage))
+            sched.advance(30_000)
+            assertTrue("still in Saarthi: ends", ui.events.last().startsWith("failed"))
+        }
+    }
+
+    @Test
+    fun stopBeforeTheOpenedPageIsReadSendsNoResult() {
+        val snap = startInSaarthi(false)
+        core.onServerMessage(command(snap, settingsPage))
+        core.stop()
+        anotherAppIsInFront()
+        sched.advance(10_000)
+        assertTrue(sent.none { it.getString("type") == "action_result" })
+        assertEquals(1, launcher.opened.size)
     }
 
     // --- a question of Android ("Allow location?") ----------------------------------------
