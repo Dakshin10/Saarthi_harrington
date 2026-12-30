@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1021,14 +1021,34 @@ class ActionEventsResponse(BaseModel):
 
 @router.post("/{session_id}/action", response_model=ActionEventsResponse)
 async def handle_action_event(
+    request: Request,
     session_id: str,
     body: dict[str, object],
     install_id: Annotated[str, Depends(get_current_install_id)],
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ) -> ActionEventsResponse:
     """HTTP twin of the action_* stream messages (same agent, same rules)."""
-    async with _ACTION_TURNS.setdefault(session_id, asyncio.Lock()):
-        return await _action_turn(session_id, body, install_id, db)
+    async def decide() -> ActionEventsResponse:
+        async with _ACTION_TURNS.setdefault(session_id, asyncio.Lock()):
+            return await _action_turn(session_id, body, install_id, db)
+
+    async def disconnected() -> None:
+        # FastAPI already consumed the JSON body. Wait even while queued for the lock.
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+
+    turn = asyncio.create_task(decide())
+    lost = asyncio.create_task(disconnected())
+    try:
+        await asyncio.wait((turn, lost), return_when=asyncio.FIRST_COMPLETED)
+        if lost.done():
+            raise HTTPException(status_code=499, detail="action cancelled")
+        return await turn
+    finally:
+        # Finish cancellation before the session dependency releases the database.
+        turn.cancel()
+        lost.cancel()
+        await asyncio.gather(turn, lost, return_exceptions=True)
 
 
 async def _action_turn(
