@@ -203,11 +203,13 @@ class ActionIntegrationTest {
         assertEquals(listOf("open:com.whatsapp", "tap:Ravi", "tap:Type a message", "type:good morning"), h.dev.log)
         assertEquals("typed", h.dev.current) // never "sent"
         assertEquals(1, prompter.asked.size)
-        assertEquals("done:stopped", h.ui.events.last())
+        assertEquals(ActionRunCore.State.STOPPED, h.core.state)
+        assertTrue(h.ui.events.last().startsWith("stopped:"))
         val types = b.received.map { it.getString("type") }
         assertEquals(listOf("action_start", "action_result", "action_result", "action_result", "action_result"), types)
-        // Every result carries a fresh redacted screen, never pixels.
-        b.received.drop(1).forEach { r ->
+        // Refusal is terminal. It must not capture another screen.
+        assertTrue(b.received.last().isNull("screen"))
+        b.received.drop(1).dropLast(1).forEach { r ->
             val els = r.getJSONObject("screen").getJSONArray("elements")
             assertFalse(els.getJSONObject(0).has("bounds"))
         }
@@ -257,6 +259,7 @@ class ActionIntegrationTest {
 
         assertEquals(listOf("intent:OPEN_CALENDAR_EVENT"), dev.log) // Save never tapped
         assertEquals("Save", prompter.asked.single().label)
-        assertEquals("done:stopped", h.ui.events.last())
+        assertEquals(ActionRunCore.State.STOPPED, h.core.state)
+        assertTrue(h.ui.events.last().startsWith("stopped:"))
     }
 }

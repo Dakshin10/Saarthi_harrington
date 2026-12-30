@@ -252,9 +252,11 @@ class ActionRunCore(
 
     private fun fail(reasonCode: String) {
         epoch++
-        cancelTimers()
-        releaseInputs()
         state = State.DONE
+        currentCommandId = null
+        cancelTimers()
+        prompter.dismiss()
+        releaseInputs()
         ui.failed(reasonCode)
     }
 
@@ -278,10 +280,10 @@ class ActionRunCore(
     fun stop() {
         val wasActive = state.isActive
         epoch++
+        state = State.STOPPED
         releaseInputs()
         prompter.dismiss()
         cancelTimers()
-        state = State.STOPPED
         currentCommandId = null
         ui.stopped(stoppedText(language))
         val id = runId
@@ -296,9 +298,10 @@ class ActionRunCore(
         val id = runId
         val wasActive = state.isActive
         epoch++
-        cancelTimers()
-        releaseInputs()
         state = State.STOPPED
+        cancelTimers()
+        prompter.dismiss()
+        releaseInputs()
         currentCommandId = null
         if (wasActive && id != null) {
             link.send(JSONObject().put("type", "action_control").put("seq", nextSeq()).put("run_id", id).put("command", "STOP"))
@@ -424,7 +427,18 @@ class ActionRunCore(
                 ui.confirmed()
                 execute(cmd, steps, planned)
             } else {
-                finish(cmd, Outcome.REFUSED, 0, "user_${answer.wire}", confirm = answer)
+                // A negative answer is terminal even if the link never responds.
+                val refusal = JSONObject().put("type", "action_result").put("seq", nextSeq())
+                    .put("run_id", cmd.runId).put("command_id", cmd.commandId)
+                    .put("outcome", "REFUSED").put("executed", 0)
+                    .put("reason_code", "user_${answer.wire}").put("confirm", answer.wire)
+                    .put("screen", JSONObject.NULL)
+                epoch++
+                state = State.STOPPED
+                currentCommandId = null
+                releaseInputs()
+                link.send(refusal)
+                ui.stopped(stoppedText(language))
             }
         }
         log("action_confirm_shown", mapOf("reason" to reason))
@@ -734,8 +748,9 @@ class ActionRunCore(
         if (runId == null) runId = done.runId.ifEmpty { null }
         epoch++
         cancelTimers()
-        prompter.dismiss()
         state = State.DONE
+        releaseInputs()
+        prompter.dismiss()
         ui.done(done)
         log("action_done", mapOf("outcome" to done.outcome, "reason" to done.reasonCode))
     }
