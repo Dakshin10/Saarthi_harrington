@@ -45,6 +45,9 @@ data class SnapshotView(
     /** Structural screen signature (loop detection on the server). */
     val signature: String? = null,
     val imeVisible: Boolean = false,
+    val fontScale: Float? = null,
+    val bluetoothOn: Boolean? = null,
+    val dndOn: Boolean? = null,
     /** The page has more items than [elements]. */
     val truncated: Boolean = false,
 ) {
@@ -237,6 +240,13 @@ object ActionWire {
             .put("sensitive", view.sensitive)
             .put("screen_signature", view.signature ?: JSONObject.NULL)
             .put("keyboard_visible", view.imeVisible)
+            .apply {
+                if (!view.sensitive && view.packageName == "com.android.settings") {
+                    view.fontScale?.let { put("font_scale", it.toDouble()) }
+                    view.bluetoothOn?.let { put("bluetooth_on", it) }
+                    view.dndOn?.let { put("dnd_on", it) }
+                }
+            }
             .put("truncated", view.truncated)
             .put("can_scroll_down", canScrollDown)
             .put("elements", els)

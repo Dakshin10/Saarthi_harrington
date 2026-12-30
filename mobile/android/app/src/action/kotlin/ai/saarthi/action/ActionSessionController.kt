@@ -593,7 +593,31 @@ class ActionSessionController(private val host: ModeHost, private val baseExecut
         signature = c.snapshot.signature,
         imeVisible = c.snapshot.imeVisible,
         truncated = c.snapshot.truncated,
-    )
+    ).let { view ->
+        if (view.sensitive || view.packageName != "com.android.settings") return@let view
+        // Only add evidence for the visible, public settings page.
+        val names = view.elements.filter { it.visible }.map { it.label.lowercase() }.toSet()
+        view.copy(
+            fontScale = if (names.any { it in setOf("text size", "font size", "display", "display size and text") })
+                runCatching { android.provider.Settings.System.getFloat(service.contentResolver,
+                    android.provider.Settings.System.FONT_SCALE) }.getOrNull() else null,
+            bluetoothOn = if ("bluetooth" in names) ai.saarthi.device.PhoneState.read(
+                service, ai.saarthi.resolve.PostSpec.Device.BLUETOOTH
+            )?.takeIf { it == 0 || it == 1 }?.let { it == 1 } else null,
+            dndOn = if ("do not disturb" in names) interruptionState() else null,
+        )
+    }
+
+    private fun interruptionState(): Boolean? = runCatching {
+        val manager = service.getSystemService(android.app.NotificationManager::class.java)
+        when (manager.currentInterruptionFilter) {
+            android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> false
+            android.app.NotificationManager.INTERRUPTION_FILTER_NONE,
+            android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY -> true
+            else -> null
+        }
+    }.getOrNull()
 
     /** Teach-back steps in the guide's step format: the user taps each one; nothing is automated. */
     private fun guideSteps(steps: JSONArray): String {
