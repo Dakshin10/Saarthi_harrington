@@ -162,3 +162,54 @@ internal class ShowPageRoute(private val topic: SettingTopic, language: String, 
     }
 }
 
+/**
+ * Turns one setting on or off. While the phone is still switching (Bluetooth takes a second) the
+ * old position shows, and pressing again would undo what was just done: so it waits.
+ */
+internal class SwitchRoute(private val topic: SettingTopic, private val on: Boolean, language: String, guide: Boolean) :
+    SettingsRoute(language, guide, topic.pages, topic.title) {
+
+    override fun onPage(page: LocalPage, past: LocalPast): LocalMove? {
+        val switch = page.switchOf(topic.labels)
+        val row = page.writtenState(topic.labels)
+        // What Android itself reports, when the page that shows it is open.
+        val reported = when (topic) {
+            SettingTopic.BLUETOOTH -> page.bluetoothOn
+            SettingTopic.DO_NOT_DISTURB -> page.dndOn
+            else -> null
+        }
+        val written = switch?.let { it.checked == true } ?: row?.second
+        val pressed = past.count("switch")
+        if (written != null) {
+            if (reported != null && reported != written) return if (past.waits <= LOOKS) look() else unsure()
+            if (written == on) return finished(pressed > 0)
+        }
+        if (switch != null) {
+            val target = page.pressable(switch)
+            if (!switch.enabled || !target.enabled) return fail("local_locked", say(LocalWords.LOCKED, topic.title))
+            if (past.last == "switch" && past.waits <= LOOKS) return look()
+            // Action presses once. The user may have pressed twice, and is asked once more.
+            if (pressed >= (if (guide) 2 else 1)) return unsure()
+            val name = page.nameOf(target, topic.labels).ifBlank { topic.title }
+            return press("switch", target, name, say(if (on) LocalWords.TURN_ON else LocalWords.TURN_OFF, topic.title))
+        }
+        val way = row?.first ?: page.row(topic.labels)
+        if (way != null && past.last == "row" && past.waits == 0) return look()
+        if (way != null && past.count("row") < LOOKS) {
+            return press("row", way, page.nameOf(way, topic.labels), say(LocalWords.OPEN, topic.title))
+        }
+        if (past.count("open") == 0) return null
+        return if (!page.titled(topic.labels) && way == null && mayScroll(page, past)) scrollDown() else null
+    }
+
+    private fun finished(changed: Boolean) = done(
+        say(
+            when {
+                changed -> if (on) LocalWords.NOW_ON else LocalWords.NOW_OFF
+                else -> if (on) LocalWords.ALREADY_ON else LocalWords.ALREADY_OFF
+            },
+            topic.title,
+        ),
+    )
+}
+
