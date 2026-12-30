@@ -1346,7 +1346,7 @@ def _youtube_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None
         return _done(run, "done", "video_opened", run.language,
                      speech=msg("video_open", run.language))
     if move.step is None:
-        return _done(run, "done", "videos_shown", run.language,
+        return _done(run, "ask_user", "video_choice_needed", run.language,
                      speech=guide_say("choose_video", run.language))
     cmd = _command(run, snap, "recipe", [move.step])
     if move.kind == "video":

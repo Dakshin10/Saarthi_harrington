@@ -47,7 +47,7 @@ TUBE_RESULTS = tube("yt_results", el("e0", "stranger things", role=ElementRole.t
                     el("e1", "Clear", role=ElementRole.image), el("e4", "Home"))
 TUBE_TITLES = tube("yt_titles", el("e0", "stranger things", role=ElementRole.text),
                    el("e1", "Sponsored: Stranger Things shirts"),
-                   el("e2", "Stranger Things 5 | Official Trailer - play video"))
+                   el("e2", "Stranger Things - play video"))
 
 
 @pytest.mark.parametrize(("goal", "query"), [
@@ -82,7 +82,7 @@ async def test_action_plays_the_video_without_a_question(no_model: list[str]) ->
     # Some versions of YouTube only search when asked to play: the video is then tapped.
     state = await result(state, TUBE_TITLES)
     assert directive(state)["steps"][0]["element_id"] == "e2"
-    state = await result(state, tube("yt_watch", el("e0", "Pause video")))
+    state = await result(state, open_video(QUERY))
     assert directive(state)["outcome"] == "done"
 
 
@@ -96,7 +96,7 @@ async def test_action_leaves_the_choice_when_no_title_can_be_read(no_model: list
 
 async def test_action_is_done_when_the_video_plays_at_once(no_model: list[str]) -> None:
     state = await result(await start(new_state(), GOAL, LAUNCHER),
-                         tube("yt_watch", el("e0", "Pause video"), el("e1", "Like")))
+                         open_video(QUERY))
     assert directive(state)["outcome"] == "done"
 
 
@@ -120,7 +120,7 @@ async def test_guide_leads_through_youtube_without_a_model(no_model: list[str]) 
     assert directive(state)["steps"][0]["action"] == "wait"
     state = await result(state, TUBE_RESULTS)
     done, words = directive(state), guide_wording.say("choose_video", "en")
-    assert (done["outcome"], done["speech_text"]) == ("done", words)
+    assert (done["outcome"], done["speech_text"]) == ("ask_user", words)
 
 
 async def test_guide_rings_the_video_when_its_title_can_be_read(no_model: list[str]) -> None:
@@ -128,7 +128,7 @@ async def test_guide_rings_the_video_when_its_title_can_be_read(no_model: list[s
     for snap in (TUBE_FIELD, TUBE_TYPED, TUBE_TITLES):
         state = await result(state, snap)
     assert directive(state)["steps"][0]["element_id"] == "e2"
-    state = await result(state, tube("yt_watch", el("e0", "Pause video")))
+    state = await result(state, open_video(QUERY))
     assert directive(state)["outcome"] == "done"
 
 
@@ -204,7 +204,7 @@ def placed(item: Any, top: float, bottom: float) -> Any:
 
 def open_video(title: str, player: str = "Video player") -> dict[str, Any]:
     return tube(f"yt_{title}_{player}", placed(el("e0", player), 0.04, 0.29),
-                placed(el("e1", title), 0.3, 0.33), placed(el("e2", "Like"), 0.75, 0.78))
+                placed(el("e1", title), 0.3, 0.33), placed(el("e2", "Pause video"), 0.10, 0.16))
 
 
 SEASON = "Open YouTube and watch Stranger Things season 5 trailer"
@@ -215,18 +215,19 @@ async def test_guide_goes_on_from_a_search_in_the_users_own_words(no_model: list
     state = await result(state, TUBE_FIELD)
     own = tube("yt_own", placed(el("e0", "stranger things 5 trailer"), 0.05, 0.09),
                placed(el("e1", "Clear"), 0.04, 0.1),
-               placed(el("e2", "Stranger Things 5 | Official Trailer | Netflix"), 0.4, 0.5))
+               placed(el("e2", "Stranger Things 5 | Official Trailer"), 0.4, 0.5))
     state = await result(state, own, outcome="INVALID", executed=0,
                          reason_code="user_tapped_other")
     assert directive(state)["steps"][0]["element_id"] == "e2"
-    state = await result(state, open_video("Stranger Things 5 | Official Trailer | Netflix"))
+    state = await result(state, open_video("Stranger Things 5 | Official Trailer"))
     assert (directive(state)["outcome"], directive(state)["reason_code"]) == (
         "done", "video_opened")
     assert directive(state)["speech_text"] == "Your video is open."
 
 
 @pytest.mark.parametrize(("page", "ends"), [
-    (open_video("Stranger Things 5 | Volume 2 Trailer"), True),  # the user found it by herself
+    (open_video("Stranger Things 5 | Volume 2 Trailer"), False),  # extra volume is ambiguous
+    (open_video("Stranger Things 5 | Official Trailer"), True),
     (open_video("Learn finance in 10 minutes"), False),
     (open_video("Sponsored: Stranger Things season 5 trailer shirts"), False),
     (open_video("Stranger Things 5 | Official Trailer", player="0:02 of 2:54"), False),
@@ -236,3 +237,33 @@ async def test_only_the_open_page_of_the_asked_video_ends_the_task(
 ) -> None:
     state = await result(await guide(SEASON), page)
     assert (directive(state).get("reason_code") == "video_opened") is ends
+@pytest.mark.parametrize("page", [
+    TUBE_RESULTS, TUBE_TITLES, tube("preview", el("e0", "Pause video")),
+    open_video("Stranger Things 6 | Official Trailer"),
+    open_video("Stranger Things 5 | Trailer reaction"),
+    tube("paused", placed(el("e0", "Video player"), 0.04, 0.29),
+         placed(el("e1", "Stranger Things 5 Trailer"), 0.30, 0.35),
+         placed(el("e2", "Play video"), 0.10, 0.16)),
+    tube("ad", placed(el("e0", "Video player"), 0.04, 0.29),
+         placed(el("e1", "Stranger Things 5 Trailer"), 0.30, 0.35),
+         placed(el("e2", "Pause video"), 0.10, 0.16), el("e3", "Skip ad")),
+])
+def test_visible_playback_must_belong_to_requested_title(page: dict[str, Any]) -> None:
+    from app.agent.action_youtube import video_playing
+
+    assert not video_playing(ScreenSnapshot.model_validate(page), "Stranger Things season 5 trailer")
+
+
+async def test_click_receipt_is_not_playback(no_model: list[str]) -> None:
+    state = await result(await start(new_state(), GOAL, LAUNCHER), TUBE_TITLES)
+    for _ in range(3):
+        state = await result(state, TUBE_TITLES)
+        assert directive(state).get("outcome") != "done"
+    assert directive(state)["outcome"] == "ask_user"
+
+
+async def test_two_titles_require_choice(no_model: list[str]) -> None:
+    page = tube("ambiguous", el("e0", QUERY), el("e1", QUERY + " trailer"), el("e2", QUERY + " clips"))
+    state = await result(await start(new_state(), GOAL, LAUNCHER), page)
+    assert directive(state)["steps"][0]["action"] == "wait"
+    assert directive(await result(state, page))["outcome"] == "ask_user"
