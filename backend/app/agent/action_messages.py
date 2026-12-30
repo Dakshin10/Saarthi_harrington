@@ -170,14 +170,23 @@ _MSG: dict[str, dict[str, str]] = {
         "ml": "ഈ പേജിന്റെ കൂടുതൽ ഭാഗവും എനിക്ക് വായിക്കാനാവുന്നില്ല, അതിനാൽ നിർത്തി. നിങ്ങൾ തന്നെ തുടരൂ.",
     },
     # NEEDS NATIVE REVIEW: every line except English.
-    "no_helper": {
-        "en": "I cannot think right now, because my online helper does not answer. Please try again later.",
-        "ta": "என் இணைய உதவி இப்போது பதில் தரவில்லை. பிறகு மீண்டும் முயற்சி செய்யுங்கள்.",
-        "ta_mixed": "En online help ippo badhil tharala. Appuram marupadi try pannunga.",
-        "hi": "मेरी ऑनलाइन मदद अभी जवाब नहीं दे रही। थोड़ी देर बाद फिर कोशिश कीजिए।",
-        "kn": "ನನ್ನ ಆನ್‌ಲೈನ್ ಸಹಾಯ ಈಗ ಉತ್ತರಿಸುತ್ತಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
-        "te": "నా ఆన్‌లైన్ సహాయం ఇప్పుడు స్పందించడం లేదు. కాసేపటి తర్వాత మళ్ళీ ప్రయత్నించండి.",
-        "ml": "എന്റെ ഓൺലൈൻ സഹായം ഇപ്പോൾ മറുപടി തരുന്നില്ല. പിന്നീട് വീണ്ടും ശ്രമിക്കൂ.",
+    "no_safe_step": {
+        "en": "I’m not sure what to do next. Please name the app and one thing you want to do.",
+        "ta": "அடுத்து என்ன செய்வது என்று தெரியவில்லை. செயலியின் பெயரையும் ஒரு வேலையையும் சொல்லுங்கள்.",
+        "ta_mixed": "Aduthu enna seiyanumnu theriyala. App perum oru velaiyum sollunga.",
+        "hi": "अगला कदम समझ नहीं आया। ऐप का नाम और एक काम बताइए।",
+        "te": "తర్వాత ఏం చేయాలో తెలియడం లేదు. యాప్ పేరు, ఒక పని చెప్పండి.",
+        "kn": "ಮುಂದೆ ಏನು ಮಾಡಬೇಕೆಂದು ತಿಳಿಯಲಿಲ್ಲ. ಆ್ಯಪ್ ಹೆಸರು ಮತ್ತು ಒಂದು ಕೆಲಸ ಹೇಳಿ.",
+        "ml": "അടുത്തതായി എന്ത് ചെയ്യണമെന്ന് വ്യക്തമല്ല. ആപ്പിന്റെ പേരും ഒരു കാര്യവും പറയൂ.",
+    },
+    "page_changed": {
+        "en": "I couldn’t find the next control on this page. I stopped here.",
+        "ta": "இந்தப் பக்கத்தில் அடுத்த பொத்தான் கிடைக்கவில்லை. இங்கே நிறுத்திவிட்டேன்.",
+        "ta_mixed": "Indha pakkathula adutha button kidaikkala. Inga niruthitten.",
+        "hi": "इस पेज पर अगला बटन नहीं मिला। मैं यहीं रुक गया।",
+        "te": "ఈ పేజీలో తదుపరి బటన్ కనిపించలేదు. ఇక్కడే ఆగాను.",
+        "kn": "ಈ ಪುಟದಲ್ಲಿ ಮುಂದಿನ ಬಟನ್ ಸಿಗಲಿಲ್ಲ. ಇಲ್ಲೇ ನಿಲ್ಲಿಸಿದೆ.",
+        "ml": "ഈ പേജിൽ അടുത്ത ബട്ടൺ കണ്ടെത്താനായില്ല. ഇവിടെ നിർത്തി.",
     },
     "app_did_not_open": {
         "en": "{x} did not open, so I stopped here.",

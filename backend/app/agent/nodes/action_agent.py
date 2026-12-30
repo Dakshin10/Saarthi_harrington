@@ -295,6 +295,16 @@ def _stuck(run: ActionRun, snap: ScreenSnapshot | None, reason: str,
     return _done(run, "failed", reason, run.language, speech=speech)
 
 
+def _no_step(run: ActionRun, snap: ScreenSnapshot, why: str) -> dict[str, Any]:
+    # A missing proposal does not establish an internet fault. Keep diagnostics
+    # separate from the next useful instruction for the user.
+    tried = bool(run.executed)
+    speech = msg("page_changed" if tried else "no_safe_step", run.language)
+    if tried:
+        return _stuck(run, snap, why, speech=speech)
+    return _done(run, "failed", why, run.language, speech=speech)
+
+
 def _named(step: WireStep) -> WireStep:
     """An app to open carries its name: the user is asked for it, and may not have it."""
     if step.action != "open_app" or step.label:
@@ -1183,8 +1193,9 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         return _done(run, "failed", "done_not_proven", run.language,
                      speech=guide_say("unproven", run.language))
     if raw is None:  # no answer at all (no credit, no network): the page is not to blame
-        why = "cost_limit" if cost_ledger.scope().get("cost_limited") else "model_unavailable"
-        return _done(run, "failed", why, run.language, speech=msg("no_helper", run.language))
+        if cost_ledger.scope().get("cost_limited"):
+            return _done(run, "failed", "cost_limit", run.language, speech=msg("budget", run.language))
+        return _no_step(run, snap, "model_unavailable")
     return _stuck(run, snap, "model_invalid")
 
 

@@ -203,4 +203,5 @@ async def test_no_answer_from_the_model_is_not_blamed_on_the_page(monkeypatch: p
     bare = ScreenSnapshot(snapshot_id="s", package="com.some.app", elements=[GO]).model_dump()
     state = await start(new_state(), "do a strange thing", bare)
     assert state.directive["reason_code"] == "model_unavailable"
-    assert "online helper" in state.directive["speech_text"]
+    assert "online helper" not in state.directive["speech_text"]
+    assert "name the app" in state.directive["speech_text"]
