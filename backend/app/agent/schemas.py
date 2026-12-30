@@ -20,6 +20,7 @@ from pydantic import (
 
 
 class ElementRole(StrEnum):
+    slider = "slider"
     button = "button"
     text = "text"
     edit_text = "edit_text"
