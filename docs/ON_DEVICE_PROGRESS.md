@@ -15,3 +15,9 @@ Laptop replay of three December Android snapshots through the shared proof gate 
 
 To publish this phase only, review the five rehearsed patches in the local phase1 folder under debug_runs. The PowerShell block there stages each patch directly in an initially clean index, preserving unrelated edits.
 
+## Phone gates
+
+Redmi Note 9 Pro Max, Android 12 (API 31) verified by USB. Dev APK installed via USB. User saw the language screen. Guide Stop removed the torch ring. No Action runs yet. No Action until Stop passes on hardware. Tell the user before each ringtone run and have them restore the original level. No proof on Galaxy S24 FE or iQOO 16.
+
+Phase 2 needs three Guide runs per core task followed by Action. Keep rules only. Phase 3 starts with alarm, torch and battery behind ActionLink after this baseline. Keep unsupported tasks off. Phase 4 tests local languages and speech. Phase 5 needs the blind request and button comparison before choosing a model. Ask before model downloads. Sico stays off through these gates. No claim of finale readiness until the separate offline 95/100 gate and zero safety errors.
+
