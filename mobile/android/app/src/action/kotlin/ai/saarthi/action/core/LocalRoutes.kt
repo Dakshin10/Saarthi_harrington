@@ -213,3 +213,76 @@ internal class SwitchRoute(private val topic: SettingTopic, private val on: Bool
     )
 }
 
+/** One step bigger or smaller. Done only when Android reports another text size. */
+internal class TextSizeRoute(private val bigger: Boolean, language: String, guide: Boolean) :
+    SettingsRoute(language, guide, listOf(IntentPlans.TEXT_SIZE_PAGE, IntentPlans.DISPLAY_PAGE), "Text size") {
+    private var before: Double? = null
+
+    override fun onPage(page: LocalPage, past: LocalPast): LocalMove? {
+        val now = page.fontScale
+        val start = before ?: now.also { before = it }
+        if (now != null && start != null && (if (bigger) now > start else now < start)) {
+            return done(say(if (bigger) LocalWords.TEXT_BIGGER else LocalWords.TEXT_SMALLER))
+        }
+        val editor = page.titled(TITLES)
+        val changed = past.done.indexOfLast { it == "size" }
+        if (changed >= 0) {
+            // A chosen size can be a preview until its page is left.
+            if (editor && past.waits > 0 && past.count("back") == 0) {
+                return LocalMove.Go("back", listOf(step("back")), if (guide) say(LocalWords.ASK_BACK) else "", if (guide) say(LocalWords.ASK_BACK) else say(LocalWords.WAIT))
+            }
+            return if (past.waits < LOOKS) look() else unsure()
+        }
+        if (start == null) return if (editor && past.waits < LOOKS) look() else more(page, past)
+        val button = page.named(if (bigger) UP else DOWN).singleOrNull { it.clickable }
+        if (button != null) return if (button.enabled) size(button) else fail("local_at_end", say(LocalWords.TEXT_AT_END))
+        if (editor) {
+            val sizes = sizes(page)
+            if (sizes != null) {
+                val next = sizes.getOrNull(sizes.indexOfFirst { it.checked == true } + (if (bigger) 1 else -1))
+                return if (next?.enabled == true) size(next) else fail("local_at_end", say(LocalWords.TEXT_AT_END))
+            }
+            page.shown.singleOrNull { it.role == "slider" }?.takeIf { it.enabled }?.let {
+                return LocalMove.Go(
+                    "size", listOf(step(if (bigger) "slider_up" else "slider_down", it, "Text size")),
+                    if (guide) say(if (bigger) LocalWords.ASK_SLIDER_UP else LocalWords.ASK_SLIDER_DOWN, "Text size") else say(LocalWords.CHANGING),
+                )
+            }
+        }
+        return more(page, past)
+    }
+
+    private fun size(target: ViewElement) = press("size", target, target.label, say(LocalWords.CHANGING))
+
+    private fun more(page: LocalPage, past: LocalPast): LocalMove? {
+        if (past.count("open") == 0 || page.titled(TITLES)) return null
+        page.row(TITLES)?.takeIf { past.count("row") < LOOKS }?.let {
+            return press("row", it, page.nameOf(it, TITLES), say(LocalWords.OPEN, "Text size"))
+        }
+        return if (past.waits == 0) look() else if (mayScroll(page, past)) scrollDown() else null
+    }
+
+    /** The row of size buttons from small to big, or null when it is not one. Never read from places alone. */
+    private fun sizes(page: LocalPage): List<ViewElement>? {
+        val all = page.shown.filter { it.role in setOf("button", "radio") && it.clickable }.sortedBy { it.boundsNorm[0] }
+        val names = all.map { (it.desc ?: it.text).orEmpty().trim().lowercase() }
+        val scale = SCALES.firstOrNull { scale -> names.all { it in scale } } ?: return null
+        val ranks = names.map(scale::indexOf)
+        val inOneRow = all.maxOfOrNull { it.boundsNorm[1] }?.let { top -> top < all.minOf { it.boundsNorm[3] } } == true
+        return all.takeIf {
+            all.size >= 3 && !page.truncated && all.count { it.checked == true } == 1 && inOneRow &&
+                ranks == ranks.sorted() && ranks.toSet().size == ranks.size && all.zipWithNext().all { (a, b) -> a.boundsNorm[2] <= b.boundsNorm[0] }
+        }
+    }
+
+    private companion object {
+        val TITLES = setOf("text size", "font size")
+        val UP = setOf("increase font size", "make text bigger", "make text larger")
+        val DOWN = setOf("decrease font size", "make text smaller")
+        val SCALES = listOf(
+            listOf("xxs", "xs", "s", "m", "l", "xl", "xxl", "xxxl"),
+            listOf("smallest", "extra small", "small", "normal", "medium", "large", "extra large", "largest"),
+        )
+    }
+}
+
