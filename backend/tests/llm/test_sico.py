@@ -222,3 +222,14 @@ async def test_a_wait_on_a_finished_page_is_not_waited_for(more: bool, then: str
     page["can_scroll_down"] = more
     done = await go("open the notes about trees", page)
     assert (the_step(done)["action"] if done.get("steps") else None) == then
+
+
+async def test_sico_retry_uses_refusal_and_blocks_same_choice() -> None:
+    sent: Sent = []
+    answers(tap(870, 230), sent=sent)
+    page = ScreenSnapshot.model_validate(wake(False))
+    run = ActionRun(run_id="r", goal="Turn on Raise to wake")
+    old = [{"action": "tap", "element_id": "e1"}]
+    assert await sico_step.decide(run, page, old, refusal="no effect") is None
+    assert "previous target" in sent[-1]["messages"][-1]["content"][0]["text"]
+    assert run.point is None

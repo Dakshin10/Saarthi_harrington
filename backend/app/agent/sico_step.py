@@ -424,14 +424,13 @@ def to_decision(
 
 
 async def decide(
-    run: ActionRun, snap: ScreenSnapshot, earlier: list[dict[str, Any]]
+    run: ActionRun, snap: ScreenSnapshot, earlier: list[dict[str, Any]], *, refusal: str | None = None
 ) -> dict[str, Any] | None:
-    """The next step, or None when no answer came. One question per screen: a second one would only
-    force a worse answer, and the user has waited long enough."""
+    """Retry once only with a reason. Never return a previously rejected action."""
     from app.llm.factory import get_llm_client
 
-    if earlier:
-        return dict(earlier[-1])
+    if earlier and (not refusal or len(earlier) > 1 or budget.is_low()):
+        return None
     began = time.monotonic()
     left = budget.remaining()
     limit = get_settings().action_step_timeout_seconds
@@ -443,6 +442,15 @@ async def decide(
         return None
     run.point = None
     asked = question(run, snap)
+    if earlier:
+        # Do not put error text (which may include field values) in the prompt.
+        if earlier[-1].get("action") == "done":
+            hint = "The requested outcome was not verified. Check the actual state."
+        elif "scroll" in (refusal or "").lower():
+            hint = "The previous scroll cannot progress."
+        else:
+            hint = "The previous target was not usable on this screen."
+        asked += "\n" + hint + " Choose another safe step or report infeasible."
     client: Any = get_llm_client()
     seconds = max(1.0, (limit if left is None else min(limit, left)) - (time.monotonic() - began))
     text, reason, ms = await client.look(asked, picture, timeout_seconds=seconds)
@@ -453,6 +461,12 @@ async def decide(
         if action
         else (None, reason if text is None else "unreadable")
     )
+    if decision is not None and any(
+        (d.get("action"), d.get("element_id")) == (decision.get("action"), decision.get("element_id"))
+        for d in earlier
+    ):
+        run.point = None
+        decision, why = None, "repeated_refusal"
     summary = _SUMMARY.search(text or "")
     row = {
         "run_id": run.run_id,

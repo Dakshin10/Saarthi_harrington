@@ -948,7 +948,7 @@ async def _ask_local_model(run: ActionRun, snap: ScreenSnapshot, prompt: str,
 
 
 async def _ask_model(run: ActionRun, snap: ScreenSnapshot, prompt: str, route: Route,
-                     earlier: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+                     earlier: list[dict[str, Any]] | None = None, *, refusal: str | None = None) -> dict[str, Any] | None:
     """The model's answer. A repeat of a question that is still open shares its answer.
 
     [earlier] collects the answers that were turned down for this screen (local model only).
@@ -959,7 +959,7 @@ async def _ask_model(run: ActionRun, snap: ScreenSnapshot, prompt: str, route: R
     if llm_provider(settings) == "sico":
         from app.agent import sico_step
 
-        return await sico_step.decide(run, snap, [] if earlier is None else earlier)
+        return await sico_step.decide(run, snap, [] if earlier is None else earlier, refusal=refusal)
     if llm_provider(settings) == "ollama":
         return await _ask_local_model(run, snap, prompt, [] if earlier is None else earlier)
     system = system_for(run, snap) if settings.ai_compact_prompt else None
@@ -1075,7 +1075,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         route = Route(False, "second_opinion") if doubted else route_action(run, snap, attempt)
         with cost_ledger.decision("guide_step" if run.mode == "guide" else "action_step",
                                   route.reason) as asked:
-            raw = await _ask_model(run, snap, prompt, route, earlier)
+            raw = await _ask_model(run, snap, prompt, route, earlier, refusal=err)
         # Provider retries are already bounded. Only a concrete proposal can be corrected.
         if raw is None:
             cost_ledger.note_decision("no_answer", asked=asked)
@@ -1087,7 +1087,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         if not steps and err is not None and (marked := _marked_place(run, snap)) is not None:
             return marked
         if err == _NOT_LISTED or (decision is not None and _reports_missing(decision)):
-            if not whole and not all_listed(snap, choose_elements(run, snap, whole=False)):
+            if not earlier and not whole and not all_listed(snap, choose_elements(run, snap, whole=False)):
                 whole, err = True, _LOOK_AGAIN
                 continue
             if _may_scroll_on(run, snap):
