@@ -24,6 +24,11 @@ class _FakeApi extends SaarthiBackendApi {
   @override
   Future<void> prewarmSession(AppLanguage lang) async {}
 
+  int renewed = 0;
+
+  @override
+  Future<void> renewSession(AppLanguage lang) async => renewed++;
+
   @override
   Future<GuidancePlan> sendUtterance(String message, AppLanguage lang) async {
     planned++;
@@ -43,6 +48,9 @@ void main() {
   late List<MethodCall> calls;
   late List<bool> consentWrites;
 
+  /// Requests the phone can do without a server.
+  late Set<String> knownOnPhone;
+
   void availableWith({bool consent = false}) {
     ActionMode.readStatus = () async => {'available': true, 'consent': consent};
   }
@@ -52,6 +60,7 @@ void main() {
     ActionMode.reset();
     calls = [];
     consentWrites = [];
+    knownOnPhone = {};
     ActionMode.writeConsent = (g) async {
       consentWrites.add(g);
       return true;
@@ -60,6 +69,9 @@ void main() {
       const MethodChannel('ai.saarthi/host'),
       (call) async {
         calls.add(call);
+        final args = call.arguments;
+        if (call.method == 'actionKnows') return knownOnPhone.contains((args as Map)['goal']);
+        if (call.method == 'actionStart' && (args as Map)['localOnly'] == true) return knownOnPhone.contains(args['goal']);
         return call.method != 'handleVoiceCommand';
       },
     );
@@ -301,6 +313,26 @@ void main() {
         expect(api.planned, 1, reason: 'the phone has a page that shows it');
         await controller.reply('how do I turn on the torch?', fromVoice: true, progress: progress);
         expect(api.planned, 1);
+      });
+
+      test('what the phone can do alone starts there, without a session, whatever was asked before', () async {
+        await loopOn();
+        knownOnPhone = {'what is 25 times 4'};
+        ActionMode.startGuide = (g, l, u, j) async => fail('no server is needed');
+        final api = _FakeApi();
+        final reply = await ConversationController(backendApi: api).reply('what is 25 times 4', fromVoice: true, progress: progress);
+        expect(await reply.launch!(), isTrue);
+        expect(api.planned, 0);
+        expect(api.renewed, 0);
+      });
+
+      test('a run over the server starts with a session the server accepts', () async {
+        await loopOn();
+        ActionMode.startGuide = (g, l, u, j) async => true;
+        final api = _FakeApi();
+        final reply = await ConversationController(backendApi: api).reply('open YouTube', fromVoice: true, progress: progress);
+        expect(await reply.launch!(), isTrue);
+        expect(api.renewed, 1);
       });
     });
   });
