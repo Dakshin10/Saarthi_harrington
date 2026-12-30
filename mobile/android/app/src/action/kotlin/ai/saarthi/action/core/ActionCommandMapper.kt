@@ -45,6 +45,8 @@ object ActionCommandMapper {
         /** Guide mode: waits until the user has switched it. */
         data class AwaitTorch(val on: Boolean) : Target()
         data class Slide(val row: ViewElement, val up: Boolean) : Target()
+        /** Guide mode: waits until the user has turned it to [want]. */
+        data class Wheel(val wheel: ViewElement, val want: String) : Target()
         data class OpenIntent(val spec: Map<String, Any?>) : Target()
         data class Wait(val millis: Long) : Target()
         /** Vision rung: the point is resolved later by [resolveVisionPoint]. */
@@ -93,6 +95,10 @@ object ActionCommandMapper {
             StepAction.SLIDER_UP, StepAction.SLIDER_DOWN -> {
                 val row = view.element(step.elementId)?.takeIf { it.visible } ?: return Target.Reject("unknown_element")
                 Target.Slide(row, up = step.action == StepAction.SLIDER_UP)
+            }
+            StepAction.WHEEL -> {
+                val wheel = view.element(step.elementId)?.takeIf { it.visible } ?: return Target.Reject("unknown_element")
+                Target.Wheel(wheel, step.text ?: return Target.Reject("no_text"))
             }
             StepAction.WAIT -> Target.Wait(WAIT_MS)
             StepAction.VISION_TAP -> {

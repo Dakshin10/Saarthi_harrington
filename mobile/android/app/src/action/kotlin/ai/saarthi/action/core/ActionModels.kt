@@ -69,6 +69,9 @@ enum class StepAction(val wire: String) {
     OPEN_INTENT("open_intent"),
     SLIDER_UP("slider_up"),
     SLIDER_DOWN("slider_down"),
+
+    /** Guide mode: the user turns a wheel (the hour of an alarm) until it shows [ActStep.text]. */
+    WHEEL("wheel"),
     WAIT("wait"),
     VISION_TAP("vision_tap"),
     ;

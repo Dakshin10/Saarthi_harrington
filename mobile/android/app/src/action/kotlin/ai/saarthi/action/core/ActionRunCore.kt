@@ -600,6 +600,7 @@ class ActionRunCore(
             is ActionCommandMapper.Target.LongPress -> target.elementId
             is ActionCommandMapper.Target.TypeInto -> target.elementId
             is ActionCommandMapper.Target.Slide -> target.row.id
+            is ActionCommandMapper.Target.Wheel -> target.wheel.id
             else -> return null
         }
         return view.element(id ?: step.elementId)
@@ -638,6 +639,7 @@ class ActionRunCore(
             }
             is ActionCommandMapper.Target.AwaitTorch -> executor.awaitTorch(target.on, plain)
             is ActionCommandMapper.Target.Slide -> executor.slide(target.row, target.up, plain)
+            is ActionCommandMapper.Target.Wheel -> executor.awaitWheel(target.wheel, target.want, plain)
             is ActionCommandMapper.Target.Wait -> timers += scheduler.post(target.millis) { done(Outcome.DONE, null) }
             is ActionCommandMapper.Target.NeedsGrounding -> {
                 if (!visionConsent) {

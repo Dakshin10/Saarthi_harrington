@@ -67,6 +67,9 @@ interface ActionExecutor {
     /** Waits until the user switched the torch. Only guide mode does; it switches nothing itself. */
     fun awaitTorch(on: Boolean, done: (Outcome) -> Unit) = done(Outcome.REFUSED)
 
+    /** Waits until the user turned this wheel to [want]. Only guide mode does. */
+    fun awaitWheel(wheel: ViewElement, want: String, done: (Outcome) -> Unit) = done(Outcome.REFUSED)
+
     fun key(key: ActionKey, done: (Outcome) -> Unit)
 
     fun globalBack(done: (Outcome) -> Unit)
