@@ -305,6 +305,30 @@ def _no_step(run: ActionRun, snap: ScreenSnapshot, why: str) -> dict[str, Any]:
     return _done(run, "failed", why, run.language, speech=speech)
 
 
+async def _understand_request(goal: str, language: str) -> str:
+    from app.llm.factory import llm_provider
+
+    settings = get_settings()
+    if settings.sico_page_help and llm_provider(settings) == "sico":
+        return goal
+    return await understand(goal, language)
+
+
+async def _page_help(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
+    from app.agent import page_help
+
+    request = page_help.eligible(run, snap)
+    if request is None:
+        return None
+    run.llm_calls += 1
+    choice, reason = await page_help.suggest(request)
+    if choice not in page_help.PAGES:
+        return _no_step(run, snap, f"page_help_{reason}")
+    # Only a task the user explicitly selects may start a fresh run.
+    return _done(run, "ask_user", "suggest_settings_page", run.language,
+                 speech=f"Would you like to open {choice} settings?", chip_list=[f"Open {choice} settings"])
+
+
 def _named(step: WireStep) -> WireStep:
     """An app to open carries its name: the user is asked for it, and may not have it."""
     if step.action != "open_app" or step.label:
@@ -957,6 +981,9 @@ async def _ask_model(run: ActionRun, snap: ScreenSnapshot, prompt: str, route: R
 
     settings = get_settings()
     if llm_provider(settings) == "sico":
+        if settings.sico_page_help:
+            # Page suggestions are text only. Never fall through to USB capture.
+            return None
         from app.agent import sico_step
 
         return await sico_step.decide(run, snap, [] if earlier is None else earlier, refusal=refusal)
@@ -982,7 +1009,7 @@ def _private_for_sico(snap: ScreenSnapshot) -> bool:
     from app.agent.nodes.safety import _is_payment_or_otp_screen
     from app.llm.factory import llm_provider
 
-    return llm_provider() == "sico" and _is_payment_or_otp_screen(snap.model_dump())[0]
+    return (llm_provider() == "sico" or get_settings().sico_page_help) and _is_payment_or_otp_screen(snap.model_dump())[0]
 
 
 async def _planned_step(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
@@ -1748,14 +1775,20 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
                 WireStep(action="open_intent", intent=search, label=_intent_label("SEARCH", search))
             ])
         app = _named_app(run)
-        if (not rung_knows(run.goal, local_day(event), run.language) and _only_opens(run) is None
+        known = rung_knows(run.goal, local_day(event), run.language) or _only_opens(run) is not None
+        if (settings.sico_page_help and not known and app is None and
+                run.llm_calls < settings.ai_max_model_decisions_per_task):
+            suggestion = await _page_help(run, snap)
+            if suggestion is not None:
+                return suggestion
+        if (not known
                 and not (settings.ai_skip_clear_requests and says_it_plainly(run.goal, app))):
             if app is not None and app != snap.package:
                 # The app opens meanwhile, so nobody waits for the model.
                 run.understanding = True
                 understand_meanwhile(run.run_id, understand(run.goal, run.language))
                 return _command(run, snap, "intent", [_open_app(run, app)])
-            run = _restated(run, await understand(run.goal, run.language))
+            run = _restated(run, await _understand_request(run.goal, run.language))
             if _refused(run.goal):
                 return _refuse(run)
         return await _next_decision(run, snap, event, first=True)
