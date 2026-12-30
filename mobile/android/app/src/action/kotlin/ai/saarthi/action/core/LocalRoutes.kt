@@ -472,3 +472,85 @@ internal class AlarmRoute(private val hour: Int, private val minute: Int, langua
     }
 }
 
+/** The keys come from the user's own words. Done only when the display shows the right answer. */
+internal class SumRoute(private val keys: List<String>, language: String, guide: Boolean) : LocalRoute(language, guide) {
+    /** How many keys are pressed. A wrong key starts the sum again. */
+    private var pressed = 0
+    private var counted = 0
+    private var restarts = 0
+
+    override val limit: Int get() = 60
+
+    override fun next(page: LocalPage, past: LocalPast): LocalMove {
+        pressed += past.done.drop(counted).count { it == "key" }
+        counted = past.done.size
+        if (page.app !in CALCULATORS || page.keyboard) {
+            if (past.count("open") > 0 && past.waits < LOOKS && past.missed == null) return look()
+            if (past.count("open") >= LOOKS || past.openRefused > 0) return giveUp("local_page_not_found")
+            pressed = 0
+            return LocalMove.Go("open", listOf(step("open_app", label = "Calculator").put("package", CALCULATORS.first())), say(LocalWords.OPEN, "Calculator"))
+        }
+        val again = past.missed == GuideExecutor.USER_TAPPED_OTHER && pressed > 0
+        if (again && !restart()) return giveUp("local_wrong_keys")
+        if (pressed >= keys.size) {
+            val (text, value) = display(page) ?: return if (past.waits < LOOKS) look() else unsure()
+            if (isAnswer(text, value)) return done(say(LocalWords.ANSWER, text))
+            if (past.waits < LOOKS) return look()
+            if (!guide || !restart()) return unsure()
+        }
+        val steps = keys.drop(pressed).take(if (guide) 1 else ActionWire.MAX_CHUNK).map { key ->
+            val el = key(key, page) ?: return if (past.waits < LOOKS) look() else giveUp("local_key_not_found")
+            step("tap", el, el.label)
+        }
+        val name = keys[pressed].takeIf { it != "C" }
+        val line = when {
+            !guide -> say(LocalWords.SUM_NOW)
+            restarts > 0 && pressed == 0 -> say(LocalWords.SUM_AGAIN)
+            name == null -> say(LocalWords.ASK_TAP_MARKED)
+            else -> say(LocalWords.ASK_TAP, name)
+        }
+        // A voice may pass over "×" in silence.
+        val spoken = if (guide && name != null && !name[0].isDigit()) say(LocalWords.ASK_TAP_MARKED) else line
+        return LocalMove.Go("key", steps, spoken, line)
+    }
+
+    private fun restart(): Boolean {
+        pressed = 0
+        return ++restarts <= LOOKS
+    }
+
+    private fun key(key: String, page: LocalPage): ViewElement? {
+        val names = NAMES[key] ?: setOf(key)
+        return page.shown.singleOrNull { it.clickable && it.enabled && it.role != "edit_text" && page.names(it).any { n -> n in names } }
+    }
+
+    /** The lowest line above the keys that is only a number: the result, not an older one above it. */
+    private fun display(page: LocalPage): Pair<String, BigDecimal>? {
+        val keysTop = page.shown.filter { it.clickable && it.label.length == 1 && it.label[0].isDigit() }.minOfOrNull { it.boundsNorm[1] } ?: return null
+        return page.shown.filter { it.boundsNorm[3] <= keysTop + EDGE }.mapNotNull { e ->
+            val number = RESULT.matchEntire(e.label.replace(",", "").replace(" ", ""))?.groupValues?.get(1) ?: return@mapNotNull null
+            Triple(e.boundsNorm[1], number, BigDecimal(number.replace('−', '-')))
+        }.maxByOrNull { it.first }?.let { it.second to it.third }
+    }
+
+    private fun isAnswer(text: String, value: BigDecimal): Boolean {
+        val answer = LocalTasks.workedOut(keys) ?: return false
+        val decimals = text.substringAfter('.', "").length
+        return (value - answer).abs().movePointRight(decimals) < BigDecimal.ONE
+    }
+
+    private companion object {
+        const val EDGE = 0.01f
+        val CALCULATORS = PhoneApps.candidates("com.google.android.calculator")
+        val RESULT = Regex("""=?([-−]?\d+(?:\.\d+)?)""")
+        val NAMES = mapOf(
+            "×" to setOf("×", "x", "*", "multiplication", "multiply", "times"),
+            "÷" to setOf("÷", "/", "division", "divide", "divided by"),
+            "+" to setOf("+", "plus", "add"),
+            "−" to setOf("−", "-", "–", "minus", "subtract"),
+            "." to setOf(".", "point", "decimal point", "dot"),
+            "=" to setOf("=", "equals", "equal", "calculation"),
+            "C" to setOf("c", "ac", "clear", "all clear"),
+        )
+    }
+}
