@@ -126,6 +126,8 @@ def not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -
         return (f"'{label}' was already there before anything was done. Name what is new, or go on "
                 "with the task")
     return None
+
+
 def stopwatch_open(goal: str, snap: ScreenSnapshot) -> bool | None:
     """An unselected tab on a different Clock page is not the stopwatch."""
     if not re.fullmatch(r"(?:please )?(?:open|show|go to) (?:the )?stopwatch(?: in (?:the )?clock(?: app)?)?[.?!]?",
@@ -144,3 +146,21 @@ def clock_package(package: str) -> bool:
                        "com.sec.android.app.clockpackage", "com.bbk.alarmclock"}
 
 
+def alarm_enabled(snap: ScreenSnapshot, hour: int, minute: int) -> bool:
+    """A single matching active alarm row. Neither a picker nor a launch receipt suffices."""
+    if snap.sensitive or not clock_package(snap.package):
+        return False
+    times = {f"{hour:02}:{minute:02}", f"{hour}:{minute:02}",
+             f"{hour % 12 or 12}:{minute:02}{'am' if hour < 12 else 'pm'}"}
+    shown = [e for e in snap.elements if e.visible]
+    if any(_label(e).lower() in {"save", "cancel", "ok"} for e in shown):
+        return False
+    for e in shown:
+        if _label(e).casefold().replace(" ", "") not in times or e.role.value == "edit_text":
+            continue
+        row = e.clickable_ancestor_id or e.id
+        switches = [s for s in shown if s.role.value in {"switch", "checkbox"}
+                    and row in (s.id, s.clickable_ancestor_id)]
+        if len(switches) == 1 and switches[0].checked is True:
+            return True
+    return False
