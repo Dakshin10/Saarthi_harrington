@@ -316,6 +316,17 @@ class SaarthiBackendApi {
     }
   }
 
+  /// A session the server accepts now. The saved token can be refused after the server was set up
+  /// again: a run must find that out before its first step, not in the middle.
+  Future<void> renewSession(AppLanguage lang) async {
+    if (_activeBase == null || _deviceJwt == null) return prewarmSession(lang);
+    try {
+      await _startFreshSession(lang);
+    } catch (_) {
+      // The run itself says that the server could not be reached.
+    }
+  }
+
   /// The user's last requests and the task they led to, so "bigger" works in the next session too.
   ConversationContext _context = const ConversationContext();
 
