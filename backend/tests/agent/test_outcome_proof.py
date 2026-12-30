@@ -131,3 +131,32 @@ def test_on_an_app_is_a_place_and_not_a_switch(mode: str, goal: str) -> None:
 def test_a_switch_goal_still_needs_its_switch(goal: str) -> None:
     page = _page(_el(0, "Wifi calling"), _el(1, role="switch", clickable=True, checked=False))
     assert _why(goal, page) is not None
+@BOTH
+def test_terminal_gate_rejects_search_field_without_results(mode: str) -> None:
+    page = _page(_el(0, "rain", role="edit_text"), package="com.android.chrome")
+    run = ActionRun(run_id="r", goal="Search for rain on Chrome", mode=mode)
+    for reason in ("model_done", "results_shown", "recipe_complete", "intent_done"):
+        reply = aa._done(run, "done", reason, "en", proof=page)
+        assert reply["directive"]["reason_code"] == "done_not_proven"
+
+
+@BOTH
+def test_dnd_state_belongs_to_its_row(mode: str) -> None:
+    run = ActionRun(run_id="r", goal="Turn on Do Not Disturb", mode=mode)
+    for state, proved in (("On", True), ("Off", False)):
+        page = _page(_el(0, clickable=True),
+                     _el(1, "Do not disturb", clickable_ancestor_id="e0", checked=False),
+                     _el(2, state, clickable_ancestor_id="e0", checked=False),
+                     _el(3, "Other", role="switch", checked=True),
+                     package="com.android.settings")
+        assert aa._proved(run, page, "model_done") is proved
+
+
+@BOTH
+def test_unrelated_switch_on_the_right_page_is_not_proof(mode: str) -> None:
+    run = ActionRun(run_id="r", goal="Turn on Bluetooth", mode=mode)
+    page = _page(_el(0, "Bluetooth"), _el(1, "Other", role="switch", checked=True),
+                 package="com.android.settings")
+    assert not aa._proved(run, page, "model_done")
+
+

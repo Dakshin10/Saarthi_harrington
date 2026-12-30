@@ -58,7 +58,7 @@ from app.agent.action_email import (
 )
 from app.agent.action_intents import FINISHED_KINDS, IntentMatch, match_intent
 from app.agent.action_known import local_day, recipe_plan_for, rung_knows
-from app.agent.action_lookups import initial_search, quoted_comment
+from app.agent.action_lookups import initial_search, match_search, quoted_comment
 from app.agent.action_messages import msg
 from app.agent.action_messaging import (
     MessagingMove,
@@ -89,11 +89,12 @@ from app.agent.action_settings import (
     choice_as_asked,
     match_setting,
     open_page_step,
+    page_verified,
     setting_next,
     switch_as_asked,
     switch_name,
 )
-from app.agent.action_text_size import match_text_size, open_text_size_step, text_size_next
+from app.agent.action_text_size import match_text_size, open_text_size_step, size_changed, text_size_next
 from app.agent.action_understanding import (
     forget,
     says_it_plainly,
@@ -107,14 +108,21 @@ from app.agent.action_wording import (
     setting_sentence,
     step_sentence,
 )
-from app.agent.action_youtube import VIDEO_RUNG, youtube_next
+from app.agent.action_youtube import VIDEO_RUNG, video_playing, youtube_next
 from app.agent.guide_checks import is_only_unnamed_button, person_not_listed, results_shown
 from app.agent.guide_wording import guide_app_name, guide_sentence
 from app.agent.guide_wording import say as guide_say
 from app.agent.icon_evidence import icon_verdict, outcome_seen
 from app.agent.nodes.live_agent import _COORDINATE_FORBIDDEN_KEYS
 from app.agent.nodes.respond import lint_speech_text
-from app.agent.outcome_proof import asked_state, not_proven, remember_first_look
+from app.agent.outcome_proof import (
+    alarm_enabled,
+    asked_state,
+    clock_package,
+    not_proven,
+    remember_first_look,
+    stopwatch_open,
+)
 from app.agent.person_names import fits_name
 from app.agent.prompts.action_rules import system_for
 from app.agent.prompts.messages import get_message
@@ -179,8 +187,58 @@ def _refuse(run: ActionRun) -> dict[str, Any]:
                  speech=get_message("refuse_sensitive", run.language)["speech"])
 
 
+def _proved(run: ActionRun, snap: ScreenSnapshot | None, reason: str) -> bool:
+    """Last gate shared by recipes, shortcuts, the model and both execution modes."""
+    if snap is None or snap.sensitive:
+        return False
+    if run.steering:
+        return False  # a correction needs a new goal before the old one may finish
+    for goal in dict.fromkeys((run.spoken or run.goal, run.goal)):
+        search = match_search(goal)
+        if search:
+            if search.get("play"):
+                if not video_playing(snap, search["query"]):
+                    return False
+            elif (snap.package != search["package"] or snap.keyboard_visible
+                  or classify(search["query"], snap).kind != "exact"):
+                return False
+        watch = stopwatch_open(goal, snap)
+        if watch is False:
+            return False
+        setting = match_setting(goal)
+        if setting and not setting.direction and not (setting.topic.rows or setting.topic.switch_row):
+            if not page_verified(setting, snap):
+                return False
+        if setting and setting.direction and setting.topic.name in {"Bluetooth", "Do not disturb"}:
+            verified = setting_next(setting, snap, run.executed)
+            if verified is None or verified.kind != "done":
+                return False
+        size = match_text_size(goal)
+        if size and not size_changed(size, run.initial_font_scale, snap):
+            return False
+        if match_brightness(goal) or match_ring_volume(goal):
+            if reason != "slider_moved":
+                return False
+        if (expression := match_sum(goal)) and answer_shown(expression, snap) is not True:
+            return False
+    if (run.intent_spec or {}).get("kind") == "SET_ALARM":
+        spec = run.intent_spec or {}
+        return alarm_enabled(snap, spec.get("hour", -1), spec.get("minutes", -1))
+    if run.intent_kind == "SET_TIMER":
+        return clock_package(snap.package) and any(
+            e.visible and _label(e).casefold() == "pause" for e in snap.elements
+        )
+    if run.intent_kind == "SET_TORCH":
+        return reason == "intent_done" and bool(run.executed)
+    return True
+
+
 def _done(run: ActionRun, outcome: str, reason: str, language: str, *,
-          speech: str | None = None, chip_list: list[str] | None = None) -> dict[str, Any]:
+          proof: ScreenSnapshot | None = None, speech: str | None = None, chip_list: list[str] | None = None) -> dict[str, Any]:
+    if outcome == "done" and not _proved(run, proof, reason):
+        outcome, reason = "failed", "done_not_proven"
+        speech = guide_say("unproven", language)
+        chip_list = []
     run.status = "done" if outcome in ("done", "ask_user") else (
         "stopped" if outcome == "stopped" else "failed"
     )
@@ -718,7 +776,7 @@ _CANNOT_SCROLL = "this page cannot scroll that way ({}): choose something else"
 def _guide_finds(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None:
     """What the screen settles by itself in guide mode, before the model is asked."""
     if results_shown(run, snap):
-        return _done(run, "done", "results_shown", run.language)
+        return _done(run, "done", "results_shown", run.language, proof=snap)
     last = run.executed[-1]["action"] if run.executed else ""
     who = person_not_listed(run, snap)
     if who is None:
@@ -962,12 +1020,12 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
         speech = msg("ride_options", run.language)
         if place := place_not_seen(run.goal, snap):
             speech = f"{speech} {msg('check_place', run.language).format(place=place)}"
-        return _done(run, "done", "ride_options", run.language, speech=speech, chip_list=[])
+        return _done(run, "done", "ride_options", run.language, proof=snap, speech=speech, chip_list=[])
     if run.pressed_switches and switch_as_asked(run.goal, run.pressed_switches[-1], snap):
-        return _done(run, "done", "switch_set", run.language, speech=_state_speech(
+        return _done(run, "done", "switch_set", run.language, proof=snap, speech=_state_speech(
             run, run.pressed_switches[-1], asked_state(run.goal, snap.package)))
     if choice_as_asked(run.goal, snap):
-        return _done(run, "done", "setting_done", run.language)
+        return _done(run, "done", "setting_done", run.language, proof=snap)
     if run.mode == "guide" and (found := _guide_finds(run, snap)) is not None:
         return found
     settings = get_settings()
@@ -1069,7 +1127,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
                 continue
             shown = next((e for e in snap.elements if e.id == decision.element_id), None)
             name = switch_name(decision.element_id, snap) or _label(shown)
-            return _done(run, "done", "model_done", run.language, speech=_state_speech(
+            return _done(run, "done", "model_done", run.language, proof=snap, speech=_state_speech(
                 run, name, asked_state(run.goal, snap.package)))
         if decision.action == "ask_user":
             if attempt == 0 and _asks_before_starting(run, snap):
@@ -1179,7 +1237,7 @@ def _notes_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[st
         return _done(run, "failed", "note_not_confirmed", run.language,
                      speech=msg("unknown", run.language))
     if move.step is None:
-        return _done(run, "done", "note_written", run.language)
+        return _done(run, "done", "note_written", run.language, proof=snap)
     return _command(run, snap, "recipe", [move.step])
 
 
@@ -1195,7 +1253,7 @@ def _messaging_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dic
         if again is not None and again.step is not None and again.step.label == "Send":
             return _done(run, "failed", "send_not_confirmed", run.language,
                          speech=msg("unknown", run.language))
-        return _done(run, "done", "message_sent", run.language,
+        return _done(run, "done", "message_sent", run.language, proof=snap,
                      speech=messaging_sentence("sent", run.language, goal.who, to_self=False))
     waits = sum(1 for s in run.executed if s["action"] == "wait")
     chosen = next((str(s.get("label")) for s in reversed(run.executed)
@@ -1236,7 +1294,7 @@ def _calling_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
         log.info("action_calling_miss", step=run.step_count)
         return None
     if move.found is not None:
-        return _done(run, "done", "ready_to_call", run.language,
+        return _done(run, "done", "ready_to_call", run.language, proof=snap,
                      speech=messaging_sentence("ready_to_call", run.language, move.found,
                                                to_self=False))
     if move.ask is not None:
@@ -1272,7 +1330,7 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
         if goal is not None:
             speech = (_state_speech(run, goal.topic.name, goal.direction) if goal.direction
                       else msg("page_open", run.language).format(x=goal.topic.name))
-        return _done(run, "done", "setting_done", run.language, speech=speech)
+        return _done(run, "done", "setting_done", run.language, proof=snap, speech=speech)
     if move.kind == "locked" and goal is not None:
         return _done(run, "failed", "setting_locked", run.language,
                      speech=msg("setting_locked", run.language).format(x=goal.topic.name))
@@ -1343,7 +1401,7 @@ def _youtube_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any] | None
     if move is None:
         return None
     if move.kind == "playing":
-        return _done(run, "done", "video_opened", run.language,
+        return _done(run, "done", "video_opened", run.language, proof=snap,
                      speech=msg("video_open", run.language))
     if move.step is None:
         return _done(run, "ask_user", "video_choice_needed", run.language,
@@ -1369,7 +1427,7 @@ def _sum_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str,
         return _done(run, "failed", "sum_not_checked", run.language,
                      speech=guide_say("unproven", run.language))
     if pressed >= len(keys):
-        return _done(run, "done", "sum_done", run.language)
+        return _done(run, "done", "sum_done", run.language, proof=snap)
     steps = next_keys(keys, pressed, snap)
     if steps is not None:
         return _command(run, snap, "recipe", steps)
@@ -1405,7 +1463,7 @@ def _open_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str
         return _command(run, snap, "intent", [_open_app(run, package)])
     if [s["action"] for s in run.executed] != ["open_app"] or "launcher" in snap.package:
         return None
-    return _done(run, "done", "app_opened", run.language)
+    return _done(run, "done", "app_opened", run.language, proof=snap)
 
 
 _GUIDE_APPS = {
@@ -1505,7 +1563,7 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
                 return _command(run, snap, "recipe", [open_step])
             nxt = recipe_next(run, snap)
             if nxt is not None and nxt[0] == "done":
-                return _done(run, "done", "already_satisfied", run.language)
+                return _done(run, "done", "already_satisfied", run.language, proof=snap)
             if nxt is not None and isinstance(nxt[1], WireStep):
                 return _command(run, snap, "recipe", [nxt[1]])
             if open_step is not None:
@@ -1531,7 +1589,7 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             if _find_save_button(snap) is not None:
                 return _done(run, "failed", "save_not_confirmed", run.language,
                              speech=msg("unknown", run.language))
-            return _done(run, "done", "intent_saved", run.language)
+            return _done(run, "done", "intent_saved", run.language, proof=snap)
         save = _find_save_button(snap)
         if save is not None:
             cmd = _command(run, snap, "intent",
@@ -1554,7 +1612,7 @@ async def _next_decision(run: ActionRun, snap: ScreenSnapshot, event: dict[str, 
             return _command(run, snap, "recipe", [open_step])
         nxt = recipe_next(run, snap)
         if nxt is not None and nxt[0] == "done":
-            return _done(run, "done", "recipe_complete", run.language)
+            return _done(run, "done", "recipe_complete", run.language, proof=snap)
         if nxt is not None and isinstance(nxt[1], WireStep):
             return _command(run, snap, "recipe", [nxt[1]])
         log.info("action_recipe_miss", step=run.recipe_step)
@@ -1577,7 +1635,7 @@ def _search_opened(run: ActionRun, snap: ScreenSnapshot | None) -> dict[str, Any
     if snap.package == spec.get("package"):
         found = classify(subject, snap)
         if found.kind == "exact":
-            return _done(run, "done", "intent_done", run.language)
+            return _done(run, "done", "intent_done", run.language, proof=snap)
         if found.kind == "none":
             return _not_found(run, subject, nothing=True)
     if not _just_waited(run, _EDITOR_WAITS):
@@ -1766,7 +1824,7 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
                 and not snap.sensitive and not run.steering
                 and any(e.visible and e.role.value == "edit_text" and e.text == draft
                         and e.id == run.pending_steps[0].get("element_id") for e in snap.elements)):
-            return _done(run, "done", "draft_verified", lang)
+            return _done(run, "done", "draft_verified", lang, proof=snap)
         return _done(run, "failed", "draft_unverified", lang, speech=msg("unknown", lang))
     if run.mode == "guide":
         run.waited_seconds += max(0.0, time.time() - run.asked_at)
