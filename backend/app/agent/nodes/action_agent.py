@@ -1289,7 +1289,7 @@ def _setting_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[
             and _under_floating_bar(move.step.element_id, snap)):
         return _command(run, snap, "recipe", [WireStep(action="scroll_down")])
     say = (setting_sentence(goal.topic.name, goal.direction, run.language)
-           if goal is not None and goal.direction else None)
+           if goal is not None and goal.direction and move.step.label == goal.topic.name else None)
     return _command(run, snap, "recipe", [move.step], say)
 
 
