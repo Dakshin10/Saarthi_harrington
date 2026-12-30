@@ -262,9 +262,9 @@ class GuideExecutorTest {
         command(begin(), step("tap", "e0"))
         sched.advance(10 * 60_000)
         assertTrue(results().isEmpty())
-        // After 20 s, with an offer of another way after 40 s, and then once a minute.
+        // One reminder and one offer of another way, then wait quietly.
         assertEquals(1, pointed.count { it == "stuck" })
-        assertEquals(1 + 9, pointed.count { it == "hint" })
+        assertEquals(1, pointed.count { it == "hint" })
         click("Bluetooth", 0)
         sched.advance(3_000)
         assertEquals("DONE", results().single().getString("outcome"))
@@ -609,7 +609,7 @@ class GuideExecutorTest {
         sched.advance(41_000)
         assertEquals(listOf("hint", "stuck"), pointed.filter { it == "hint" || it == "stuck" })
         sched.advance(120_000)
-        assertEquals("not hurried any more", 3, pointed.count { it == "hint" })
+        assertEquals("not hurried any more", 1, pointed.count { it == "hint" })
         guide.anotherWay()
         sched.advance(3_000)
         assertEquals("INVALID" to GuideExecutor.USER_STUCK, ended())

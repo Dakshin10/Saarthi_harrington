@@ -43,8 +43,7 @@ class GuideLauncher(private val inner: IntentLauncher) : IntentLauncher {
  *
  * A step ends when the user did it (DONE), or did something else (INVALID with [USER_TAPPED_OTHER]:
  * the server plans again on the new screen). There is no time limit. The instruction is repeated
- * after [HINT_MS]; the second time the user is also offered another way ([anotherWay]), and from
- * then on it is said less often, so that nobody is hurried.
+ * once after [HINT_MS]. Offer another way once and then wait quietly.
  */
 class GuideExecutor(
     private val hands: ActionExecutor,
@@ -161,12 +160,12 @@ class GuideExecutor(
     }
 
     private fun hintLater(w: Wait) {
-        w.timers["hint"] = scheduler.post(if (w.hints < STUCK_AFTER) HINT_MS else LATER_HINT_MS) {
+        w.timers["hint"] = scheduler.post(HINT_MS) {
             if (wait !== w) return@post
             // Not over the lock screen or Saarthi itself: the user is not at the step then.
             val there = canControl() && !w.covered
             if (there) w.hints++
-            hintLater(w)
+            if (w.hints < STUCK_AFTER) hintLater(w)
             if (!there) return@post
             if (w.hints == STUCK_AFTER) pointer.stuck() else pointer.hint()
         }
@@ -440,7 +439,6 @@ class GuideExecutor(
         const val TYPED_OTHER = "typed_other"
         const val USER_STUCK = "user_stuck"
         const val HINT_MS = 20_000L
-        const val LATER_HINT_MS = 60_000L
 
         /** After this many hints another way is offered. */
         const val STUCK_AFTER = 2
