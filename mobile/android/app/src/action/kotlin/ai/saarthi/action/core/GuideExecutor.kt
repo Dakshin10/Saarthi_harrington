@@ -53,7 +53,7 @@ class GuideExecutor(
     private val scheduler: Scheduler,
     private val torch: TorchWatch = TorchWatch.NONE,
 ) : ActionExecutor {
-    private enum class Kind { TAP, TYPE, SCROLL, LEAVE, SLIDE, TORCH }
+    private enum class Kind { TAP, TYPE, SCROLL, LEAVE, SLIDE, TORCH, WHEEL }
 
     private class Wait(val kind: Kind, var aim: Aim, val words: String, val done: (Outcome) -> Unit) {
         var scrolled = false
@@ -122,6 +122,8 @@ class GuideExecutor(
         ask(Kind.TORCH, done) { it.up = on }
         wait?.let(::pointAtTorch)
     }
+
+    override fun awaitWheel(wheel: ViewElement, want: String, done: (Outcome) -> Unit) = ask(Kind.WHEEL, done, want)
 
     private fun refuse(why: String, outcome: Outcome, done: (Outcome) -> Unit) {
         reason = why
@@ -259,7 +261,7 @@ class GuideExecutor(
             Kind.TYPE -> now.elements.none { it.isEditable } && kept(w.aim.view, now) < MOSTLY_NEW
             Kind.SCROLL -> moved(w.aim.view, now) > (if (w.scrolled) 0f else MOVED)
             Kind.LEAVE -> now.packageName != w.aim.view.packageName || kept(w.aim.view, now) < HALF
-            Kind.SLIDE, Kind.TORCH -> false
+            Kind.SLIDE, Kind.TORCH, Kind.WHEEL -> false
         }
         if ((w.kind == Kind.TYPE && fieldHolds(w, now)) || (w.kind == Kind.TAP && switched(w.aim, now))) {
             end(w, Outcome.DONE)
@@ -275,7 +277,7 @@ class GuideExecutor(
             Kind.TAP -> otherApp || w.scrolled
             Kind.TYPE -> true
             Kind.SCROLL -> otherApp
-            Kind.LEAVE, Kind.SLIDE, Kind.TORCH -> false
+            Kind.LEAVE, Kind.SLIDE, Kind.TORCH, Kind.WHEEL -> false
         }
         if (elsewhere) end(w, Outcome.INVALID, USER_TAPPED_OTHER) else end(w, Outcome.DONE)
     }
@@ -304,6 +306,23 @@ class GuideExecutor(
         val resting = abs(value - w.last) < SLID / 2
         w.last = value
         if (slid >= SLID && resting) end(w, Outcome.DONE)
+    }
+
+    /** Done when the wheel rests on the asked value. Its name changes while it turns, its place does not. */
+    private fun lookAtWheel(w: Wait, now: SnapshotView) {
+        val el = w.aim.element
+        val wheel = now.elements.firstOrNull {
+            el != null && now.packageName == w.aim.view.packageName && it.visible && it.role == el.role &&
+                SnapshotFreshness.samePlace(it.boundsNorm, el.boundsNorm)
+        }
+        if (wheel == null) {
+            if (++w.changedLooks >= STEADY_LOOKS) end(w, Outcome.INVALID, USER_TAPPED_OTHER)
+            return
+        }
+        w.changedLooks = 0
+        if (coveredNow(w)) return
+        w.restingLooks = if (AlarmRoute.shows(wheel, w.words)) w.restingLooks + 1 else 0
+        if (w.restingLooks >= STEADY_LOOKS) end(w, Outcome.DONE)
     }
 
     private fun lookAtTorch(w: Wait) {
