@@ -155,7 +155,7 @@ class GuideExecutor(
         }
         val w = Wait(kind, target, plain(words), done).also(set)
         wait = w
-        if (target.element != null) pointer.ring(target)
+        if (target.element != null && !coveredNow(w)) pointer.ring(target)
         hintLater(w)
         repeat(w, "look", LOOK_MS) { look(w) }
     }
@@ -164,7 +164,7 @@ class GuideExecutor(
         w.timers["hint"] = scheduler.post(if (w.hints < STUCK_AFTER) HINT_MS else LATER_HINT_MS) {
             if (wait !== w) return@post
             // Not over the lock screen or Saarthi itself: the user is not at the step then.
-            val there = canControl()
+            val there = canControl() && !w.covered
             if (there) w.hints++
             hintLater(w)
             if (!there) return@post
@@ -245,13 +245,33 @@ class GuideExecutor(
             lookAtTorch(w)
             return
         }
-        if (!canControl()) return
-        val now = screen.capture() ?: return
+        val now = if (canControl()) screen.capture() else null
+        if (now == null || now.sensitive) {
+            hide(w)
+            if (now?.sensitive == true) end(w, Outcome.REFUSED, "sensitive_screen")
+            return
+        }
         if (w.kind == Kind.SLIDE) {
             lookAtSlider(w, now)
             return
         }
-        if (coveredNow(w)) return
+        if (w.kind == Kind.WHEEL) {
+            lookAtWheel(w, now)
+            return
+        }
+        val el = w.aim.element
+        if (el != null) {
+            val live = SnapshotFreshness.reidentify(el, now, w.aim.view)
+            val same = now.packageName == w.aim.view.packageName &&
+                (live?.enabled == true || (w.aim.warning && now.signature == w.aim.view.signature))
+            if (!same) hide(w) else {
+                if (live != null && el.boundsNorm != live.boundsNorm) {
+                    hide(w)
+                    w.aim = w.aim.copy(element = el.copy(boundsNorm = live.boundsNorm))
+                }
+                if (coveredNow(w)) return
+            }
+        }
         if (w.kind == Kind.TYPE && typedSomethingElse(w, now)) {
             end(w, Outcome.INVALID, TYPED_OTHER)
             return
@@ -267,7 +287,7 @@ class GuideExecutor(
             end(w, Outcome.DONE)
             return
         }
-        if (w.kind == Kind.TAP && !changed) follow(w, now)
+        if (w.kind == Kind.TAP && !changed && !w.covered) w.scrolled = false
         // Twice in a row: a page that is still being drawn is not an answer yet.
         w.changedLooks = if (changed) w.changedLooks + 1 else 0
         if (w.changedLooks < STEADY_LOOKS) return
@@ -280,6 +300,11 @@ class GuideExecutor(
             Kind.LEAVE, Kind.SLIDE, Kind.TORCH, Kind.WHEEL -> false
         }
         if (elsewhere) end(w, Outcome.INVALID, USER_TAPPED_OTHER) else end(w, Outcome.DONE)
+    }
+
+    private fun hide(w: Wait) {
+        if (!w.covered && w.aim.element != null) pointer.clear()
+        w.covered = true
     }
 
     /** A notification lies over the control: no ring there until it is gone, or it would be pressed. */
@@ -335,16 +360,6 @@ class GuideExecutor(
         if (w.aim.element?.boundsNorm == place) return
         val spot = ViewElement("torch", "button", null, null, clickable = true, visible = true, boundsNorm = place, clickableAncestorId = null)
         w.aim = w.aim.copy(element = spot)
-        pointer.ring(w.aim)
-    }
-
-    /** The page moved a little under the ring: keep it on its control. */
-    private fun follow(w: Wait, now: SnapshotView) {
-        val el = w.aim.element ?: return
-        val same = SnapshotFreshness.reidentify(el, now, w.aim.view) ?: return
-        w.scrolled = false // it is still there: a change from now on is not the scroll's
-        if (same.boundsNorm == el.boundsNorm) return
-        w.aim = w.aim.copy(element = el.copy(boundsNorm = same.boundsNorm))
         pointer.ring(w.aim)
     }
 

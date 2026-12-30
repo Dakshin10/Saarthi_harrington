@@ -378,6 +378,11 @@ class GuideExecutorTest {
         hands.controllable = false
         sched.advance(120_000)
         assertEquals(0, pointed.count { it == "hint" })
+        assertEquals("clear", pointed.last())
+        hands.controllable = true
+        screenNow = next
+        sched.advance(GuideExecutor.LOOK_MS)
+        assertEquals("clear", pointed.last())
     }
 
     @Test
@@ -497,6 +502,11 @@ class GuideExecutorTest {
         assertTrue(results().isEmpty())
         assertEquals("clear", pointed.last())
         assertEquals(0, pointed.count { it == "hint" })
+        assertEquals("clear", pointed.last())
+        hands.controllable = true
+        screenNow = next
+        sched.advance(GuideExecutor.LOOK_MS)
+        assertEquals("clear", pointed.last())
     }
 
     @Test
