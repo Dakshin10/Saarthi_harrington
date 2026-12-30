@@ -70,3 +70,34 @@ Status supersedes earlier pending notes. Phase 1 has patches. Phase 2 is incompl
 - Latest Redmi sample while charging was 328347 KiB app PSS, 37.8 degrees C battery, 73% charge. Storage nearly full. No energy estimate.
 - The test servers were closed and test USB forwarding removed. Last Dev launch showed Enable Accessibility and the Dev service was absent from the enabled list. Ask the user to re-enable only Saarthi Dev. Never clear data. Recheck Stop before any Action trials. Local handoff, scorecard, log index and test details are under debug_runs.
 
+## 30 December 2026 · Phase 3, decisions on the phone (01:05 to 01:40 IST)
+
+Redmi Note 9 Pro Max, Android 12, English, Guide mode. No laptop server was running and no USB forwarding was open. Wi-Fi was off, mobile data was on, so this is not a flight-mode test. USB input played the user and pressed exactly where the box was. One run per line, so these are first proofs, not the 95/100 gate.
+
+| Request | Result | Seconds | Evidence |
+|---|---|---|---|
+| Turn on Bluetooth (already on) | Pass, 2 runs | 6.5, 10.8 | Says it is already on |
+| Turn off Bluetooth | Box on the switch only | 3.7 | Not pressed, earbuds were in use |
+| Turn on / off the flashlight | Pass, 1 each | 11.4, 10.4 | Android reports the torch state |
+| Make the screen brighter | Pass after two fixes | 13.5 | The slider value rose |
+| Turn on / off do not disturb | Pass, 1 each | 16.5, 16.2 | zen_mode 1, then 0 |
+| Make the text bigger | Pass | 25.7 | font_scale 1.0 to 1.25 |
+| 25 times 4 | Pass | 27.9 | The calculator shows 100. The user opens the app |
+| Battery page | Pass after one fix | 3.9 | Page title |
+| Storage, Date and time, Accessibility, Location | Pass, 1 each | 4.2, 2.9, 2.9, 3.2 | Page title, or already on |
+| Turn on Wi-Fi | Box on the switch only | 3.0 | Not pressed |
+| Alarm for 6 am | Up to the final button | Not timed | Wheels read 06 and 00. Left without saving |
+| Stop during a guide | Pass | Not timed | Box gone, no later step |
+
+Faults found on the phone and repaired:
+
+- A time pattern that Java accepts is refused by Android. It crashed the app and Android then switched the accessibility service off. A unit test now guards the patterns.
+- Places were counted with 2254 of the 2400 pixels, because this phone leaves out the system bars. The slider, the torch button and the check for covering windows were affected.
+- Asking for Battery showed Storage when the phone maker's app still had that page open. Every settings page now starts fresh.
+- Long instructions were cut off after two lines. The bar now grows.
+- A guide that waits no longer covers Saarthi's own page when the user comes back to it.
+- When the server refuses, Saarthi no longer tells the user to check the internet. New sentences in seven wordings NEED NATIVE REVIEW.
+
+Laptop: 335 of 335 Android action tests pass. Flutter: 790 pass and 3 fail. Two of the three fail in the same way on the unchanged commit b0f2b18. The third, widget_gallery_test, does not compile with this Flutter version. Backend tests were not rerun, no backend file changed in this stretch.
+
+Open: Action mode has had no phone run. YouTube is not decided on the phone yet. Turning Bluetooth on from off, saving an alarm, other languages, voice input, a flight-mode run and all iQOO and Galaxy checks are untested. Ringtone stays deferred.
