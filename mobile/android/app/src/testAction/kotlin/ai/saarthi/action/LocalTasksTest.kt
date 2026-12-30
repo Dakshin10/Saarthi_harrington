@@ -71,4 +71,16 @@ class LocalTasksTest {
         )) assertNull(goal, LocalTasks.match(goal))
     }
 
+    /**
+     * These tests run on Java's patterns, the phone on ICU's. ICU takes "[:" and ":]" for a named set
+     * and throws, which once ended the whole app with its accessibility service.
+     */
+    @Test fun patternsAreReadableOnThePhone() {
+        val sources = java.io.File("src/action/kotlin/ai/saarthi/action/core").listFiles { f -> f.name.startsWith("Local") }!!
+        assertTrue(sources.size >= 4)
+        for (file in sources) file.readLines().filter { "Regex(" in it }.forEach {
+            assertTrue("${file.name}: $it", "[:" !in it && Regex("""(?<!\\):]""").find(it) == null)
+        }
+    }
+
 }
