@@ -346,3 +346,17 @@ internal class TorchRoute(private val on: Boolean, language: String, guide: Bool
     }
 }
 
+/** A missing detail is asked for; the answer starts the same request again. */
+internal class AlarmDetailRoute(private val missing: LocalTask.AlarmDetail.Missing, language: String, guide: Boolean) : LocalRoute(language, guide) {
+    override fun next(page: LocalPage, past: LocalPast): LocalMove = if (missing == LocalTask.AlarmDetail.Missing.TIME) {
+        LocalMove.End("ask_user", NEEDS_DETAIL, say(LocalWords.WHICH_TIME), LocalWords.TIMES)
+    } else {
+        LocalMove.End("ask_user", NEEDS_DETAIL, say(LocalWords.WHICH_HALF), LocalWords.halves(language))
+    }
+
+    private companion object {
+        /** The app adds the plain answer to the request. */
+        const val NEEDS_DETAIL = "intent_needs_detail"
+    }
+}
+
