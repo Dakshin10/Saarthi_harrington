@@ -310,7 +310,8 @@ class ConversationController implements VoiceSessionHost {
   VoiceReply _actionReply(String goal) => VoiceReply(
         sentence: ActionModeDisclosure.starting(language),
         launch: () async {
-          if (!_hasServer) await api.prewarmSession(language);
+          if (await SaarthiBridge.startLocalAction(goal, language.code, guide: false)) return true;
+          await api.renewSession(language);
           return _hasServer && (await _startAction(goal) || await _guideInstead(goal));
         },
         launchNeedsPermission: true,
@@ -321,7 +322,8 @@ class ConversationController implements VoiceSessionHost {
   VoiceReply _guideReply(String goal) => VoiceReply(
         sentence: ActionModeDisclosure.startingGuide(language),
         launch: () async {
-          if (!_hasServer) await api.prewarmSession(language);
+          if (await SaarthiBridge.startLocalAction(goal, language.code, guide: true)) return true;
+          await api.renewSession(language);
           if (_hasServer && await ActionMode.startGuide(goal, language.code, api.activeBase, api.deviceJwt)) return true;
           return _guideInstead(goal);
         },
