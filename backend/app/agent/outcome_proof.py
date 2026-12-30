@@ -126,3 +126,21 @@ def not_proven(run: ActionRun, decision: ActionDecision, snap: ScreenSnapshot) -
         return (f"'{label}' was already there before anything was done. Name what is new, or go on "
                 "with the task")
     return None
+def stopwatch_open(goal: str, snap: ScreenSnapshot) -> bool | None:
+    """An unselected tab on a different Clock page is not the stopwatch."""
+    if not re.fullmatch(r"(?:please )?(?:open|show|go to) (?:the )?stopwatch(?: in (?:the )?clock(?: app)?)?[.?!]?",
+                        goal.strip(), re.I):
+        return None
+    if snap.sensitive or not clock_package(snap.package):
+        return False
+    words = {_label(e).casefold() for e in snap.elements if e.visible}
+    return "stopwatch" in words and "start" in words and "pause" not in words and any(
+        re.fullmatch(r"0{1,2}[:.]00(?:[:.]00){0,2}", t) for t in words
+    )
+
+
+def clock_package(package: str) -> bool:
+    return package in {"com.android.deskclock", "com.google.android.deskclock",
+                       "com.sec.android.app.clockpackage", "com.bbk.alarmclock"}
+
+
