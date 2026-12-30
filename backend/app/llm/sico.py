@@ -128,6 +128,34 @@ class SicoLLMClient(OllamaLLMClient):
         )
         return text, reason, ms
 
+    async def suggest_page(self, request: str, choices: tuple[str, ...]) -> tuple[str | None, str]:
+        """One public page name, never a command. No screen, history or account information."""
+        instructions = (
+            "Which phone Settings page would help? Return just one exact name from this list: "
+            + ", ".join(choices)
+            + ". If unclear, unrelated, or multiple pages are needed, return NONE."
+        )
+        try:
+            async with self._http(4.0) as http:
+                response = await http.post("/v1/chat/completions", json={
+                    "model": get_settings().sico_model,
+                    "messages": [{"role": "system", "content": instructions},
+                                 {"role": "user", "content": request}],
+                    "temperature": 0, "max_tokens": 10,
+                    "chat_template_kwargs": {"enable_thinking": False},
+                    "cache_prompt": False,
+                })
+                response.raise_for_status()
+                reply = response.json()["choices"][0]["message"]["content"].strip()
+        except httpx.TimeoutException:
+            return None, "timeout"
+        except httpx.HTTPError:
+            return None, "unavailable"
+        except (AttributeError, ValueError, TypeError, KeyError, IndexError):
+            return None, "malformed"
+        choice = next((name for name in choices if name.casefold() == reply.casefold()), None)
+        return choice, "suggested" if choice else "unsure"
+
     async def look(
         self, question: str, jpeg: bytes, *, timeout_seconds: float
     ) -> tuple[str | None, str, float]:
