@@ -1461,7 +1461,7 @@ def _open_rung(run: ActionRun, snap: ScreenSnapshot, *, first: bool) -> dict[str
         return None
     if first:
         return _command(run, snap, "intent", [_open_app(run, package)])
-    if [s["action"] for s in run.executed] != ["open_app"] or "launcher" in snap.package:
+    if [s["action"] for s in run.executed] != ["open_app"] or snap.package != package:
         return None
     return _done(run, "done", "app_opened", run.language, proof=snap)
 
