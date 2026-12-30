@@ -244,6 +244,22 @@ class LocalRoutesTest {
         assertEquals("done", run("set an alarm for 6 pm").outcome)
     }
 
+    @Test fun sumIsPressedAndRead() {
+        assertEquals("The answer is 100.", run("calculate 25 times 4").speechText)
+        assertEquals(6, taps())
+        now = { home }; steps.clear()
+        assertEquals("The answer is 100.", run("what is 25 times 4", guide = false).speechText)
+        assertEquals(6, taps())
+    }
+
+    @Test fun aWrongKeyStartsTheSumAgain() {
+        var wrong = false
+        val done = run("calculate 25 times 4") {
+            if (it.label == "5" && !wrong) { wrong = true; press("3"); "user_tapped_other" } else null
+        }
+        assertEquals("The answer is 100.", done.speechText)
+    }
+
     private companion object {
         const val SETTINGS = "com.android.settings"
         const val CLOCK = "com.android.deskclock"
