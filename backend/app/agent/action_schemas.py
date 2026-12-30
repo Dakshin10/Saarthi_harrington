@@ -320,6 +320,7 @@ class ActionRun(BaseModel):
     calling_off: bool = False
     # Likewise the settings rung, once the page it opened is not one it knows.
     setting_off: bool = False
+    initial_font_scale: float | None = None
     sum_off: bool = False
     notes_off: bool = False
     # The installed app that the request names, as the phone found it.
