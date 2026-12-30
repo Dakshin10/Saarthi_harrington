@@ -634,3 +634,16 @@ def test_the_answer_is_checked_when_the_display_can_be_read(
     page = ScreenSnapshot(snapshot_id="s", package="calc", elements=[
         _el(0, display, role="edit_text"), _el(1, "7", role="button", clickable=True)])
     assert answer_shown(keys, page) is shown
+async def test_no_bluetooth_switch_but_android_proves_state(no_model: list[str]) -> None:
+    st = await start(new_state(), "Turn on Bluetooth", HOME)
+    page = snap("visible", SETTINGS, at("e0", "Bluetooth", ElementRole.text, (0.1, 0.1, 0.3, 0.2)))
+    st = await result(st, {**page, "bluetooth_on": True})
+    assert (st.directive or {}).get("outcome") == "done"
+
+
+async def test_state_disagreement_never_toggles(no_model: list[str]) -> None:
+    st = await start(new_state(), "Turn on Bluetooth", HOME)
+    st = await result(st, {**bar_page("Bluetooth", True), "bluetooth_on": False})
+    assert step(st)["action"] == "wait"
+
+

@@ -470,6 +470,15 @@ def setting_next(
     The switch is pressed at most once. While the phone is still switching (Bluetooth takes a
     second) the old position shows, and pressing again would undo what was just done.
     """
+    if snap.sensitive or snap.keyboard_visible:
+        return SettingMove("unsure")
+    if snap.package in {"android", "com.android.intentresolver"}:
+        taps = [s for s in executed if s.get("action") == "tap"]
+        if not taps or (len(taps) == 1 and str(taps[0].get("label")).casefold() == "settings"):
+            pick = _chooser_step(snap, len(taps))
+            if pick is not None:
+                return SettingMove("step", pick)
+        return SettingMove("step", WireStep(action="wait")) if len(executed) < 3 else SettingMove("unsure")
     if goal.topic.rows or goal.topic.switch_row:
         return _row_next(goal, snap, executed)
     waits = 0
@@ -488,6 +497,17 @@ def setting_next(
     found = None
     if snap.package == SETTINGS_PACKAGE:
         found = _choice(goal, snap) or _main_switch(goal, snap)
+        observed = {"Bluetooth": snap.bluetooth_on, "Do not disturb": snap.dnd_on}.get(goal.topic.name)
+        if observed is not None and any(e.visible and set(_texts(e)).intersection(goal.topic.page_labels)
+                                        for e in snap.elements):
+            correct = observed == (goal.direction == "on")
+            written = _row_in_words(goal, snap)
+            if (found and found[1] != correct) or (written and written[1] != correct):
+                return wait if waits < _SWITCH_WAITS else SettingMove("unsure")
+            if correct:
+                return SettingMove("done")
+            # A system reading can prove the state, but cannot identify an unlabeled toggle.
+
     if found is not None and found[1]:
         return SettingMove("done")
     if found is not None and _is_locked(found[0], snap):
