@@ -218,7 +218,8 @@ async def test_a_chooser_is_not_the_storage_page(monkeypatch: pytest.MonkeyPatch
                                        (0.1, 0.7, 0.8, 0.8)))
     for _ in range(3):
         st = await result(st, chooser)
-    assert (st.directive or {})["type"] == "ACT_STEP"
+    assert (st.directive or {})["outcome"] == "failed"
+    assert (st.directive or {})["reason_code"] == "switch_not_confirmed"
 
 
 async def test_unknown_page_goes_to_the_model(monkeypatch: pytest.MonkeyPatch) -> None:

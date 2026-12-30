@@ -334,6 +334,25 @@ def _page_shows(goal: SettingGoal, snap: ScreenSnapshot) -> bool:
     return any(name in text for e in snap.elements if e.visible for text in _texts(e))
 
 
+def page_verified(goal: SettingGoal, snap: ScreenSnapshot) -> bool:
+    """An elapsed wait or a matching launcher row cannot prove a settings page."""
+    names = {goal.topic.name.lower(), *goal.topic.page_labels}
+    allowed = {SETTINGS_PACKAGE}
+    if goal.topic.name == "Battery":
+        allowed.update({"com.miui.securitycenter", "com.samsung.android.lool"})
+    if goal.topic.name == "Storage":
+        allowed.add("com.sec.android.app.myfiles")
+        names.add("manage storage")
+        if snap.package == "com.miui.securitycenter":
+            allowed.add(snap.package)
+            names = {"storage space"}
+    if snap.sensitive or snap.package not in allowed:
+        return False
+    return any(e.visible and not e.in_list and e.role.value != "edit_text"
+               and e.bounds_norm[1] < 0.25 and names.intersection(_texts(e))
+               for e in snap.elements)
+
+
 def _between_apps(snap: ScreenSnapshot) -> bool:
     """Still on the home screen, or on Android's own "Complete action using" list."""
     return snap.package == "android" or "launcher" in snap.package
@@ -461,11 +480,9 @@ def setting_next(
     if goal.direction is None:
         if not _between_apps(snap):
             # Settings may show its own front page for a moment before it moves on.
-            settled = waits > 0 or _page_shows(goal, snap)
-            return SettingMove("done") if settled else wait
-        pick = _chooser_step(snap, sum(past.get("action") == "tap" for past in executed))
-        if pick is not None:
-            return SettingMove("step", pick)
+            if page_verified(goal, snap):
+                return SettingMove("done")
+            return wait if waits < _SWITCH_WAITS else None
         return wait if waits < _SWITCH_WAITS else None
     found = None
     if snap.package == SETTINGS_PACKAGE:
