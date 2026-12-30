@@ -3833,7 +3833,7 @@ class SaarthiAccessibilityService : AccessibilityService() {
                     (drawRect.bottom / screenH).toDouble().coerceIn(0.0, 1.0),
                 ),
                 clickable = selfClickable,
-                checked = node.isChecked,
+                checked = node.isChecked.takeIf { node.isCheckable },
                 visible = true,
                 isPassword = node.isPassword,
                 inputType = node.inputType,
