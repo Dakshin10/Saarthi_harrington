@@ -447,7 +447,7 @@ async def test_number_is_typed_but_the_user_presses_call(no_model: list[str]) ->
     assert step(st)["intent"] == {"kind": "DIAL", "number": "1234567890"}
     st = await result(st, None)
     d = st.directive or {}
-    assert d["outcome"] == "done" and "Press the green call button yourself" in d["speech_text"]
+    assert d["outcome"] == "stopped" and "Press the green call button yourself" in d["speech_text"]
 
 
 async def test_app_that_cannot_open_is_not_done(no_model: list[str]) -> None:
@@ -637,6 +637,8 @@ def test_the_answer_is_checked_when_the_display_can_be_read(
     page = ScreenSnapshot(snapshot_id="s", package="calc", elements=[
         _el(0, display, role="edit_text"), _el(1, "7", role="button", clickable=True)])
     assert answer_shown(keys, page) is shown
+
+
 async def test_font_tap_without_change_cannot_finish(no_model: list[str]) -> None:
     st = await start(new_state(), "Make the text bigger", HOME)
     for i in range(4):

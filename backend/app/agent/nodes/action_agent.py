@@ -1139,7 +1139,7 @@ async def _tree_rung(run: ActionRun, snap: ScreenSnapshot) -> dict[str, Any]:
             if _asks_to_book(run, decision):
                 if fares_missing(run.goal, snap):
                     return _wait_for_fares(run, snap)
-                return _done(run, "done", "final_button", run.language,
+                return _done(run, "stopped", "final_button", run.language,
                              speech=msg("final_button", run.language), chip_list=[])
             q = lint_speech_text(decision.say or msg("failed", run.language))
             return _done(run, "ask_user", "model_ask_user", run.language, speech=q,
@@ -1877,9 +1877,11 @@ async def action_agent_node(state: SessionState) -> dict[str, Any]:
         if shown is not None:
             return shown
     elif outcome == "DONE" and run.intent_kind in FINISHED_KINDS and run.executed and not to_play:
-        # The app is open and nothing is left to press, whether or not its screen can be read.
+        # A handoff is not proof that a call was made or an email sent.
         speech = _left_to_user(run)
-        return _done(run, "done", "intent_done", lang, speech=speech)
+        if run.intent_kind in {"DIAL", "WRITE_EMAIL"}:
+            return _done(run, "stopped", "user_handoff", lang, speech=speech)
+        return _done(run, "done", "intent_done", lang, proof=snap, speech=speech)
     if snap is None:
         return _done(run, "failed", "no_screen", lang)
     guided = run.mode == "guide"

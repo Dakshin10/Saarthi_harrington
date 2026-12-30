@@ -101,7 +101,7 @@ def _action_veto(state: SessionState) -> dict[str, Any]:
             if i == 0:
                 left_to_user = reason in ("call_button", "final_button")
                 speech = msg(reason, lang) if left_to_user else None
-                outcome = "done" if left_to_user else "refused"
+                outcome = "stopped" if left_to_user else "refused"
                 return _done(run, outcome, f"veto:{reason}", lang, speech=speech, chip_list=[])
             break
         if verdict == "confirm":
