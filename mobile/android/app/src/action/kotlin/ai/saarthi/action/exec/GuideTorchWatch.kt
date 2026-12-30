@@ -1,5 +1,6 @@
 package ai.saarthi.action.exec
 
+import ai.saarthi.accessibility.AndroidSnapshotSource
 import ai.saarthi.action.core.TorchWatch
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
@@ -27,8 +28,7 @@ class GuideTorchWatch(private val service: AccessibilityService, private val han
     override fun isOn(): Boolean? = if (known) lit.isNotEmpty() else null
 
     override fun button(): List<Float>? {
-        val width = service.resources.displayMetrics.widthPixels.toFloat()
-        val height = service.resources.displayMetrics.heightPixels.toFloat()
+        val (width, height) = AndroidSnapshotSource.readPhysicalScreenSize(service).let { (w, h) -> w.toFloat() to h.toFloat() }
         val left = intArrayOf(MAX_NODES)
         val box = service.windows
             .mapNotNull { w -> runCatching { w.root }.getOrNull() }

@@ -1,5 +1,6 @@
 package ai.saarthi.action
 
+import ai.saarthi.accessibility.AndroidSnapshotSource
 import ai.saarthi.action.core.ConfirmAnswer
 import ai.saarthi.action.core.ConfirmPrompt
 import ai.saarthi.action.core.ConfirmPrompter
@@ -53,7 +54,7 @@ class ActionOverlay(
     private val kit = OverlayKit(service)
     private val cards = ActionCards(kit, language)
     private val screen = ScreenEdges.of(service)
-    private val screenHeight get() = service.resources.displayMetrics.heightPixels
+    private val screenHeight get() = AndroidSnapshotSource.readPhysicalScreenSize(service).second
     private var steps = RunSteps()
     private var veil: View? = null
     private var dock: RunDockView? = null

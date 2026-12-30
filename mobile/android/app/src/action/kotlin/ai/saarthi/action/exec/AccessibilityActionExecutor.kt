@@ -1,5 +1,6 @@
 package ai.saarthi.action.exec
 
+import ai.saarthi.accessibility.AndroidSnapshotSource
 import ai.saarthi.action.core.ActionCommandMapper
 import ai.saarthi.action.core.ActionExecutor
 import ai.saarthi.action.core.ActionKey
@@ -44,8 +45,10 @@ class AccessibilityActionExecutor(
     override var reason: String? = null
         private set
 
-    override val screenWidth: Int get() = service.resources.displayMetrics.widthPixels
-    override val screenHeight: Int get() = service.resources.displayMetrics.heightPixels
+    // The whole screen, as the page is measured. displayMetrics may leave out the system bars: on a
+    // Redmi it is 2254 of 2400, and every place counted with it was off by up to a row.
+    override val screenWidth: Int get() = AndroidSnapshotSource.readPhysicalScreenSize(service).first
+    override val screenHeight: Int get() = AndroidSnapshotSource.readPhysicalScreenSize(service).second
 
     override fun canControl(): Boolean {
         if (isLocked()) return false
