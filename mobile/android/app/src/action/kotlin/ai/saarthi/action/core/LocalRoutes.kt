@@ -330,3 +330,19 @@ internal class SliderRoute(private val what: What, private val up: Boolean, lang
     }
 }
 
+/** Action switches the torch, in Guide the user does. Both are DONE only when the phone reports the state. */
+internal class TorchRoute(private val on: Boolean, language: String, guide: Boolean) : LocalRoute(language, guide) {
+    override fun next(page: LocalPage, past: LocalPast): LocalMove = when {
+        past.count("torch") > 0 -> done(say(if (on) LocalWords.NOW_ON else LocalWords.NOW_OFF, NAME))
+        past.missed != null -> giveUp("local_torch_not_confirmed")
+        else -> LocalMove.Go(
+            "torch", listOf(intent(if (guide) "WAIT_TORCH" else "SET_TORCH", NAME, "on" to on)),
+            if (guide) say(LocalWords.ASK_TORCH) else say(if (on) LocalWords.TURN_ON else LocalWords.TURN_OFF, NAME),
+        )
+    }
+
+    private companion object {
+        const val NAME = "Torch"
+    }
+}
+
